@@ -179,6 +179,9 @@ export function towerStats(type, lvl = 1, mod = 0) {
     upgrade: Math.round((b.cost * [0.85, 1.3, 0][lvl - 1]) / 5) * 5,
   }
 }
+export const sellPrice = (tower) => Math.floor(tower.spent * 0.7)
+export const shotDuration = (type) => (type === 'salute' ? 0.53 : type === 'cannon' ? 0.32 : 0.175)
+
 export const units = {
   goblin: [65, 1.36, 8, 1],
   runner: [44, 2.12, 7, 1],
@@ -298,8 +301,9 @@ export class Game {
   }
   upgrade(t) {
     if (!this.towers.includes(t) || t.lvl === 3 || this.gold < this.upgradePrice(t)) return false
-    this.gold -= this.upgradePrice(t)
-    t.spent += this.upgradePrice(t)
+    const price = this.upgradePrice(t)
+    this.gold -= price
+    t.spent += price
     if (this.sale) t.discounts |= 1 << t.lvl
     Object.assign(t, towerStats(t.type, ++t.lvl))
     this.emit('upgrade', t)
@@ -314,7 +318,7 @@ export class Game {
   }
   sell(t) {
     if (!this.towers.includes(t)) return
-    this.gold += Math.floor(t.spent * 0.7)
+    this.gold += sellPrice(t)
     this.towers.splice(this.towers.indexOf(t), 1)
     this.emit('sell', t)
   }
@@ -359,9 +363,12 @@ export class Game {
       this.emit('kill', e)
     } else this.emit('hit', e)
   }
+  get spellCooldown() {
+    return this.traits.has('eclipse') ? 32 : 24
+  }
   spell(x, z) {
     if (this.cooldown > 0 || this.phase !== 'wave') return false
-    this.cooldown = this.traits.has('eclipse') ? 32 : 24
+    this.cooldown = this.spellCooldown
     this.casts++
     const target = { x, z }
     this.emit('spell', target)
@@ -428,7 +435,7 @@ export class Game {
     if (!target) return
     t.timer = t.delay
     const chain = [target],
-      time = type === 'salute' ? 0.53 : type === 'cannon' ? 0.32 : 0.175
+      time = shotDuration(type)
     const s = { type, tower: t, target, chain, mod, time, duration: time, damage }
     if (type === 'prism' || type === 'moon') {
       const limit = type === 'prism' ? (mod === 1 ? 5 : 3) : mod === 2 ? 2 : 1

@@ -1,10 +1,10 @@
-import { holiday, seasonalProduct } from './holiday.js'
+import { holiday, seasonalCatalog } from './holiday.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { frontier, accessible, recordResult, summary, duration, mergeRecords, starCount } from './progress'
+import { frontier, accessible, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import { View } from './scene'
-import { Game, levels, types, stats, mods, towerStats, waveUnits, health, units, makePath } from './game'
+import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
 import { definitions, heart, coin, swords, shield, meteor, star, icon } from './icons'
 import { sound, setSound, mixLevels, setMix, scoreFrame } from './audio'
 import { initPlatform } from './platform'
@@ -103,16 +103,19 @@ let game,
   focus = null,
   mode = '',
   toastTimer,
-  muted = false,
-  stars = levels.map(() => 0),
-  records = {},
+  muted = readLocal('realm-muted') === 1,
+  stars = mergeStars(readLocal('realm-stars')),
+  records = mergeRecords(readLocal('realm-records')),
   sum = 0
-try {
-  muted = localStorage.getItem('realm-muted') === '1'
-  records = mergeRecords(JSON.parse(localStorage.getItem('realm-records')))
-  const prior = JSON.parse(localStorage.getItem('realm-stars'))
-  stars = levels.map((_, i) => ([1, 2, 3].includes(prior?.[i]) ? prior[i] : 0))
-} catch {}
+
+// One malformed JSON entry must not invalidate independent progress keys.
+function readLocal(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key))
+  } catch {
+    return null
+  }
+}
 function soundUI() {
   setSound(!muted && !suspended)
   $('#sound').innerHTML = icon(muted ? 'muted' : 'sound')
@@ -404,7 +407,7 @@ function endEvent() {
 }
 function eventDetails() {
   if (!game.sale) return
-  const saleShop = account.catalog.length === 6 && account.catalog.every(seasonalProduct)
+  const saleShop = seasonalCatalog(account.catalog)
   show(
     'promo',
     'Новогодний дозор',
@@ -501,7 +504,7 @@ function info() {
       <p>${desc}</p><p>Урон ${hit}${price ? ' → ' + next.damage : ''} · Радиус ${t.range.toFixed(1)}</p>
       ${price ? `<button id="upgrade" class="button primary" ${game.gold < price ? 'disabled' : ''}>Улучшить ${cost(price)}</button>` : ''}
       ${t.mod ? `<p class="talent"><b>${mods[k][t.mod - 1][0]}</b> · ${mods[k][t.mod - 1][1]}</p>` : t.lvl === 3 ? `<small>ВЫБЕРИТЕ ОДИН БОНУС</small>${mods[k].map(([name, text], i) => `<button class="talent" data-mod="${i + 1}"><b>${name}</b>${text}</button>`).join('')}` : ''}
-      <button id="sell" class="button">Продать ${cost(Math.floor(t.spent * 0.7))}</button>`
+      <button id="sell" class="button">Продать ${cost(sellPrice(t))}</button>`
     inspect.querySelector('.x').onclick = clear
     if (price)
       $('#upgrade').onclick = () => {
@@ -762,7 +765,7 @@ function show(key, title, sub, body, actions, closable = true) {
     body +
     actions
       .map(
-        ([name, svg, action, primary], i) =>
+        ([name, svg, , primary], i) =>
           `<button data-action="${i}" class="button ${primary ? 'primary' : ''}">${icon(svg)}${name}</button>`,
       )
       .join('')
@@ -945,20 +948,20 @@ function campaign(part = game.level.chapter, statsTab = false) {
    <button data-turn="1" aria-label="Следующая глава" ${page < 9 ? '' : 'disabled'}>${icon('down')}</button></div>
    <div id="chapters" hidden>${chapters.map((title, i) => `<button data-chapter="${i}" class="${i === page ? 'active' : ''}">${i + 1}. ${title}</button>`).join('')}</div>`
   const tabs = `<div class="booktabs"><button id="mapTab" class="${!statsTab ? 'active' : ''}">${icon('map')} Карты</button><button id="statsTab" class="${statsTab ? 'active' : ''}">${icon('chart')} Статистика</button></div>`
-  const list = cards
+  const list = statsTab ? '' : cards
     .map((l) => {
       const i = l.index
-      const open = accessible(stars, i)
+      const open = i <= next
       return `<button data-lvl="${i}" ${open ? '' : 'disabled'} aria-label="${i + 1}. ${l.name}${open ? '' : ', закрыто'}" class="${i === game.level.index ? 'current' : ''} ${next === i && !stars[i] ? 'next' : ''}">
     ${miniMap(l)}<small>${i + 1}</small>${open ? '' : icon('lock')}<span>${l.name}</span>${starRow(stars[i] || 0)}</button>`
     })
     .join('')
-  const rows = cards
+  const rows = statsTab ? cards
     .map((l) => {
       const r = records[l.index] || {}
       return `<tr><td>${l.index + 1}. ${l.name}</td><td>${stars[l.index] || '–'}</td><td>${r.wins || 0}/${r.defeats || 0}</td><td>${r.wave || '–'}</td><td>${r.kills || 0}</td><td>${r.lives || '–'}</td><td>${duration(r.best)}</td></tr>`
     })
-    .join('')
+    .join('') : ''
   const metrics = [
     ['Победы', info.wins],
     ['Поражения', info.defeats],
@@ -1101,7 +1104,7 @@ async function boot() {
       local = JSON.parse(localStorage.getItem(account.storageKey))
       // Only the first player can import progress from the old, unscoped version.
       if (!local && !remote && !localStorage.getItem('guardians-imported')) {
-        local = { stars, records, battle: JSON.parse(localStorage.getItem(saveKey)) }
+        local = { stars, records, battle: readLocal(saveKey) }
       }
       localStorage.setItem('guardians-imported', '1')
     } catch {}
@@ -1111,9 +1114,7 @@ async function boot() {
     records = state.records
     saved = restore(state.battle, onEvent)
   } else {
-    try {
-      saved = restore(JSON.parse(localStorage.getItem(saveKey)), onEvent)
-    } catch {}
+    saved = restore(readLocal(saveKey), onEvent)
   }
   updateMarket()
   if (saved && !accessible(stars, saved.level.index)) saved = null

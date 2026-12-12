@@ -1,0 +1,7 @@
+* text=auto eol=lf
+promo/products/*.csv -text
+dist/** linguist-generated=true -diff
+release/** linguist-generated=true -diff
+docs/strategies.html linguist-generated=true -diff
+src/maps.js linguist-generated=true -diff
+SHA256SUMS.txt linguist-generated=true

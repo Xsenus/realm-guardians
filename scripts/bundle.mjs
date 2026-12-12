@@ -1,8 +1,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 const read = (path) => readFileSync(path, 'utf8')
-const texts = ['three', '@fontsource/nunito', '@fontsource/russo-one'].map((pkg) =>
-  read('node_modules/' + pkg + '/LICENSE'),
-)
+const notices = read('dist/licenses.txt')
 const dest = 'release'
 mkdirSync(dest, { recursive: true })
 const html = read('dist/index.html')
@@ -17,7 +15,7 @@ const html = read('dist/index.html')
     const js = read('dist/' + path)
     return '<script type="module">' + js.replace(/<\/script>/gi, '<\\/script>') + '</script>'
   })
-  .replace('</html>', () => '<!--\n' + texts.join('\n\n') + '\n-->\n</html>')
+  .replace('</html>', () => '<!--\n' + notices + '\n-->\n</html>')
 if (/src="\.\/assets|url\(\.\/|href="\.\/assets/.test(html)) throw new Error('Unresolved assets')
 writeFileSync(dest + '/TowerDefense.html', html)
 console.log('Offline game saved to release/TowerDefense.html')

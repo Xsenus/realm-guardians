@@ -1,8 +1,10 @@
 // Live game bundle with a controlled Yandex time source and test catalog.
-import { chromium } from 'playwright-core'
+import { launchBrowser, serveBuild } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { listPrice, until } from '../src/holiday.js'
 import { types, stats } from '../src/game.js'
 const fake = `
@@ -21,11 +23,10 @@ window.YaGames={init:async()=>({
   })
 })}
 `
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-  args: ['--enable-unsafe-swiftshader'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
+const root = mkdtempSync(join(tmpdir(), 'guardians-season-'))
 try {
+  execFileSync('python3', ['-m', 'zipfile', '-e', 'release/game.zip', root])
   const p = await browser.newPage({ viewport: { width: 1280, height: 720 } })
   const errors = []
   mkdirSync('test-results', { recursive: true })
@@ -34,14 +35,7 @@ try {
     console.error(e)
   })
   p.setDefaultTimeout(45000)
-  await p.route('**/*', (r) => {
-    const { pathname } = new URL(r.request().url())
-    return r.fulfill(
-      pathname === '/sdk.js'
-        ? { contentType: 'text/javascript', body: fake }
-        : { path: join(process.cwd(), 'build/yandex', pathname) },
-    )
-  })
+  await serveBuild(p, 'https://winter.test', root, errors, fake)
   const click = (s) => p.locator(s).click()
   const snap = async (name) => {
     await p.waitForTimeout(260)
@@ -118,5 +112,6 @@ try {
     'PASS · New Year event, referral, desktop/mobile, all 12 discounted prices, upgrade, mixer, SDK prices, cancellation on reprice, expiry and refund',
   )
 } finally {
+  rmSync(root, { recursive: true, force: true })
   await browser.close()
 }

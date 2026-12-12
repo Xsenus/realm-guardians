@@ -11,7 +11,7 @@ for (let i = 90; i < 100; i++) {
     i,
     plans[i],
     true,
-    (g, w) => casts.push([]),
+    () => casts.push([]),
     (g, w, n) => {
       if (g.shots.at(-1)?.time === 0.44) casts[w - 1].push([n, g.shots.at(-1).target])
     },

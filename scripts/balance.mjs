@@ -6,8 +6,9 @@ const rows = [
   'level,name,fieldScale,roadLength,pads,waves,startingGold,referenceStyle,remainingLives,kills,meteorCasts,simSeconds,winningStyles,perfectStyles,testedStyles',
 ]
 for (const l of levels) {
-  const result = run(l.index, plans[l.index])
-  const outcomes = Array.from({ length: options }, (_, s) => run(l.index, s).lives)
+  const attempts = Array.from({ length: options }, (_, s) => run(l.index, s))
+  const result = attempts[plans[l.index]]
+  const outcomes = attempts.map((attempt) => attempt.lives)
   const wins = outcomes.filter((n) => n > 0).length,
     perfect = outcomes.filter((n) => n === 20).length
   rows.push(

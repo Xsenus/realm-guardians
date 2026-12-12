@@ -1,0 +1,9 @@
+{
+  "rules": { "no-undef": "error" },
+  "overrides": [
+    { "files": ["src/*.js"], "env": { "browser": true }, "globals": { "YaGames": "readonly" } },
+    { "files": ["scripts/*.mjs"], "env": { "node": true, "browser": true } },
+    { "files": ["scripts/trailer.mjs"], "globals": {"$": "readonly", "aim": "writable", "atPad": "readonly", "choose": "readonly", "clear": "readonly", "game": "readonly", "hover": "writable", "init": "readonly", "last": "readonly", "loop": "readonly", "mode": "readonly", "onEvent": "readonly", "restore": "readonly", "select": "readonly", "setGroup": "readonly", "setSound": "readonly", "speed": "readonly", "sum": "writable", "sync": "readonly", "toastTimer": "readonly", "view": "readonly"} },
+    { "files": ["test/*.js", "vite.config.js"], "env": { "node": true } }
+  ]
+}

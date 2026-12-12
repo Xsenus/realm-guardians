@@ -1,14 +1,11 @@
 // Render the catalogue art with the actual in-game models.
-// Run with no arguments for all four files or specify the desired names,
+// Run with no arguments for all five files or specify the desired names,
 // e.g. node scripts/art.mjs hero maskable
-// CHROMIUM_PATH can be set for systems without /usr/bin/chromium.
-import { chromium } from 'playwright-core'
+// CHROMIUM can be set for systems without /usr/bin/chromium.
+import { launchBrowser } from './browser.mjs'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader', '--use-angle=swiftshader'])
 try {
   const page = await browser.newPage()
   const root = new URL('../', import.meta.url)

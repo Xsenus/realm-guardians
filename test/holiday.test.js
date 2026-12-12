@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, types, stats, mods } from '../src/game.js'
 import { snapshot, restore } from '../src/save.js'
-import { from, until, holiday, inSeason, seasonalProduct, listPrice } from '../src/holiday.js'
+import { from, until, holiday, inSeason, seasonalProduct, seasonalCatalog, listPrice } from '../src/holiday.js'
 import { productIds } from '../src/products.js'
 import { readFileSync } from 'node:fs'
 
@@ -78,4 +78,14 @@ test('an older save uses the full purchase cost even when reopened in December',
   assert.equal(loaded.price('frost'), 72)
   state.towers[0].discounts = 8
   assert.equal(restore(state), null)
+})
+
+test('only the complete catalog can display a store-wide sale', () => {
+  const products = productIds.map((id) => ({
+    id, priceValue: String(listPrice[id] * 0.8), priceCurrencyCode: 'YAN',
+  }))
+  assert.equal(seasonalCatalog(products), true)
+  assert.equal(seasonalCatalog(products.slice(1)), false)
+  assert.equal(seasonalCatalog(products.with(0, products[1])), false)
+  assert.equal(seasonalCatalog(products.with(0, { ...products[0], priceValue: '1' })), false)
 })

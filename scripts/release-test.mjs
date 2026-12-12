@@ -1,5 +1,5 @@
 // Verify the shipped archives and preview their local documentation in Chromium.
-import { chromium } from 'playwright-core'
+import { launchBrowser, serveBuild } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process'
 
 const root = mkdtempSync(join(tmpdir(), 'guardians-package-'))
 const errors = []
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+const browser = await launchBrowser()
 try {
   execFileSync(
     'python3',
@@ -16,6 +16,7 @@ try {
       '-c',
       String.raw`
 import hashlib, io, json, sys, zipfile
+if not __debug__: raise RuntimeError('Release checks require assertions')
 from pathlib import Path
 def check(name):
     z=zipfile.ZipFile('release/Realm-Guardians-'+name+'.zip')
@@ -28,6 +29,15 @@ def check(name):
     return z
 project=check('Project')
 kit=check('Yandex')
+for name in project.namelist():
+    assert project.read(name)==Path(name).read_bytes(), name
+for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml', 'scripts/browser.mjs'):
+    assert required in project.namelist()
+for z in [kit, project]:
+    for f in z.infolist():
+        assert f.date_time == (1980,1,1,0,0,0)
+        assert not f.filename.endswith(('.env','.key','.pem','.p12','.pyc','.log'))
+        assert not set(Path(f.filename).parts) & {'.git','node_modules','test-results','__pycache__'}
 assert project.read('release/TowerDefense.html')==Path('release/TowerDefense.html').read_bytes()
 assert b'/sdk.js' not in project.read('release/TowerDefense.html')
 assert json.loads(project.read('package.json'))['version']==json.loads(kit.read('promo/store-ru.json'))['version']
@@ -39,6 +49,7 @@ for file,icons in [('game.zip',6),('game-ads-only.zip',0)]:
     assert body==project.read('release/'+file)==Path('release',file).read_bytes()
     game=zipfile.ZipFile(io.BytesIO(body))
     assert game.testzip() is None
+    assert all(f.date_time==(1980,1,1,0,0,0) for f in game.infolist())
     assert b'/sdk.js' in game.read('index.html') and 'sdk.js' not in game.namelist()
     assert len([f for f in game.namelist() if f.startswith('products/')])==icons
     assert not any(f.endswith(('.mjs','.map','.py','.csv','.md')) for f in game.namelist())
@@ -52,11 +63,7 @@ kit.extractall(sys.argv[1])
   mkdirSync('test-results', { recursive: true })
   const p = await browser.newPage()
   p.on('pageerror', (e) => errors.push(e.message))
-  await p.route('**/*', (route) => {
-    const { host, pathname } = new URL(route.request().url())
-    assert.equal(host, 'kit.test')
-    return route.fulfill({ path: join(root, pathname) })
-  })
+  await serveBuild(p, 'https://kit.test', root, errors)
   const checkWidth = async () =>
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await p.goto('https://kit.test/START.html')

@@ -1,5 +1,5 @@
 import { goldPrice } from './holiday.js'
-import { Game, levels, stats, towerStats, types, waveUnits } from './game.js'
+import { Game, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
 
 const saveTower = ({ type, id, lvl, timer, mod, discounts }) => ({ type, id, lvl, timer, mod, discounts })
 const saveEnemy = ({ type, d, hp, slow, deep, poison, venom, mark, expose, rewind }) => ({
@@ -113,7 +113,7 @@ function readShot(game, s, targets) {
   number(x, -20, 20)
   number(z, -20, 20)
   number(h, 0, 10)
-  const duration = type === 'salute' ? 0.53 : type === 'cannon' ? 0.32 : 0.175
+  const duration = shotDuration(type)
   number(time, Number.MIN_VALUE, duration)
   const mod = integer(s.mod ?? 0, 0, 2)
   check(!mod || mod === tower.mod)
@@ -190,7 +190,7 @@ export function restore(data, emit = () => {}) {
     for (const shot of list(data.shots, ready ? 0 : 64)) readShot(game, shot, targets)
     for (const target of targets) check(target.hp > 0 || game.shots.some((s) => s.target === target))
     game.casts = data.casts ?? 0
-    game.cooldown = number(data.cooldown, 0, game.traits.has('eclipse') ? 32 : 24)
+    game.cooldown = number(data.cooldown, 0, game.spellCooldown)
     game.emit = emit
     return game
   } catch {

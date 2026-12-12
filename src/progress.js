@@ -1,8 +1,14 @@
 export const count = 100
 export const starCount = (lives) => (lives === 20 ? 3 : lives >= 10 ? 2 : lives > 0 ? 1 : 0)
+const validStar = (value) => value === 1 || value === 2 || value === 3
+export function mergeStars(local, remote) {
+  return Array.from({ length: count }, (_, i) =>
+    Math.max(validStar(local?.[i]) ? local[i] : 0, validStar(remote?.[i]) ? remote[i] : 0),
+  )
+}
 export function frontier(stars) {
-  const next = Array.from({ length: count }, (_, i) => stars[i]).findIndex((s) => ![1, 2, 3].includes(s))
-  return next < 0 ? count - 1 : next
+  for (let i = 0; i < count; i++) if (!validStar(stars[i])) return i
+  return count - 1
 }
 export function accessible(stars, index) {
   return Number.isInteger(index) && index >= 0 && index <= frontier(stars)

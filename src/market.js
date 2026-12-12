@@ -1,4 +1,4 @@
-import { seasonalProduct } from './holiday.js'
+import { seasonalProduct, seasonalCatalog } from './holiday.js'
 import { quantity } from './products.js'
 import { coin, icon } from './icons'
 
@@ -65,7 +65,7 @@ export function drawMarket(element, account, game, message, action) {
       ? 'Бонус доступен перед волной'
       : 'Бонус этой волны получен'
   const reserve = account.catalog.some((p) => quantity(p.id)) || account.reserve > 0
-  const discount = game.sale && account.catalog.length === 6 && account.catalog.every(seasonalProduct)
+  const discount = game.sale && seasonalCatalog(account.catalog)
   const products = account.catalog
     .map((product) => {
       const { id } = product

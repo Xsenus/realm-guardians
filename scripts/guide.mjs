@@ -19,7 +19,7 @@ const stages = levels.map((l) => {
         road = Array.from({ length: Math.ceil(g.road.len * 3) }, (_, i) => point(g.road.at(i / 3)))
         road.push(point(g.road.at(g.road.len)))
       }
-      const free = l.built.reduce((sum, [id, type]) => sum + stats[type].cost, 0)
+      const free = l.built.reduce((sum, [, type]) => sum + stats[type].cost, 0)
       const saving = (g.towers.reduce((sum, t) => sum + t.spent, 0) - free) / 5
       waves.push({
         gold: g.gold,

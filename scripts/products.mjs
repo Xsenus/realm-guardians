@@ -1,15 +1,12 @@
 import { productIds } from '../src/products.js'
 // Generate the original 256 px product illustrations using vector paths.
 // Run with node scripts/products.mjs. No game or network connection required.
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './browser.mjs'
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const target = new URL('../promo/products/', import.meta.url)
 await mkdir(target, { recursive: true })
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
-  args: ['--no-sandbox'],
-})
+const browser = await launchBrowser()
 try {
   const page = await browser.newPage()
   for (const id of productIds) {

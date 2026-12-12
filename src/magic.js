@@ -96,7 +96,7 @@ export function castFx(fx, shot) {
     })
   } else if (type === 'quake') {
     const cracks = Array.from({ length: 9 }, (_, k) =>
-      Array.from({ length: 6 }, (_, j) => phase + (k * turn) / 9 + random() * 0.26),
+      Array.from({ length: 6 }, () => phase + (k * turn) / 9 + random() * 0.26),
     )
     fx.add(0.64, (f, s) => {
       const r = tower.range * Math.min(1, Math.sqrt(f * 1.9))

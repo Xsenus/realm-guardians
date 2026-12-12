@@ -453,3 +453,21 @@ test('three new gold tiers recover once each and coexist with a previously owned
   }
   assert.equal((await s.open()).reserve, 6300)
 })
+
+test('switching players while checking a YAN price never opens checkout for the new player', async () => {
+  const s = shop()
+  const item = { ...product(pack), priceCurrencyCode: 'YAN' }
+  s.api.getCatalog = async () => [item]
+  const a = await s.open()
+  const gate = Promise.withResolvers()
+  s.api.getCatalog = () => gate.promise
+  const order = a.buy(pack)
+  a.active = false
+  gate.resolve([item])
+  const status = await order
+  assert.deepEqual(s.calls.orders, [])
+  assert.equal(status, 'unavailable')
+  assert.deepEqual(s.calls.writes, [])
+  assert.deepEqual(s.calls.consumes, [])
+  assert.equal(a.busy, false)
+})
