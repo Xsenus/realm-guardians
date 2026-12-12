@@ -1,18 +1,16 @@
 """Package two independent archives after the web, offline and Yandex builds."""
-from hashlib import sha256
+from archives import ROOT as root, build_files, manifest, read_file, write_zip
 from html import escape
-from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
 import csv
 import json
 import re
 import struct
 import subprocess
 
-root = Path(__file__).resolve().parents[1]
 release = root / 'release'
 promo = root / 'promo'
 meta = json.loads((promo/'store-ru.json').read_text(encoding='utf-8'))
+assert meta['version'] == json.loads(read_file('package.json'))['version'], 'Mismatched product version'
 web = (root/'scripts/kit-template.html').read_text(encoding='utf-8')
 fields = [
     ('title', 'Название', 1, 50),
@@ -29,7 +27,7 @@ listing = (root/'docs/store-ru.md').read_text(encoding='utf-8')
 sections = []
 for key, label, low, high in fields:
     value = meta[key]
-    assert low <= len(value) <= high and value in listing, key
+    assert low <= len(value) <= high and f'\n\n{value}\n\n' in listing, key
     variant = f' data-build="{comment_build[key]}"' if key in comment_build else ''
     sections.append(f'<div class="entry"{variant}><div><h3>{label}</h3>'
                     f'<button aria-live="polite">Копировать</button></div>'
@@ -64,10 +62,11 @@ def dimensions(path):
 def video(name, horizontal):
     path = promo/name
     info = probe(path)
-    width, height = dimensions(path)
+    track = info['streams'][0]
+    width, height = track['width'], track['height']
     assert width * (9 if horizontal else 16) == height * (16 if horizontal else 9)
     assert height >= 400 and path.stat().st_size <= 100_000_000
-    assert info['streams'][0]['codec_name'] == 'h264'
+    assert track['codec_name'] == 'h264'
     assert 0 < float(info['format']['duration']) <= 28
 
 def product_cards():
@@ -76,8 +75,12 @@ def product_cards():
         reader = csv.DictReader(handle, strict=True)
         assert reader.fieldnames == columns, 'Unexpected product CSV headers'
         rows = list(reader)
-    ids = {'no_ads', 'royal_treasury', 'reserve_500','reserve_100','reserve_1500','reserve_4000'}
-    assert len(rows) == len(ids) and {row['id'] for row in rows} == ids, 'Unexpected product IDs'
+    # Compare against the same products the client offers. No calls to the SDK.
+    ids = set(json.loads(subprocess.check_output([
+        'node', '--input-type=module', '-e',
+        "import {productIds} from './src/products.js'; console.log(JSON.stringify(productIds))"
+    ], cwd=root)))
+    assert len(rows) == len(ids) == 6 and {row['id'] for row in rows} == ids, 'Unexpected product IDs'
     with (promo/'products/catalog-new-year.csv').open(encoding='utf-8-sig', newline='') as handle:
         sale = list(csv.DictReader(handle, strict=True))
     assert len(sale)==len(rows)
@@ -118,39 +121,37 @@ for key, value in values.items():
     web = web.replace('%%'+key+'%%', value)
 assert '%%' not in web
 
-def files(folder):
-    return {p.relative_to(root).as_posix(): p.read_bytes()
-            for p in (root/folder).rglob('*')
-            if p.is_file() and not p.is_symlink() and not p.name.startswith('.')
-            and '__pycache__' not in p.parts}
-
-def archive(name, contents):
-    checksums = ''.join(f'{sha256(contents[file]).hexdigest()}  {file}\n' for file in sorted(contents))
-    contents['SHA256SUMS.txt'] = checksums.encode()
-    path = release/name
-    with ZipFile(path, 'w', ZIP_DEFLATED, compresslevel=6) as out:
-        for entry, data in sorted(contents.items()):
-            out.writestr(entry, data)
-    with ZipFile(path) as out:
-        assert out.testzip() is None
-    print(f'{name} · {len(contents)} files · {path.stat().st_size:,} bytes')
-
-kit = files('promo')
-for name in ['store-desktop.png', 'store-mobile.png', 'bonus-only.png']:
-    kit['previews/'+name] = (root/'docs/previews'/name).read_bytes()
-for filename in ['START.txt', 'CHECKLIST.md', 'store-ru.md', 'MONETIZATION.md', 'strategies.html', 'balance.csv', 'tolerance.csv', 'VERIFICATION.md', 'NEW-YEAR.md']:
-    kit[filename] = (root/'docs'/filename).read_bytes()
+# The kit may contain only named media linked from the generated page.
+# Never copy the entire promo/docs tree (local notes, drafts, credentials).
+links = set(re.findall(r'(?:src|href)="([^"]+)"', web))
+media = {name: read_file(name) for name in links if name.startswith('promo/')}
+docs = ['START.txt', 'CHECKLIST.md', 'store-ru.md', 'MONETIZATION.md', 'strategies.html',
+        'balance.csv', 'tolerance.csv', 'VERIFICATION.md', 'NEW-YEAR.md',
+        'previews/store-desktop.png', 'previews/store-mobile.png', 'previews/bonus-only.png']
+kit = {name: read_file('docs/' + name) for name in docs}
+kit.update(media)
 kit['NEW-YEAR.md'] = kit['NEW-YEAR.md'].replace(b'](../promo/', b'](promo/').replace(' В исходном проекте папка promo находится на уровень выше папки docs.'.encode(), b'')
 kit['START.html'] = web.encode()
-for filename in ['game.zip', 'game-ads-only.zip']:
-    kit[filename] = (release/filename).read_bytes()
-for link in re.findall(r'(?:src|href)="([^"]+)"',web):
-    assert link.startswith(('https://','#')) or link in kit, link
-archive('Realm-Guardians-Yandex.zip',kit)
+for name in ['game.zip', 'game-ads-only.zip']:
+    kit[name] = read_file('release/' + name)
+for link in links:
+    assert link.startswith(('https://', '#')) or link in kit, link
 
-project = {name:(root/name).read_bytes() for name in (
-    '.gitignore', 'README.md','index.html','package.json','package-lock.json','vite.config.js',
-    'release/TowerDefense.html','release/game.zip','release/game-ads-only.zip')}
-for folder in ('src','docs','scripts','test','dist','promo'):
-    project.update(files(folder))
-archive('Realm-Guardians-Project.zip',project)
+# Keep source exports usable outside a Git checkout. Only include source
+# modules one level deep and the explicit documentation/release artifacts.
+entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml', 'AGENTS.md',
+           'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
+           'release/TowerDefense.html', 'release/game.zip', 'release/game-ads-only.zip',
+           'docs/TECHNICAL.md', 'docs/previews/score.mp3']
+entries.extend('docs/' + name for name in docs)
+for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
+                'test/*.test.js', 'test/test_*.py']:
+    entries.extend(p.relative_to(root).as_posix() for p in root.glob(pattern)
+                   if re.fullmatch(r'[a-zA-Z0-9_-]+(?:\.test)?\.[a-z]+', p.name))
+project = {name: read_file(name) for name in entries}
+project.update(media)
+project.update({'dist/' + k: v for k, v in build_files('dist').items()})
+for name, payload in [('Yandex', kit), ('Project', project)]:
+    payload['SHA256SUMS.txt'] = manifest(payload)
+    write_zip(release / f'Realm-Guardians-{name}.zip', payload)
+(root / 'SHA256SUMS.txt').write_bytes(project['SHA256SUMS.txt'])

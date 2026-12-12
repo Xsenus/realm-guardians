@@ -1,3 +1,5 @@
+import { productIds } from './products.js'
+
 // One-off campaign. End is exclusive and uses Moscow time regardless of device zone.
 export const from = Date.parse('2026-12-12T00:00:00+03:00')
 export const until = Date.parse('2027-01-01T00:00:00+03:00')
@@ -26,5 +28,12 @@ export function seasonalProduct(p) {
     Object.hasOwn(listPrice, p.id) &&
     p.priceCurrencyCode === 'YAN' &&
     Number(p.priceValue) === goldPrice(listPrice[p.id], true)
+  )
+}
+
+export function seasonalCatalog(catalog) {
+  return (
+    catalog.length === productIds.length &&
+    productIds.every((id) => catalog.some((p) => p.id === id && seasonalProduct(p)))
   )
 }

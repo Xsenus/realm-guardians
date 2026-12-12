@@ -316,8 +316,10 @@ export function makePath(pts) {
     }
     return mix(points[lo], points[hi], (d - dist[lo]) / (dist[hi] - dist[lo]))
   }
-  const samples = Array.from({ length: Math.ceil(len * 6) + 1 }, (_, i) => at(i / 6))
+  // Combat and save restoration only need at(). Terrain asks for distance.
+  let samples
   const distance = (x, z) => {
+    samples ??= Array.from({ length: Math.ceil(len * 6) + 1 }, (_, i) => at(i / 6))
     let m = Infinity
     for (const [a, b] of samples) m = Math.min(m, (x - a) ** 2 + (z - b) ** 2)
     return Math.sqrt(m)

@@ -1,5 +1,5 @@
 import { quantity, productIds as ids } from './products.js'
-import { count, mergeRecords } from './progress.js'
+import { mergeStars, mergeRecords } from './progress.js'
 // Progress and the purchased balance use separate SDK keys. A regular autosave
 // never overwrites the wallet. A withdrawal updates both keys in one request.
 const PROFILE = 'guardiansProgress'
@@ -42,9 +42,7 @@ export function mergeProfiles(local, remote) {
   // existing battle there with a new map on the following launch.
   const localTime = local?.unverified ? local.baseTime || 0 : local?.time
   const latest = localTime > (remote?.time ?? 0) ? local : remote || local
-  const stars = Array.from({ length: count }, (_, i) =>
-    Math.max(0, ...[local, remote].map((s) => s?.stars?.[i]).filter((n) => [1, 2, 3].includes(n))),
-  )
+  const stars = mergeStars(local?.stars, remote?.stars)
   return {
     time: latest?.time || 0,
     stars,
@@ -236,6 +234,8 @@ export class Account {
             return 'repriced'
           }
         }
+        // The SDK can switch players while the price request is in flight.
+        if (!this.active) return 'unavailable'
         receipt = await this.payments.purchase({ id })
       } catch {
         return 'cancelled'

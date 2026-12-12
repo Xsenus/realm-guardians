@@ -125,15 +125,15 @@ export class Effects {
     const { tower, type } = shot,
       u = this.view.towerObjs.get(tower).userData
     const length = type === 'archer' ? 1.15 : type === 'cannon' ? 1.02 : 0
-    const origin = (shot.origin = {
+    shot.origin = {
       x: tower.x + length * sin(u.angle),
       z: tower.z + length * cos(u.angle),
       h: u.muzzleY,
-    })
+    }
     castFx(this, shot)
   }
   shot(shot, s) {
-    const { target, type, origin } = shot
+    const { target, type } = shot
     if (type === 'meteor') {
       const [x, y] = this.point(target, 0.24),
         t = shot.time / 0.44

@@ -1,3 +1,4 @@
+// record() is stringified into src/main.js by the isolated Vite plugin below.
 import {showcase} from './showcase.mjs'
 import {run} from './strategy.mjs'
 import plans from './plans.mjs'
@@ -6,7 +7,7 @@ import {snapshot} from '../src/save.js'
 // Pass --vertical for mobile or set PREVIEW=1 to sample one frame a second.
 // The recorder drives the real simulation, UI and sound engine at fixed steps.
 // It is added only to an isolated temporary build, never to the playable game.
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './browser.mjs'
 import { build } from 'vite'
 import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -141,10 +142,7 @@ await build({
   ],
 })
 
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-  args: ['--no-sandbox', '--enable-unsafe-swiftshader', '--hide-scrollbars'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader', '--hide-scrollbars'])
 try {
   const page = await browser.newPage({
     viewport: vertical ? { width: 720, height: 1280 } : { width: 1280, height: 720 },

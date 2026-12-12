@@ -1,7 +1,7 @@
 // Reinvest the real sell prices of existing towers on map 21. No grants.
 export function showcase(g) {
   if (g.level.index !== 20) return
-  for (const t of [...g.towers]) g.sell(t)
+  while (g.towers.length) g.sell(g.towers[0])
   for (const [id, type] of [
     [0, 'salute'],
     [2, 'moon'],

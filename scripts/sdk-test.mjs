@@ -1,5 +1,5 @@
 // Test the actual upload archive with a local stub, never vendored in the upload.
-import { chromium } from 'playwright-core'
+import { launchBrowser, serveBuild } from './browser.mjs'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,10 +7,7 @@ import { execFileSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 
 const root = mkdtempSync(join(tmpdir(), 'guardians-'))
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-  args: ['--enable-unsafe-swiftshader'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 const sdk = `
 const calls = window.calls = []
 const handlers = window.handlers = {}
@@ -37,15 +34,7 @@ try {
     console.error(e)
   })
   page.setDefaultTimeout(45000)
-  await page.route('**/*', (route) => {
-    const { host, pathname } = new URL(route.request().url())
-    if (host !== 'games.test') {
-      errors.push('Unexpected external URL ' + host)
-      return route.abort()
-    }
-    if (pathname === '/sdk.js') return route.fulfill({ contentType: 'text/javascript', body: sdk })
-    return route.fulfill({ path: join(root, pathname) })
-  })
+  await serveBuild(page, 'http://games.test', root, errors, sdk)
   const log = () => page.evaluate(() => window.calls)
   const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('realm-battle-v1')))
   const event = (name) => page.evaluate((key) => window.handlers[key](), name)

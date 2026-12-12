@@ -3,8 +3,8 @@
   "version": "2.1.0",
   "description": "Стражи рубежа. Игра в жанре Tower Defense на Three.js",
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "dev": "vite --host 0.0.0.0 --port 3000",
+    "test": "node --test --test-reporter=dot test/*.test.js",
+    "dev": "vite --host 127.0.0.1 --port 3000",
     "build": "vite build",
     "offline": "vite build && node scripts/bundle.mjs",
     "yandex": "vite build --mode yandex && python3 scripts/yandex.py && vite build --mode yandex-ads && python3 scripts/yandex.py --ads-only",
@@ -16,7 +16,15 @@
     "test:release": "node scripts/release-test.mjs",
     "tolerance": "node scripts/tolerance.mjs",
     "test:season": "node scripts/season-test.mjs",
-    "test:audio": "node scripts/audio-test.mjs"
+    "test:audio": "node scripts/audio-test.mjs",
+    "lint": "oxlint --deny-warnings src test scripts vite.config.js",
+    "test:smoke": "node scripts/browser-test.mjs --dist",
+    "test:offline": "node scripts/browser-test.mjs --offline",
+    "render:score": "node scripts/audio-test.mjs --render",
+    "test:packaging": "python3 -m unittest discover -s test -p \"test_*.py\"",
+    "check": "npm run lint && npm test && npm run test:packaging",
+    "verify": "npm run check && npm run verify:release",
+    "verify:release": "npm run package && npm run test:release && npm run test:smoke && npm run test:offline && npm run test:campaign && npm run test:yandex && npm run test:season && npm run test:audio"
   },
   "type": "module",
   "dependencies": {
@@ -25,7 +33,12 @@
     "three": "^0.187.0"
   },
   "devDependencies": {
+    "oxlint": "1.97.0",
     "playwright-core": "^1.66.0",
     "vite": "^8.4.2"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

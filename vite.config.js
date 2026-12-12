@@ -5,6 +5,8 @@ const allowedHosts = process.env.GAME_HOST ? [process.env.GAME_HOST] : []
 
 export default ({ mode }) => ({
   base: './',
+  logLevel: 'warn',
+  publicDir: false,
   server: { allowedHosts },
   preview: { allowedHosts },
   build: {

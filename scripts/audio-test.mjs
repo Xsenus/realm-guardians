@@ -1,11 +1,11 @@
 // Render the shipped score and each tower sound through Chromium's Web Audio engine.
-import { chromium } from 'playwright-core'
+import { launchBrowser } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { types } from '../src/game.js'
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
   const js = readFileSync('src/audio.js', 'utf8')
@@ -80,7 +80,8 @@ try {
   assert.equal(result.silence, 0)
   assert.equal(result.shotPeaks.length, 12)
   for (const v of [...result.shotPeaks, ...result.score]) assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
-  mkdirSync('docs/previews', { recursive: true })
+  const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
+  mkdirSync(output, { recursive: true })
   execFileSync(
     'ffmpeg',
     [
@@ -104,7 +105,7 @@ try {
       '160k',
       '-metadata',
       'title=Новогодний дозор · Стражи рубежа',
-      'docs/previews/score.mp3',
+      output + '/score.mp3',
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )

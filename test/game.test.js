@@ -58,7 +58,7 @@ for (let i = 0; i < 10; i++) {
 
 test('an undefended castle falls and cannot start another wave', () => {
   const game = new Game(0)
-  for (const tower of [...game.towers]) game.sell(tower)
+  for (const tower of game.towers.slice()) game.sell(tower)
   for (let i = 0; i < game.level.waves && game.phase === 'ready'; i++) playWave(game)
   assert.equal(game.lives, 0)
   game.start()

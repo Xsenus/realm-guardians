@@ -1,26 +1,20 @@
 import { showcase } from './showcase.mjs'
 // Real Chromium, production web bundle. Only local test pages get initial
 // save data. No shortcuts, QA controls or grants ship in the game.
-import { chromium } from 'playwright-core'
+import { launchBrowser, serveBuild } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { run } from './strategy.mjs'
 import plans from './plans.mjs'
 import { snapshot, restore } from '../src/save.js'
-import { levels } from '../src/game.js'
-import { recordResult } from '../src/progress.js'
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-  args: ['--enable-unsafe-swiftshader'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 mkdirSync('test-results', { recursive: true })
 const errors = []
 const manual = process.argv.includes('--screenshots')
 const atEnd = (i) => {
   let last
   const result = run(i, plans[i])
-  run(i, plans[i], true, null, (g, w, n) => {
+  run(i, plans[i], true, null, (g, w) => {
     if (w === g.level.waves && g.frames === Math.round(result.seconds * 60) - 14) last = snapshot(g)
   })
   assert.ok(last)
@@ -42,9 +36,7 @@ async function open(data, width = 1280, height = 720, mobile = false) {
     if (e.type() === 'error') errors.push(e.text())
   })
   p.setDefaultTimeout(45000)
-  await p.route('**/*', (r) =>
-    r.fulfill({ path: join(process.cwd(), 'dist', new URL(r.request().url()).pathname) }),
-  )
+  await serveBuild(p, 'https://game.test', 'dist', errors)
   await p.addInitScript(
     ({ data, manual }) => {
       Date.now = () => Date.UTC(2027, 0, 3)
@@ -117,6 +109,13 @@ async function checkProgress() {
   await p.waitForSelector('#boot', { state: 'detached' })
   assert.equal(await p.textContent('#level small'), 'Уровень 2')
   assert.equal((await stored(p, 'realm-records'))[0].wins, 1)
+  // An unreadable statistics key should not erase valid stars or lock level 2.
+  await p.evaluate(() => localStorage.setItem('realm-records', '{'))
+  await p.reload()
+  await p.waitForSelector('#boot', { state: 'detached' })
+  assert.equal(await p.textContent('#level small'), 'Уровень 2')
+  await click(p, '#level')
+  assert.equal(await p.locator('[data-lvl]:enabled').count(), 2)
   await p.close()
   p = await open(atEnd(99), 390, 844, true)
   await click(p, '.pause .primary')

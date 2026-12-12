@@ -1,5 +1,5 @@
 // Integration tests use only extracted upload files. This SDK double never ships.
-import { chromium } from 'playwright-core'
+import { launchBrowser, serveBuild } from './browser.mjs'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,10 +11,7 @@ import { run } from './strategy.mjs'
 import plans from './plans.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'guardians-commerce-'))
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
-  args: ['--enable-unsafe-swiftshader'],
-})
+const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 const sdk = `
 const calls = window.calls = []
 const events = {}
@@ -116,15 +113,7 @@ async function launch(build, state, viewport = { width: 1280, height: 720 }) {
     }
     throw new Error(operation)
   })
-  await p.route('**/*', (r) => {
-    const { host, pathname } = new URL(r.request().url())
-    if (host !== 'games.test') {
-      errors.push('Unexpected network request ' + host)
-      return r.abort()
-    }
-    if (pathname === '/sdk.js') return r.fulfill({ contentType: 'text/javascript', body: sdk })
-    return r.fulfill({ path: join(root, build, pathname) })
-  })
+  await serveBuild(p, 'https://games.test', join(root, build), errors, sdk)
   await p.goto('https://games.test/index.html')
   await p.waitForSelector('#boot', { state: 'detached' })
   assert.ok(await p.evaluate(() => window.calls.includes('ready')))
@@ -182,9 +171,9 @@ try {
   assert.equal(await p.evaluate(() => document.body.inert), true)
   await p.keyboard.press('Escape')
   await p.evaluate(() => {
-    video.onRewarded()
-    video.onRewarded()
-    video.onClose()
+    window.video.onRewarded()
+    window.video.onRewarded()
+    window.video.onClose()
   })
   await p.waitForSelector('#reward:disabled')
   assert.equal(await gold(p), '310')
