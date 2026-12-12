@@ -1,0 +1,431 @@
+import * as T from 'three'
+import { makeTerrain, Batch } from './terrain'
+import { castle, portal } from './landmarks'
+import { tower } from './towers'
+import { enemy } from './enemies'
+import { types, stats } from './game'
+import { Effects } from './fx'
+const V = T.Vector3
+const tau = Math.PI * 2
+
+function lights(scene, shadow) {
+  const sun = new T.DirectionalLight(0xffedc9, 2.16)
+  sun.position.set(-8, 14, -5)
+  if (shadow) {
+    sun.castShadow = true
+    Object.assign(sun.shadow.camera, { left: -21, right: 21, top: 20, bottom: -20, near: 0.1, far: 54 })
+    sun.shadow.mapSize.set(2048, 2048)
+    sun.shadow.normalBias = 0.035
+    sun.shadow.bias = -0.00019
+    sun.shadow.radius = 2.45
+  }
+  scene.add(sun, new T.HemisphereLight(0xfff9ff, 0xc6c2fb, 1.78))
+  const fill = new T.DirectionalLight(0xd9ebff, 0.43)
+  fill.position.set(3, 4, 6)
+  scene.add(fill)
+}
+
+function dispose(root) {
+  root.removeFromParent()
+  root.traverse((m) => {
+    if (!m.geometry) return
+    m.geometry.dispose()
+    m.material.map?.dispose()
+    m.material.dispose()
+    if (m.isInstancedMesh) m.dispose()
+  })
+}
+
+function foundation() {
+  const b = new Batch()
+  b.tube(0, 0, 0, 0.925, 0.93, 0.103, 12, 0x605551)
+  b.tube(0, 0.1, 0, 0.913, 0.88, 0.11, 12, 0x968883)
+  b.tube(0, 0.21, 0, 0.86, 0.82, 0.05, 12, 0xe8d6ab)
+  b.tube(0, 0.26, 0, 0.71, 0.696, 0.013, 12, 0x9e8c79)
+  b.tube(0, 0.273, 0, 0.672, 0.664, 0.012, 12, 0xb9a78d)
+  for (let i = 0; i < 12; i++) {
+    const a = (i * tau) / 12
+    b.box(0.78 * Math.cos(a), 0.254, 0.78 * Math.sin(a), 0.145, 0.008, 0.026, 0x8b7967, a)
+  }
+  const group = new T.Group(),
+    base = b.mesh()
+  group.add(base)
+  const plus = new Batch()
+  for (const [size, y, h, c] of [
+    [0.84, 0, 0.055, 0x6f5439],
+    [0.735, 0.055, 0.068, 0xfffcdf],
+  ]) {
+    plus.box(0, y, 0, size, h, size * 0.32, c)
+    plus.box(0, y, 0, size * 0.32, h + 0.001, size, c)
+  }
+  const mesh = plus.mesh({ emissive: 0x302610 })
+  mesh.castShadow = false
+  mesh.receiveShadow = false
+  mesh.position.y = 0.304
+  group.add(mesh)
+  return group
+}
+
+export class View {
+  constructor(canvas) {
+    this.canvas = canvas
+    const renderer = (this.renderer = new T.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    }))
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = T.PCFShadowMap
+    renderer.shadowMap.autoUpdate = false
+    this.scene = new T.Scene()
+    lights(this.scene, true)
+    this.camera = new T.OrthographicCamera(-12, 12, 7, -7, 0.1, 100)
+    this.towerObjs = new Map()
+    this.mobs = new Map()
+    this.icons = this.makeIcons()
+    this.cache = document.createElement('canvas')
+    this.cache.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1'
+    canvas.before(this.cache)
+    this.fx = new Effects(this)
+    this.shadowGeo = new T.CircleGeometry(0.46, 14)
+    this.shadowMat = new T.MeshBasicMaterial({
+      color: 0x1f132d,
+      transparent: true,
+      opacity: 0.33,
+      depthWrite: false,
+    })
+    this.range = new T.Mesh(
+      new T.CircleGeometry(1, 96),
+      new T.MeshBasicMaterial({ color: 0x36dbe7, transparent: true, opacity: 0.21, depthWrite: false }),
+    )
+    this.range.rotation.x = -Math.PI / 2
+    const rim = new T.Mesh(
+      new T.RingGeometry(0.989, 1, 96),
+      new T.MeshBasicMaterial({ color: 0xd2ffff, transparent: true, opacity: 0.94, depthWrite: false }),
+    )
+    this.range.add(rim)
+    this.scene.add(this.range)
+    this.outline = new T.Mesh(
+      new T.RingGeometry(0.964, 1.02, 48),
+      new T.MeshBasicMaterial({ color: 0xfffbac, transparent: true, opacity: 0.96, depthWrite: false }),
+    )
+    this.outline.rotation.x = -Math.PI / 2
+    this.scene.add(this.outline)
+    this.resize()
+    this.time = 0
+  }
+  makeIcons() {
+    const scene = new T.Scene(),
+      icons = {}
+    const cam = new T.OrthographicCamera(-1.49, 1.49, 1.49, -1.49, 0.1, 50)
+    cam.position.set(0, 5.6, 10)
+    cam.lookAt(0, 1.15, 0)
+    const sun = new T.DirectionalLight(0xfff3df, 2.45)
+    sun.position.set(-6, 10, 5)
+    scene.add(sun, new T.HemisphereLight(0xffffff, 0xfcd9ff, 2.14))
+    this.renderer.setSize(240, 240, false)
+    for (const k of types) {
+      const obj = tower(k)
+      scene.add(obj)
+      this.renderer.render(scene, cam)
+      icons[k] = this.canvas.toDataURL()
+      dispose(obj)
+    }
+    return icons
+  }
+  portraitOf(type) {
+    if (this.icons[type]) return this.icons[type]
+    const m = enemy(type),
+      scene = new T.Scene()
+    const h = m.userData.height,
+      r = h * 0.69
+    m.rotation.y = -0.39
+    scene.add(m)
+    lights(scene, false)
+    const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
+    cam.position.set(0, 4, 9)
+    cam.lookAt(0, h * 0.52, 0)
+    const r3 = this.renderer
+    const tile = new T.WebGLRenderTarget(152, 152, { samples: 4, colorSpace: T.SRGBColorSpace })
+    r3.setRenderTarget(tile)
+    r3.render(scene, cam)
+    const pixels = new Uint8Array(152 * 152 * 4)
+    r3.readRenderTargetPixels(tile, 0, 0, 152, 152, pixels)
+    const image = document.createElement('canvas')
+    image.width = image.height = 152
+    const ctx = image.getContext('2d')
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), 152), 0, 0)
+    r3.setRenderTarget(null)
+    tile.dispose()
+    m.userData.material.dispose()
+    this.icons[type] = image.toDataURL()
+    return this.icons[type]
+  }
+  resize() {
+    this.fx.resize()
+    const w = innerWidth,
+      h = innerHeight,
+      ratio = w / h
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, 2200 / Math.max(w, h)))
+    this.renderer.setSize(w, h, false)
+    const portrait = (this.portrait = ratio < 0.91)
+    const cam = this.camera
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const height =
+      (this.game?.level.scale || 1) *
+      (portrait ? Math.max(21.9 / (1 - (24.7 * rem) / h), 13.6 / ratio) : Math.max(14.25, 25.2 / ratio))
+    const width = height * ratio
+    this.px = w / width
+    Object.assign(cam, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2 })
+    const look = new V(portrait ? (2.74 * rem) / this.px : 0, 0, 0.02)
+    cam.position.copy(portrait ? new V(14, 24, 0) : new V(0, 18, 15)).add(look)
+    cam.lookAt(look)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    if (this.castle) this.orient()
+    this.dirty = true
+  }
+  screen(x, z, y = 0) {
+    const v = new V(x, y, z).project(this.camera)
+    return [((v.x + 1) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2]
+  }
+  ground(x, y) {
+    const ray = new T.Raycaster()
+    ray.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.camera)
+    return ray.ray.intersectPlane(new T.Plane(new V(0, 1, 0), 0), new V())
+  }
+  load(game) {
+    if (this.root) {
+      this.clearMobs()
+      dispose(this.root)
+      this.fx.list = []
+      this.ghost = null
+      this.towerObjs.clear()
+    }
+    this.game = game
+    this.resize()
+    this.root = new T.Group()
+    this.scene.add(this.root)
+    this.world = makeTerrain(game)
+    this.root.add(this.world)
+    this.flow = this.world.children[0]
+    this.root.add(this.flow)
+    const { path, pads } = game.level
+    const [x, z] = path[0],
+      [a, b] = path.at(-1)
+    this.castle = castle()
+    this.gate = portal()
+    this.castle.position.set(a, 0, b - 0.69)
+    this.gate.position.set(x, 0, z - 0.35)
+    this.orient()
+    this.root.add(this.castle, this.gate)
+    this.pads = pads.map(([x, z]) => {
+      const pad = foundation()
+      pad.position.set(x, 0, z)
+      this.root.add(pad)
+      return pad
+    })
+    game.towers.forEach((t) => this.place(t))
+    this.dirty = true
+  }
+  orient() {
+    this.castle.rotation.y = this.portrait ? 0.82 : -0.885
+    this.gate.rotation.y = this.portrait ? 1.13 : 0.845
+  }
+  place(t, remove = false) {
+    if (this.towerObjs.has(t)) dispose(this.towerObjs.get(t))
+    this.towerObjs.delete(t)
+    this.pads[t.id].visible = remove
+    if (!remove) {
+      const obj = tower(t.type, t.lvl, t.mod)
+      obj.position.set(t.x, 0, t.z)
+      obj.userData.angle = t.type === 'cannon' ? -0.75 : 0.7
+      this.root.add(obj)
+      this.towerObjs.set(t, obj)
+    }
+    this.dirty = true
+  }
+  clearMobs() {
+    for (const m of this.mobs.values()) {
+      m.userData.shadow.removeFromParent()
+      m.removeFromParent()
+      m.userData.material.dispose()
+    }
+    this.mobs.clear()
+  }
+  // With a fixed camera the forest and baked shadows need drawing only
+  // when the viewport or construction changes. Keep the river animated.
+  bake() {
+    const { renderer, cache, scene, world } = this
+    this.dirty = false
+    const size = renderer.getDrawingBufferSize(new T.Vector2())
+    cache.width = size.x
+    cache.height = size.y
+    this.range.visible = false
+    this.outline.visible = false
+    world.visible = true
+    this.flow.visible = false
+    scene.background = null
+    const hidden = []
+    for (const node of this.root.children) {
+      if (node === world) continue
+      node.traverse((o) => {
+        if (o.isMesh && o.material.colorWrite) {
+          hidden.push([o.material, o.material.depthWrite])
+          o.material.colorWrite = false
+          o.material.depthWrite = false
+        }
+      })
+    }
+    renderer.shadowMap.needsUpdate = true
+    renderer.render(scene, this.camera)
+    cache.getContext('2d').drawImage(this.canvas, 0, 0)
+    for (const [m, d] of hidden) {
+      m.colorWrite = true
+      m.depthWrite = d
+    }
+    world.visible = false
+    this.flow.visible = true
+  }
+  event(key, o) {
+    const fx = this.fx
+    if (key === 'spawn') {
+      const m = enemy(o.type)
+      m.traverse((p) => {
+        p.castShadow = false
+      })
+      this.mobs.set(o, m)
+      this.root.add(m)
+      const shadow = (m.userData.shadow = new T.Mesh(this.shadowGeo, this.shadowMat))
+      shadow.rotation.x = -Math.PI / 2
+      shadow.scale.setScalar(o.type === 'boss' ? 1.9 : 1.15)
+      this.root.add(shadow)
+    }
+    if (key === 'kill' || key === 'leak') {
+      const m = this.mobs.get(o)
+      if (!m) return
+      m.userData.shadow.removeFromParent()
+      m.removeFromParent()
+      m.userData.material.dispose()
+      this.mobs.delete(o)
+      if (key === 'kill') {
+        fx.pop(o, '+' + o.gold, '#ffdf63')
+        fx.burst(o, '#fff1a6', 0.69)
+      } else {
+        fx.pop(o, '−' + o.damage, '#ff614e')
+        fx.burst(o, '#ff4d3c', 1.15)
+      }
+    }
+    if (key === 'hit') {
+      const m = this.mobs.get(o)
+      if (m) m.userData.flash = 0.135
+    }
+    if (key === 'fire') {
+      const u = this.towerObjs.get(o.tower).userData
+      u.angle = Math.atan2(o.target.x - o.tower.x, o.target.z - o.tower.z)
+      u.fire = 1
+      u.target = o.target
+      fx.fire(o)
+    }
+    if (key === 'impact') fx.impact(o)
+    if (key === 'build' || key === 'upgrade') {
+      this.towerObjs.get(o).userData.pop = 0.32
+      fx.burst(o, '#fff19a', 1.39)
+    }
+    if (key === 'sell') fx.burst(o, '#ffdf88', 1)
+  }
+  selection() {
+    const { chosen, pad, hover, focus } = this.input
+    const id = focus ? focus.id : pad >= 0 ? pad : hover
+    this.outline.visible = id >= 0 && chosen !== 'meteor'
+    if (this.outline.visible) this.outline.position.copy(this.pads[id].position).setY(0.04)
+    const ghost = chosen && chosen !== 'meteor' && hover >= 0 && this.pads[hover].visible
+    if (ghost && this.ghost?.name !== chosen) {
+      if (this.ghost) dispose(this.ghost)
+      this.ghost = tower(chosen)
+      this.ghost.traverse((m) => {
+        if (m.material) {
+          m.material.transparent = true
+          m.material.opacity = 0.73
+          m.castShadow = false
+        }
+      })
+      this.root.add(this.ghost)
+    }
+    if (this.ghost) {
+      this.ghost.visible = !!ghost
+      if (ghost) this.ghost.position.copy(this.pads[hover].position).setY(0.25)
+    }
+    const existing = this.game.towers.find((t) => t.id === id)
+    const radius = ghost ? stats[chosen].range : existing?.range
+    this.range.visible = !!radius && chosen !== 'meteor'
+    if (this.range.visible) {
+      const [x, z] = this.game.level.pads[id]
+      this.range.position.set(x, 0.055, z)
+      this.range.scale.set(radius, radius, 1)
+    }
+    this.pads.forEach((p, i) => {
+      if (!p.visible) return
+      const highlight = i === id && chosen !== 'meteor'
+      const plus = p.children[1]
+      plus.material.emissive.setHex(
+        highlight ? 0xffae27 : chosen && chosen !== 'meteor' ? 0x777439 : 0x302610,
+      )
+      plus.scale.setScalar(highlight ? 1.22 : 1)
+      plus.visible = !(i === hover && ghost)
+      plus.position.y = 0.35 + 0.041 * Math.sin(2.6 * this.time + i)
+    })
+  }
+  draw(dt) {
+    this.time += dt
+    const t = this.time
+    if (this.dirty) this.bake()
+    for (const obj of [this.world, this.gate, this.castle]) obj.userData.tick(t)
+    this.selection()
+    for (const [tower, obj] of this.towerObjs) {
+      const u = obj.userData
+      if (
+        u.target &&
+        u.target.hp > 0 &&
+        Math.hypot(u.target.x - tower.x, u.target.z - tower.z) < tower.range + 0.4
+      )
+        u.angle = Math.atan2(u.target.x - tower.x, u.target.z - tower.z)
+      u.tick(t, u.angle, u.fire || 0)
+      if (u.fire) u.fire = Math.max(0, u.fire - dt * 4.6)
+      if (u.pop) {
+        u.pop = Math.max(0, u.pop - dt)
+        const f = 1 - u.pop / 0.32
+        obj.scale.setScalar(1 - 0.75 * (1 - f) ** 3 + 0.145 * Math.sin(f * Math.PI))
+      }
+    }
+    for (const [e, m] of this.mobs) {
+      const u = m.userData,
+        [x, z] = this.game.road.at(e.d + 0.08)
+      m.rotation.y = Math.atan2(x - e.x, z - e.z)
+      const ground =
+        Math.abs(e.x - this.world.userData.bx) < 1.35 && Math.abs(e.z - this.world.userData.bz) < 1 ? 0.28 : 0
+      // Shift passing units to opposite edges of the lane, without
+      // changing the simulation's distances or tower coverage.
+      let offset = 0
+      for (const other of this.mobs.keys()) {
+        const gap = Math.abs(other.d - e.d)
+        if (other === e || gap >= 1.22) continue
+        const side = other.speed > e.speed || (other.speed === e.speed && other.d > e.d) ? 1 : -1
+        offset += side * Math.min(0.36, (1.22 - gap) * 0.72)
+      }
+      u.lane = (u.lane || 0) + (T.MathUtils.clamp(offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
+      m.position.set(e.x + Math.cos(m.rotation.y) * u.lane, ground, e.z - Math.sin(m.rotation.y) * u.lane)
+      u.shadow.position.copy(m.position)
+      u.shadow.position.y += 0.03
+      u.tick(t, e.d)
+      u.material.color.setHex(
+        e.slow > 0 ? 0x72dfff : e.poison > 0 ? 0xb4ff69 : e.mark > 0 ? 0xff82da : 0xffffff,
+      )
+      u.material.emissive.setHex(u.flash > 0 ? 0xad775d : e.slow > 0 ? 0x003856 : 0)
+      if (u.flash) u.flash = Math.max(0, u.flash - dt)
+    }
+    this.renderer.render(this.scene, this.camera)
+    this.fx.draw(dt)
+  }
+}

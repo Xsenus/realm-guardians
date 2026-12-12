@@ -1,0 +1,288 @@
+import * as THREE from 'three'
+
+// The sculpt is baked once per species. Only the head, body, and two
+// opposing arm/leg pairs need separate draws for the walk animation.
+const models = new Map()
+const cube = new THREE.BoxGeometry().toNonIndexed()
+const gem = new THREE.IcosahedronGeometry(1)
+const round = new THREE.IcosahedronGeometry(1, 1)
+const ring = new THREE.TorusGeometry(1, 0.26, 4, 10).toNonIndexed()
+const vec = (x, y, z) => new THREE.Vector3(x, y, z)
+const up = vec(0, 1, 0)
+const ink = 0x201936,
+  leather = 0x643537,
+  gold = 0xffb62b,
+  light = 0xfff3c4
+const steel = 0x7183a4,
+  iron = 0x3b415e,
+  trim = 0xafc9dd
+
+class Part {
+  xyz = []
+  rgb = []
+  add(shape, color, at, size, rotation) {
+    const q = rotation?.isQuaternion
+      ? rotation
+      : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rotation || [])))
+    const transform = new THREE.Matrix4().compose(vec(...at), q, vec(...size))
+    const rgb = new THREE.Color(color)
+    const point = new THREE.Vector3()
+    const vertices = shape.getAttribute('position')
+    for (let i = 0; i < vertices.count; i++) {
+      point.fromBufferAttribute(vertices, i).applyMatrix4(transform)
+      this.xyz.push(point.x, point.y, point.z)
+      this.rgb.push(rgb.r, rgb.g, rgb.b)
+    }
+  }
+  box(c, p, s, r) {
+    this.add(cube, c, p, s, r)
+  }
+  oval(c, p, s, r) {
+    this.add(gem, c, p, s, r)
+  }
+  ball(c, p, s, r) {
+    this.add(round, c, p, s, r)
+  }
+  band(c, p, radius) {
+    this.add(ring, c, p, [radius, radius, radius])
+  }
+  pipe(c, a, b, ra, rb = ra, sides = 7) {
+    const axis = vec(...b).sub(vec(...a))
+    const middle = axis
+      .clone()
+      .multiplyScalar(0.5)
+      .add(vec(...a))
+    const geo = new THREE.CylinderGeometry(rb, ra, axis.length(), sides).toNonIndexed()
+    this.add(geo, c, middle.toArray(), [1, 1, 1], new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
+  }
+  bake() {
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3))
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.rgb, 3))
+    geo.computeVertexNormals()
+    return geo
+  }
+}
+
+function eyes(h, spread, y, z, tint = light) {
+  for (const side of [-1, 1]) {
+    const x = side * spread
+    const tilt = [0, side * 0.27, side * 0.19]
+    h.ball(ink, [x, y, z], [0.106, 0.093, 0.042], tilt)
+    h.oval(tint, [x, y, z + 0.016], [0.094, 0.085, 0.044], tilt)
+    h.oval(ink, [x * 0.87, y + 0.013, z + 0.058], [0.033, 0.056, 0.02], tilt)
+    h.box(ink, [x, y + 0.071, z + 0.011], [0.201, 0.045, 0.083], [0, side * 0.28, side * 0.33])
+  }
+}
+
+function goblin(body, h, legs) {
+  const skin = 0x8aca32,
+    dark = 0x539322
+  body.pipe(leather, [0, 0.17, 0], [0, 0.5, 0], 0.155, 0.209)
+  body.pipe(ink, [0, 0.226, 0], [0, 0.31, 0], 0.18, 0.19)
+  body.box(gold, [0, 0.26, 0.18], [0.115, 0.079, 0.027])
+  body.ball(0xb52439, [0, 0.484, 0], [0.261, 0.105, 0.235])
+  body.pipe(0xe02a35, [0, 0.48, -0.17], [0.112, 0.347, -0.44], 0.101, 0, 5)
+  body.pipe(0xff593c, [0, 0.49, -0.15], [-0.132, 0.406, -0.34], 0.08, 0, 5)
+  h.ball(skin, [0, 0, 0], [0.315, 0.262, 0.269])
+  h.ball(dark, [0, -0.116, 0.105], [0.235, 0.142, 0.18])
+  h.oval(skin, [0, -0.043, 0.289], [0.08, 0.074, 0.078])
+  h.box(ink, [0, -0.132, 0.273], [0.24, 0.033, 0.024])
+  eyes(h, 0.122, 0.004, 0.247, 0xfff397)
+  for (const [s, leg] of legs) {
+    leg.box(ink, [0.098 * s, 0.071, 0.024], [0.148, 0.142, 0.211])
+    leg.pipe(leather, [0.09 * s, 0.09, 0], [0.088 * s, 0.23, 0], 0.082, 0.069)
+    body.pipe(dark, [0.142 * s, 0.432, 0], [0.285 * s, 0.32, 0], 0.109, 0.077)
+    leg.oval(skin, [0.288 * s, 0.307, 0.048], [0.107, 0.119, 0.128])
+    h.pipe(skin, [s * 0.216, 0.004, 0], [s * 0.486, 0.158, -0.08], 0.143, 0, 5)
+    h.pipe(0x397833, [s * 0.29, 0.033, 0.079], [s * 0.444, 0.137, -0.035], 0.065, 0, 5)
+    h.pipe(light, [s * 0.092, -0.17, 0.278], [s * 0.108, -0.08, 0.299], 0.033, 0, 5)
+  }
+  h.band(gold, [0.33, -0.045, 0.066], 0.055)
+  // Small swept-back crest makes the green head readable from behind.
+  h.pipe(dark, [0, 0.196, -0.055], [0, 0.296, -0.184], 0.088, 0, 6)
+  h.pipe(dark, [0, 0.129, -0.157], [0, 0.206, -0.29], 0.072, 0, 6)
+  return { neck: [0, 0.744, 0.025], tilt: -0.426, scale: 1.025, stride: 0.89 }
+}
+
+function runner(body, h, legs) {
+  const orange = 0xf6631d,
+    cream = 0xffebbd
+  body.oval(0xc54418, [0, 0.294, -0.01], [0.199, 0.215, 0.292], [-0.2, 0, 0])
+  body.pipe(orange, [0, 0.248, -0.159], [0, 0.443, -0.401], 0.065, 0.146)
+  body.pipe(cream, [0, 0.443, -0.401], [0, 0.594, -0.602], 0.147, 0)
+  body.oval(0x303067, [0, 0.409, 0.121], [0.271, 0.14, 0.241])
+  body.pipe(0x5246a8, [0.073, 0.447, 0.063], [0.233, 0.36, -0.33], 0.1, 0, 5)
+  h.ball(orange, [0, 0, 0], [0.312, 0.239, 0.25])
+  h.ball(cream, [0, -0.093, 0.213], [0.223, 0.103, 0.145])
+  h.oval(ink, [0, -0.061, 0.336], [0.078, 0.056, 0.054])
+  eyes(h, 0.128, 0.023, 0.209)
+  for (const [s, leg] of legs) {
+    leg.box(0x462537, [s * 0.1, 0.063, -0.042], [0.147, 0.126, 0.191], [-0.05, 0, 0])
+    leg.oval(orange, [s * 0.101, 0.174, -0.088], [0.094, 0.137, 0.127])
+    body.oval(orange, [-s * 0.174, 0.299, 0.083], [0.091, 0.097, 0.131])
+    leg.oval(ink, [-s * 0.217, 0.263, 0.131], [0.087, 0.082, 0.126])
+    h.pipe(ink, [s * 0.173, 0.123, -0.061], [s * 0.327, 0.421, -0.132], 0.134, 0, 5)
+    h.pipe(orange, [s * 0.175, 0.111, -0.015], [s * 0.306, 0.366, -0.088], 0.137, 0, 5)
+    h.pipe(0x902738, [s * 0.194, 0.155, 0.048], [s * 0.279, 0.317, -0.026], 0.067, 0, 5)
+    h.pipe(cream, [s * 0.158, -0.103, 0.128], [s * 0.352, -0.05, 0.031], 0.105, 0, 5)
+  }
+  return { neck: [0, 0.601, 0.183], tilt: -0.38, scale: 0.91, stride: 0.82 }
+}
+
+function guard(body, h, legs) {
+  body.pipe(iron, [0, 0.19, 0], [0, 0.54, 0], 0.188, 0.274)
+  body.box(gold, [0, 0.28, 0.198], [0.142, 0.082, 0.041])
+  body.pipe(0xa21c34, [0, 0.55, -0.133], [0, 0.067, -0.272], 0.141, 0.226, 6)
+  h.ball(ink, [0, -0.028, 0], [0.299, 0.256, 0.28])
+  h.pipe(steel, [0, 0.038, 0], [0, 0.165, 0], 0.351, 0.32, 10)
+  h.ball(steel, [0, 0.141, 0], [0.329, 0.169, 0.322])
+  h.pipe(trim, [0, 0.03, 0], [0, 0.073, 0], 0.355, 0.355, 10)
+  h.pipe(iron, [0, -0.231, 0], [0, -0.1, 0], 0.279, 0.335, 10)
+  h.box(trim, [0, -0.056, 0.309], [0.054, 0.232, 0.083])
+  h.box(gold, [0, 0.057, 0.347], [0.081, 0.092, 0.041], [0, 0, 0.785])
+  h.oval(0xd72241, [0, 0.281, -0.045], [0.089, 0.174, 0.363], [-0.19, 0, 0])
+  h.oval(0xff4550, [0, 0.361, 0.03], [0.076, 0.105, 0.242], [-0.035, 0, 0])
+  for (const [s, leg] of legs) {
+    leg.box(ink, [s * 0.104, 0.076, 0.027], [0.181, 0.152, 0.23])
+    leg.box(steel, [s * 0.106, 0.153, 0], [0.165, 0.16, 0.175])
+    body.oval(steel, [s * 0.255, 0.468, 0], [0.155, 0.139, 0.166])
+    leg.oval(iron, [-s * 0.298, 0.336, 0.049], [0.11, 0.117, 0.124])
+    h.box(0xffbe31, [s * 0.123, -0.036, 0.259], [0.16, 0.055, 0.023], [0, s * 0.42, s * 0.16])
+    h.box(steel, [s * 0.245, -0.064, 0.161], [0.115, 0.263, 0.111], [0, s * 0.68, 0])
+    h.oval(gold, [s * 0.334, 0.12, 0], [0.031, 0.041, 0.041])
+  }
+  const shield = legs[0][1]
+  shield.pipe(gold, [0.318, 0.358, 0.12], [0.318, 0.358, 0.213], 0.227, 0.211, 8)
+  shield.pipe(0xb71735, [0.318, 0.358, 0.2], [0.318, 0.358, 0.228], 0.187, 0.184, 8)
+  shield.box(gold, [0.318, 0.358, 0.229], [0.14, 0.14, 0.025], [0, 0, 0.785])
+  return { neck: [0, 0.767, 0.012], tilt: -0.362, scale: 1.028, stride: 0.91 }
+}
+
+function mage(body, h, legs) {
+  const cloth = 0x6432c5,
+    shade = 0x392164,
+    cyan = 0x62fff4
+  body.pipe(cloth, [0, 0.056, 0], [0, 0.55, 0], 0.298, 0.147, 9)
+  body.pipe(gold, [0, 0.066, 0], [0, 0.102, 0], 0.302, 0.29, 9)
+  body.oval(shade, [0, 0.441, 0], [0.272, 0.155, 0.242])
+  body.box(gold, [0, 0.408, 0.23], [0.109, 0.109, 0.039], [0, 0, 0.785])
+  h.ball(ink, [0, -0.036, 0], [0.243, 0.226, 0.222])
+  h.pipe(shade, [0, 0.067, 0], [0, 0.123, 0], 0.38, 0.412, 10)
+  h.pipe(0x9657fc, [0, 0.123, 0], [0, 0.145, 0], 0.412, 0.318, 10)
+  h.pipe(cloth, [0, 0.119, 0], [0, 0.379, -0.05], 0.284, 0.131, 9)
+  h.pipe(cloth, [0, 0.379, -0.05], [0.117, 0.528, -0.212], 0.131, 0, 9)
+  h.pipe(gold, [0, 0.146, 0], [0, 0.213, -0.012], 0.282, 0.245, 9)
+  h.oval(cyan, [0, 0.201, 0.256], [0.078, 0.096, 0.065])
+  for (const [s, leg] of legs) {
+    h.oval(cyan, [s * 0.092, -0.049, 0.198], [0.044, 0.072, 0.034])
+    leg.oval(shade, [-s * 0.266, 0.352, 0.043], [0.125, 0.127, 0.127])
+    leg.oval(ink, [-s * 0.301, 0.352, 0.122], [0.093, 0.087, 0.108])
+  }
+  const staff = legs[0][1]
+  staff.pipe(0x955333, [0.317, 0.11, 0.188], [0.441, 0.689, 0.188], 0.031)
+  staff.pipe(gold, [0.43, 0.634, 0.188], [0.452, 0.719, 0.188], 0.058, 0.115)
+  staff.oval(cyan, [0.462, 0.789, 0.188], [0.112, 0.134, 0.112])
+  return { neck: [0, 0.619, 0], tilt: -0.45, scale: 1.04, stride: 1.27 }
+}
+
+function boss(body, h, legs) {
+  const skin = 0xc83928,
+    nose = 0xff6741,
+    black = 0x382333
+  body.ball(skin, [0, 0.389, 0], [0.317, 0.313, 0.227])
+  body.pipe(black, [0, 0.163, 0], [0, 0.335, 0], 0.276, 0.312, 9)
+  body.pipe(leather, [0, 0.267, 0], [0, 0.336, 0], 0.307, 0.325, 9)
+  body.box(gold, [0, 0.299, 0.31], [0.14, 0.113, 0.042])
+  body.box(black, [0, 0.299, 0.335], [0.078, 0.056, 0.017])
+  h.ball(skin, [0, 0, 0], [0.278, 0.247, 0.251])
+  h.ball(nose, [0, -0.111, 0.177], [0.246, 0.143, 0.15])
+  h.box(black, [0, -0.101, 0.319], [0.273, 0.028, 0.015])
+  h.oval(skin, [0, -0.04, 0.302], [0.093, 0.054, 0.05])
+  h.band(gold, [0, -0.087, 0.352], 0.035)
+  eyes(h, 0.113, 0.039, 0.229, 0xffcd36)
+  h.oval(black, [0, 0.191, -0.097], [0.265, 0.139, 0.249])
+  for (const [s, leg] of legs) {
+    leg.box(black, [s * 0.14, 0.079, 0.028], [0.22, 0.158, 0.248])
+    leg.box(iron, [s * 0.14, 0.165, 0], [0.202, 0.146, 0.214])
+    leg.box(gold, [s * 0.14, 0.161, 0], [0.213, 0.041, 0.22])
+    body.oval(skin, [s * 0.334, 0.417, 0], [0.158, 0.158, 0.162])
+    body.oval(iron, [s * 0.33, 0.545, 0], [0.193, 0.131, 0.214])
+    body.pipe(trim, [s * 0.379, 0.559, 0], [s * 0.518, 0.735, 0], 0.081, 0, 6)
+    leg.oval(skin, [-s * 0.407, 0.31, 0.119], [0.141, 0.145, 0.164])
+    leg.pipe(black, [-s * 0.409, 0.335, 0.115], [-s * 0.382, 0.401, 0.059], 0.137, 0.133)
+    h.pipe(light, [s * 0.148, -0.154, 0.279], [s * 0.18, 0.013, 0.277], 0.054, 0)
+    h.pipe(black, [s * 0.163, 0.111, -0.061], [s * 0.272, 0.121, -0.059], 0.119, 0.103)
+    h.pipe(0xffcc78, [s * 0.248, 0.12, -0.061], [s * 0.381, 0.187, -0.096], 0.098, 0.071)
+    h.pipe(light, [s * 0.381, 0.187, -0.096], [s * 0.404, 0.354, -0.099], 0.071, 0)
+    h.pipe(black, [s * 0.091, 0.239, -0.085], [s * 0.13, 0.353, -0.156], 0.084, 0, 5)
+  }
+  const club = legs[0][1]
+  club.pipe(leather, [0.358, 0.122, 0.142], [0.533, 0.679, 0.189], 0.046, 0.072)
+  club.pipe(0x904629, [0.477, 0.511, 0.172], [0.602, 0.924, 0.207], 0.107, 0.148, 8)
+  club.pipe(iron, [0.499, 0.582, 0.179], [0.522, 0.654, 0.186], 0.126, 0.135, 8)
+  club.pipe(iron, [0.565, 0.807, 0.199], [0.591, 0.901, 0.206], 0.151, 0.162, 8)
+  for (let i = 0; i < 6; i++) {
+    const x = Math.cos((i * Math.PI) / 3),
+      z = Math.sin((i * Math.PI) / 3)
+    club.pipe(
+      trim,
+      [0.55 + 0.083 * x, 0.727, 0.19 + 0.083 * z],
+      [0.55 + 0.227 * x, 0.727 - 0.06 * x, 0.19 + 0.227 * z],
+      0.054,
+      0,
+      5,
+    )
+  }
+  return { neck: [0, 0.727, 0.047], tilt: -0.396, scale: 1.773, stride: 1.32 }
+}
+
+function sculpt(type) {
+  const parts = [new Part(), new Part(), new Part(), new Part()]
+  const shape = { goblin, runner, guard, mage, boss }[type]
+  const rig = shape(parts[0], parts[1], [
+    [-1, parts[2]],
+    [1, parts[3]],
+  ])
+  return { ...rig, geometry: parts.map((part) => part.bake()) }
+}
+
+export function enemy(type) {
+  if (!models.has(type)) models.set(type, sculpt(type))
+  const rig = models.get(type)
+  const root = new THREE.Group()
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  root.userData.material = material
+  const [body, head, left, right] = rig.geometry.map((geometry) => {
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    root.add(mesh)
+    return mesh
+  })
+  root.scale.setScalar(rig.scale)
+  head.position.set(...rig.neck)
+  head.rotation.x = rig.tilt
+  rig.height ??= new THREE.Box3().setFromObject(root, true).max.y
+  root.userData.height = rig.height
+  const floating = type === 'mage'
+  const offset = Math.random() * Math.PI * 2
+  root.userData.tick = (seconds, walkDistance = 0) => {
+    const phase = walkDistance * ((Math.PI * 2) / rig.stride) + offset
+    const stride = Math.sin(phase)
+    const lift = Math.cos(phase)
+    const bounce = floating
+      ? 0.061 + 0.059 * Math.sin(3.8 * seconds + offset)
+      : 0.032 + 0.019 * Math.cos(phase * 2) + 0.009 * Math.sin(4 * seconds + offset)
+    body.position.y = bounce
+    body.rotation.z = 0.046 * stride
+    head.position.y = rig.neck[1] + bounce * 1.26
+    head.rotation.z = -0.042 * stride
+    head.rotation.x = rig.tilt + 0.027 * Math.cos(phase * 2)
+    head.rotation.y = 0.095 * stride + 0.076 * Math.sin(seconds * 2 + offset)
+    const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
+    left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
+    right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
+  }
+  return root
+}

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стражи рубежа · Тактика для 100 карт</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:26px 18px;max-width:1140px;font:16px/1.5 system-ui,sans-serif;background:#0b1424;color:#e6eefc}
+h1,h2,p{margin:0 0 .55em}h1{font-size:clamp(26px,4vw,40px);line-height:1.15}h2{font-size:18px}small,footer,.hint{color:#aec2dc;font-size:14px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px}strong,b{color:#ffda83}
+button,select{background:#203654;border:1px solid #426185;color:inherit;font:inherit;cursor:pointer;border-radius:10px;padding:10px;min-width:0}
+button{font-weight:bold}button:hover,select:hover{background:#2c4970}button:disabled{opacity:.36;cursor:default}
+select{flex:1}nav,section,article,details{background:#13233b;border:1px solid #2b4261;padding:16px;border-radius:16px}nav{display:flex;flex-wrap:wrap;gap:14px;margin-bottom:16px}
+nav div{flex:2 1 300px;display:flex;gap:6px}nav div+div{flex:1 1 235px}
+main{display:grid;grid-template-columns:1.8fr 1fr;gap:16px}main>*{min-width:0}section{align-self:start}section header{margin:0 0 10px}#turn{font-size:13px;padding:6px 10px}
+svg{display:block;width:100%;border-radius:12px;background:radial-gradient(ellipse at center,#244d4e,#112736);margin:0 0 12px}
+svg.tall{max-height:68vh}svg text{font-weight:bold;pointer-events:none}g{cursor:pointer}g:focus circle,g:hover circle{stroke:white}
+.row{border-bottom:1px solid #2b4261;padding:7px 0;display:flex;align-items:baseline;gap:10px}.row:last-child{border:0}.row span{font-weight:bold;flex:none;text-align:center;border-radius:8px;background:#0b172b;padding:2px 7px;min-width:34px}
+aside{display:grid;gap:12px;align-content:start}details{margin-top:12px}summary{cursor:pointer;font-weight:650}footer{padding-top:16px}#tip{min-height:24px;color:#ffe0aa}#info{color:#96dfbc}
+@media(max-width:780px){main{display:block}section{margin-bottom:12px}body{padding:16px 10px}section,article,nav,details{padding:11px}nav{gap:8px}}
+</style>
+<header><div><strong>СТРАЖИ РУБЕЖА　/　2.1</strong><h1>Тактика на три звезды</h1><small>100 карт · Без покупок и рекламных бонусов</small></div><b>★ ★ ★　20 / 20</b></header>
+<nav>
+<div><button id="prev" aria-label="Предыдущая карта">←</button><select id="map" aria-label="Карта"></select><button id="next" aria-label="Следующая карта">→</button></div>
+<div><button id="back" aria-label="Предыдущая волна">←</button><select id="wave" aria-label="Волна"></select><button id="forward" aria-label="Следующая волна">→</button></div>
+</nav>
+<main>
+<section><header><b id="chapter"></b><button id="turn">Повернуть карту</button></header>
+<svg id="board" role="group" aria-label="Площадки для башен"></svg>
+<p id="tip" aria-live="polite">Нажмите на номер площадки, чтобы посмотреть башню.</p>
+<p class="hint">Путь идёт от фиолетового портала к синему замку. Золотой ободок отмечает изменения перед этой волной. Оранжевый круг показывает место удара метеорита.</p><small id="rules"></small>
+</section>
+<aside><article><h2>Перед началом волны</h2><div id="steps"></div><p id="info"></p></article>
+<article><h2>Метеорит</h2><div id="meteor"></div></article>
+<details><summary>Все башни на поле</summary><div id="all"></div></details></aside></main>
+<footer>Ориентируйтесь на скорость 1× и таймер рядом с числом врагов. Время отсчитывается от запуска каждой волны до выбора цели. Удар приходится через 0,44 с. Если группа сместилась, цельтесь по её ходу. Схемы получены в симуляции с точным временем действий. При игре вручную результат зависит от момента и точки удара.</footer>
+<script>
+const {stages,stats,mods}=%%DATA%%
+const $=id=>document.getElementById(id)
+let vertical=false
+const options=(list)=>list.map((name,i)=>'<option value="'+i+'">'+name+'</option>').join('')
+$('map').innerHTML=options(stages.map((s,i)=>(i+1)+' · '+s.name))
+const summary=([id,type,n,m])=>stats[type].name+' · ур. '+n+(m?' · '+mods[type][m-1][0]:'')
+const item=(num,title,color)=>'<div class="row"><span style="color:'+color+'">'+num+'</span><div>'+title+'</div></div>'
+function level(){
+ const stage=stages[+$('map').value]
+ $('wave').innerHTML=options(stage.waves.map((w,i)=>'Волна '+(i+1)+' из '+stage.waves.length))
+ draw()
+}
+function draw(){
+ const i=+$('map').value, j=+$('wave').value, s=stages[i], w=s.waves[j]
+ $('prev').disabled=!i; $('next').disabled=i===99; $('back').disabled=!j; $('forward').disabled=j===s.waves.length-1
+ $('chapter').textContent='Глава '+(1+Math.floor(i/10))+' · '+s.chapter
+ $('rules').textContent=(i>=90?'Вожак отнимает 20 жизней. ':'')+s.traits.join(' · ')
+ const before=j?s.waves[j-1].towers:s.built
+ const changed=w.towers.filter(([id,t,n,m])=>!before.some(([k,,l,a])=>k===id&&n===l&&m===a))
+ const row=t=>item(t[0]+1,summary(t),stats[t[1]].color)
+ $('steps').innerHTML=changed.map(row).join('')||'<p>Сохраните золото до следующей волны.</p>'
+ $('info').textContent='Остаток монет — '+w.gold+' · со скидкой 20% с начала боя — '+w.festiveGold
+ $('all').innerHTML=w.towers.map(row).join('')
+ $('meteor').innerHTML=w.casts.map(([time],n)=>item(n+1,'На отметке '+time.toLocaleString('ru')+' с','#ffa86a')).join('')||'Пропустите эту волну без метеорита.'
+ const board=$('board'), xy=([x,y])=>vertical?[-y,x]:[x,y]
+ const pts=s.pads.concat(s.road).map(xy), bound=k=>Math.max(...pts.map(p=>Math.abs(p[k])))+1.52
+ const x=bound(0),y=bound(1)
+ board.setAttribute('viewBox',[-x,-y,2*x,2*y].join(' '));board.classList.toggle('tall',vertical)
+ const circle=([a,b],r,fill,line,stroke=.12)=>'<circle cx="'+a+'" cy="'+b+'" r="'+r+'" fill="'+fill+'" stroke="'+line+'" stroke-width="'+stroke+'"/>'
+ const label=([a,b],n,color)=>'<text text-anchor="middle" x="'+a+'" y="'+(b+.28)+'" font-size=".79" fill="'+color+'">'+n+'</text>'
+ const path=s.road.map(p=>xy(p).join(',')).join(' ')
+ let html='<polyline points="'+path+'" fill="none" stroke="#c59a6a" stroke-width="1.42" stroke-linejoin="round"/><polyline points="'+path+'" fill="none" stroke="#ffe4a4" stroke-width=".09" stroke-dasharray=".25 .4"/>'
+ html+=circle(xy(s.road[0]),.76,'#7c36c6','#e6cbff')+circle(xy(s.road.at(-1)),.76,'#1c73d2','#a2dbff')
+ w.casts.forEach(([time,a,b],n)=>{
+  const pt=xy([a,b]);html+=circle(pt,2.55,'#ff773339','#ff8654')+circle(pt,.55,'#a73223','#ffb171')+label(pt,n+1,'#fff')
+ })
+ s.pads.forEach((p,k)=>{
+   const t=w.towers.find(t=>t[0]===k),color=t?stats[t[1]].color:'#a9c6cf'
+   html+='<g tabindex="0" role="button" aria-label="Площадка '+(k+1)+'">'+circle(xy(p),.73,t?'#0c192d':'#1a363f',changed.includes(t)?'#ffd060':t?color:'#59808d',changed.includes(t)?.18:.09)+label(xy(p),k+1,color)+'</g>'
+ })
+ board.innerHTML=html
+ $('tip').textContent='Нажмите на номер площадки, чтобы посмотреть башню.'
+ board.querySelectorAll('g').forEach((el,k)=>{
+   const t=w.towers.find(t=>t[0]===k)
+   el.onfocus=el.onclick=()=>{$('tip').textContent='№ '+(k+1)+' · '+(t?summary(t)+' — '+(t[3]?mods[t[1]][t[3]-1][1]:stats[t[1]].desc):'Свободно')}
+ })
+}
+$('turn').onclick=()=>{vertical=!vertical;draw()}
+$('map').onchange=level;$('wave').onchange=draw
+for(const [id,select,dx] of [['next','map',1],['prev','map',-1],['back','wave',-1],['forward','wave',1]]){
+ $(id).onclick=()=>{$(select).selectedIndex+=dx;$(select).onchange()}
+}
+level()
+</script></html>

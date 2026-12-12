@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Стражи рубежа · Комплект для Яндекс Игр · 2.1.0</title>
+<link rel="icon" href="promo/icon.png">
+<style>
+*{box-sizing:border-box}
+body{background:#10172b;color:#f8f6ef;font:16px/1.55 system-ui,sans-serif;margin:0}
+main{width:min(1080px,94%);margin:0 auto 64px}
+header,section{padding:clamp(18px,3vw,36px);margin:22px 0;background:#1b2642;border:1px solid #384667;border-radius:22px}
+header{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:30px;background:linear-gradient(117deg,#1f3153,#172139)}
+h1,h2,h3,p,figure{margin:0 0 12px}
+h1{font-size:clamp(30px,4vw,48px);line-height:1.05;letter-spacing:-.035em}
+h2{font-size:24px;line-height:1.3}
+small{display:block;color:#ffdc80;font-weight:800;font-size:13px;letter-spacing:.1em;margin-bottom:14px}
+strong{color:#ffdc80}
+a{color:#95dbff;text-underline-offset:3px;overflow-wrap:anywhere}
+a:hover{color:#c5f1ff}
+nav,.row{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap}
+nav{padding-left:12px}
+img,video{display:block;width:100%;border-radius:10px;margin-bottom:8px;background:#121e36}
+button,.cta{font:700 14px system-ui;border:1px solid #61729c;cursor:pointer;background:#31446a;color:white;border-radius:10px;display:inline-block;padding:10px 14px;text-decoration:none}
+.cta,.cta:hover{background:#ffda77;color:#201f25;border:none;padding:13px 19px}
+button:hover,.cta:hover{filter:brightness(1.1)}
+.fields,.variants,.grid,.art,.films{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin:18px 0}
+.fields{gap:10px}
+.variants{grid-template-columns:1fr 1fr;padding:0;border:0}
+article,.variants label{border-radius:12px;background:#111c35;padding:14px;min-width:0}
+figcaption,.count,article span,.variants span{font-size:14px;color:#b8c8e1;display:block}
+.variants label{cursor:pointer;border:2px solid #425375;display:grid;grid-template-columns:auto 1fr;column-gap:10px;align-items:center}
+.variants label:has(:checked){background:#223452;border-color:#ffda77}
+.variants input{accent-color:#ffda77;width:20px;height:20px;margin:0}
+.variants b{font-size:17px}
+.variants span{grid-column:2;margin-top:4px}
+.download{margin:0 0 24px}
+h3{font-size:17px;margin:0}
+summary{cursor:pointer}
+.entry{border-top:1px solid #344466;margin-top:18px;padding:18px 0 0}
+.entry>div{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+pre{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0;user-select:all;color:#dce8ff}
+.art{grid-template-columns:1fr 1.7fr 1fr}
+.films{grid-template-columns:3.16fr 1fr}
+.products article{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.products img{max-width:100px}
+.products p{font-size:14px;color:#dce8ff;margin:3px 0 8px}
+.products a:last-child{margin-top:auto}
+li{padding:4px 0}
+ol,ul{padding-left:22px}
+footer{color:#a5b6ce;padding:6px}
+[hidden]{display:none!important}
+@media(max-width:720px){
+  header,.fields,.variants,.grid,.art,.films{grid-template-columns:1fr}
+  header{gap:18px}
+  .art img{max-width:440px}
+  .phones,.films video{max-width:360px}
+  nav{gap:12px}
+  h2{font-size:20px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<small>ЯНДЕКС ИГРЫ　 /　 2.1.0</small>
+<h1>Стражи рубежа</h1>
+<p>Выберите версию игры. Памятка подставит нужный архив, инструкции по монетизации и комментарий для модераторов.</p>
+<a class="cta" href="https://games.yandex.ru/console" target="_blank" rel="noopener">Открыть консоль Яндекс Игр</a>
+</div>
+<img src="promo/cover.png" alt="Защита замка от вожака и гоблинов">
+</header>
+<nav aria-label="Разделы комплекта">
+<a href="#config">Настройки</a><a href="#money">Монетизация</a><a href="#winter">Новый год</a><a href="#text">Тексты</a>
+<a href="#media">Медиа</a><a href="#check">Проверка</a><a href="START.txt">Инструкция TXT</a>
+</nav>
+
+<section id="config">
+<small>01　 /　 ЧЕРНОВИК</small>
+<h2>Выберите один архив для загрузки</h2>
+<p>Откройте черновик игры в профиле разработчика. В поле «Общее» → «Архив» загрузите выбранный ZIP целиком. Изображения и ролики добавляются отдельно.</p>
+<fieldset class="variants" aria-label="Версия игры">
+<label><input type="radio" name="build" value="full" checked><b>Реклама и покупки</b>
+<span>game.zip · Платформа разрешила покупки, в каталоге есть шесть товаров.</span></label>
+<label><input type="radio" name="build" value="ads"><b>Только реклама</b>
+<span>game-ads-only.zip · До подключения покупок. Список активных товаров пуст.</span></label>
+</fieldset>
+<div class="download row" aria-live="polite">
+<a class="cta" data-build="full" href="game.zip" download>Скачать game.zip</a>
+<a class="cta" data-build="ads" href="game-ads-only.zip" download>Скачать game-ads-only.zip</a>
+<a href="#money">Настроить монетизацию ↓</a>
+</div>
+<div class="fields">
+<article><span>Версия</span>2.1.0</article>
+<article><span>Облачные сохранения</span><strong>Включить в обеих версиях</strong></article>
+<article><span>Устройства</span>Десктоп и мобильные</article>
+<article><span>Ориентация игры</span>Любая</article>
+<article><span>Язык</span>Русский</article>
+<article><span>Категория</span>Стратегии</article>
+</div>
+<p>Теги на выбор — %%TAGS%%.</p>
+<details><summary>Предварительный рейтинг 12+ · проверьте по анкете</summary><ul>%%AGE%%</ul></details>
+</section>
+
+<section id="money">
+<small>02　 /　 МОНЕТИЗАЦИЯ</small>
+<h2>Проверьте договор и рекламные блоки</h2>
+<p>В профиле проверьте статус единой лицензионной схемы (ЕЛС). При активной ЕЛС реклама и покупки входят в договор. Если работаете через РСЯ, проверьте реквизиты, акцепт оферты и подключение внешних сетей.</p>
+<p>В разделе «Реклама» включите <strong>«Sticky-баннер на десктопе»</strong> и <strong>«Использовать API для показа sticky-баннера»</strong>. Для мобильных устройств отключите баннеры в обеих ориентациях.</p>
+<p>На компьютере баннер появляется в меню кампании и на экране результата. Полноэкранная реклама возможна при переходе между уровнями. Перед каждой волной игрок может один раз получить 60 монет за просмотр ролика.</p>
+<p><a href="MONETIZATION.md">Руководство по договорам, выплатам и тестированию</a></p>
+<div data-build="full">
+<details style="margin:1em 0 1.5em">
+<summary>Как выглядит магазин в игре</summary>
+<p>Откройте магазин через плюс у монет или через паузу. На примерах показаны тестовые цены и валюта TST. В черновике цены поступают из каталога. Эти изображения нужны для проверки и не входят в промоматериалы.</p>
+<a href="previews/store-desktop.png"><img alt="Окно магазина на компьютере" src="previews/store-desktop.png"></a>
+<a href="previews/store-mobile.png">Пример для смартфона</a>
+</details>
+<h2>Добавьте шесть товаров</h2>
+<p>При работе через РСЯ сначала получите отдельное разрешение на покупки. В разделе «Инап-покупки» → «Инапы» нажмите «Загрузить CSV-файл». Проверьте цены и совпадения по ID, импортируйте товары и приложите иконки PNG 256 × 256.</p>
+<div class="row"><a class="cta" href="promo/products/catalog.csv" download>Обычные цены · catalog.csv</a><a href="https://yandex.ru/dev/games/doc/ru/console/purchases#add-purchases">Правила импорта</a><a class="cta" href="promo/products/catalog-new-year.csv" download>−20% · catalog-new-year.csv</a></div>
+<p>В каждой карточке указаны обычная и праздничная цены. На период акции загрузите catalog-new-year.csv. К 1 января в 00:00 МСК верните обычные цены через catalog.csv. Каталог обновляется владельцем в Консоли.</p>
+<div class="grid products">%%PRODUCTS%%</div>
+<p>Это предложенные цены в портальной валюте. Игра получает актуальные цены и значок валюты через SDK. Вкладка «Цены в странах и регионах» показывает стоимость для игрока и долю разработчика.</p>
+</div>
+<div data-build="ads">
+<details style="margin:1em 0 1.5em">
+<summary>Как выглядит бонус без магазина</summary>
+<p>Нажмите плюс рядом с монетами или откройте «Бонусы» через паузу. Это изображение предназначено для проверки.</p>
+<a href="previews/bonus-only.png"><img alt="Окно бонуса перед волной" src="previews/bonus-only.png"></a>
+</details>
+<h2>Выпуск до подключения покупок</h2>
+<p>Убедитесь, что активных товаров нет. Оставьте каталог CSV для будущего обновления. После разрешения покупок вернитесь в этот же черновик, загрузите каталог и замените архив на game.zip.</p>
+</div>
+</section>
+
+<section id="winter">
+<small>ДЕКАБРЬ 2026　 /　 ДО 31 ДЕКАБРЯ ВКЛЮЧИТЕЛЬНО</small>
+<h2>Новогодний дозор</h2>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
+<div>%%WINTER%%</div>
+<div><p>Все башни и улучшения дешевле на 20% с 12 декабря. Цены за игровое золото вернутся к обычным автоматически 1 января в 00:00 по Москве.</p>
+<p data-build="full"><strong>Платные товары требуют смены CSV в Консоли в начале и конце акции.</strong> Сверьте цены по <a href="NEW-YEAR.md">инструкции</a>.</p>
+<p>Для опубликованной игры предложено окно витрины 22–31 декабря. Тип «Скидочная акция», Intent <b>new_year_2026</b>. ID инапа оставьте пустым.</p></div></div>
+<h3>Название события</h3><pre>Новогодний дозор в «Стражах рубежа»</pre>
+<h3>Описание</h3><pre>До 31 декабря включительно стройте и улучшайте все 12 башен со скидкой 20% на любой карте.</pre>
+<a href="NEW-YEAR.md">Порядок запуска и завершения события</a>
+</section>
+<section id="text">
+<small>03　 /　 КАРТОЧКА НА РУССКОМ</small>
+<h2>Тексты для вставки</h2>
+<p>Скопируйте тексты в одноимённые поля. В конце раздела показан комментарий для <strong data-build="full">game.zip</strong><strong data-build="ads">game-ads-only.zip</strong>. Можно <a href="#config">сменить версию</a> или открыть <a href="promo/store-ru.json">все поля в JSON</a>.</p>
+%%FIELDS%%
+</section>
+
+<section id="media">
+<small>04　 /　 МАТЕРИАЛЫ ДЛЯ КАТАЛОГА</small>
+<h2>Изображения и видео</h2>
+<p>Все файлы находятся в папке <strong>promo</strong>. Загрузите иконку, обложку, горизонтальное видео и скриншоты для обеих платформ. Иконка под маску, баннер витрины и вертикальный ролик дополняют карточку по желанию.</p>
+<div class="art">%%ART%%</div>
+%%HERO%%
+<div class="films">
+<figure><video src="promo/trailer.mp4" controls preload="metadata" playsinline></video><figcaption>Горизонтальное видео · <a href="promo/trailer.mp4">trailer.mp4</a></figcaption></figure>
+<figure><video src="promo/vertical.mp4" controls preload="metadata" playsinline></video><figcaption>Дополнительно · <a href="promo/vertical.mp4">vertical.mp4</a></figcaption></figure>
+</div>
+<h3>Десктоп · альбомная ориентация</h3><div class="grid">%%DESKTOP%%</div>
+<h3>Мобильные · портретная ориентация скриншотов</h3><div class="grid phones">%%MOBILE%%</div>
+</section>
+
+<section id="check">
+<small>05　 /　 ПЕРЕД ОТПРАВКОЙ</small>
+<h2>Проверьте черновик</h2>
+<p>В <a href="VERIFICATION.md">отчёте о проверке</a> описаны тесты и ограничения версии. Для проверки баланса доступны <a href="strategies.html">схемы прохождения 100 карт</a> и <a href="balance.csv">результаты симуляций</a>. Это материалы разработчика. Загружать их в карточку игры не нужно.</p>
+<ol>
+<li>Откройте игру с debug-панелью. Убедитесь, что SDK загрузился и Game Ready сработал при появлении карты.</li>
+<li>Проверьте звук, паузу, поворот экрана, управление и восстановление прогресса на компьютере и телефоне.</li>
+<li>Протестируйте баннеры, полноэкранную рекламу и выдачу 60 монет за ролик. Проверьте, что при отказе от просмотра можно начать волну.</li>
+<li data-build="full">Добавьте Яндекс ID в «Инап-покупки» → «Настройки» → «Список логинов для тестовых покупок». После активации тестового режима проверьте шесть товаров, восстановление покупок, повторный вход и смену устройства.</li>
+<li data-build="ads">Проверьте, что кнопок оплаты нет, а в разделе «Инап-покупки» отсутствуют активные позиции.</li>
+<li>Сверьте название, страны распространения и выбранный архив с <a href="CHECKLIST.md">контрольным списком</a>. При желании включите отсроченную публикацию.</li>
+<li>Сохраните изменения и нажмите «Отправить на модерацию» в Консоли.</li>
+</ol>
+<div class="row"><a href="https://yandex.ru/dev/games/doc/ru/console/add-new-game/draft">Поля черновика</a><a href="https://yandex.ru/dev/games/doc/ru/concepts/requirements">Требования платформы</a></div>
+</section>
+<footer>Памятка работает локально. Выбор архива и копирование текста не меняют черновик в Консоли.</footer>
+</main>
+<script>
+function showBuild() {
+  const selected = document.querySelector('input[name=build]:checked').value
+  document.querySelectorAll('[data-build]').forEach(el => {
+    el.hidden = el.dataset.build !== selected
+  })
+}
+document.querySelector('.variants').addEventListener('change', showBuild)
+window.addEventListener('pageshow', showBuild)
+showBuild()
+document.querySelectorAll('.entry button').forEach(button => {
+  button.onclick = async () => {
+    const el = button.closest('.entry').querySelector('pre')
+    try {
+      await navigator.clipboard.writeText(el.textContent)
+      button.textContent = 'Скопировано'
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const selection = getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      button.textContent = 'Выделено · скопируйте вручную'
+    }
+    setTimeout(() => button.textContent = 'Копировать', 2400)
+  }
+})
+</script>
+</body>
+</html>

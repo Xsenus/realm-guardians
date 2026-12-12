@@ -1,0 +1,104 @@
+// Test the actual upload archive with a local stub, never vendored in the upload.
+import { chromium } from 'playwright-core'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+
+const root = mkdtempSync(join(tmpdir(), 'guardians-'))
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+  args: ['--enable-unsafe-swiftshader'],
+})
+const sdk = `
+const calls = window.calls = []
+const handlers = window.handlers = {}
+window.YaGames = {
+  async init(){
+    calls.push('init')
+    return {
+      serverTime:()=>Date.UTC(2027,0,2),environment:{i18n:{get lang(){calls.push('lang');return 'ru'}}},
+      on(event, fn){ handlers[event] = fn },
+      features:{
+        LoadingAPI:{ ready(){calls.push(document.getElementById('boot') ? 'too early' : 'ready')} },
+        GameplayAPI:{ start(){calls.push('start')},stop(){calls.push('stop')} }
+      }
+    }
+  }
+}`
+try {
+  execFileSync('python3', ['-m', 'zipfile', '-e', 'release/game.zip', root])
+  mkdirSync('test-results', { recursive: true })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
+  const errors = []
+  page.on('pageerror', (e) => {
+    errors.push(e.message)
+    console.error(e)
+  })
+  page.setDefaultTimeout(45000)
+  await page.route('**/*', (route) => {
+    const { host, pathname } = new URL(route.request().url())
+    if (host !== 'games.test') {
+      errors.push('Unexpected external URL ' + host)
+      return route.abort()
+    }
+    if (pathname === '/sdk.js') return route.fulfill({ contentType: 'text/javascript', body: sdk })
+    return route.fulfill({ path: join(root, pathname) })
+  })
+  const log = () => page.evaluate(() => window.calls)
+  const readSave = () => page.evaluate(() => JSON.parse(localStorage.getItem('realm-battle-v1')))
+  const event = (name) => page.evaluate((key) => window.handlers[key](), name)
+  const done = () => page.waitForSelector('#boot', { state: 'detached' })
+  await page.goto('http://games.test/index.html')
+  await done()
+  assert.deepEqual(await log(), ['init', 'lang', 'ready', 'start'])
+  assert.equal(await page.title(), 'Стражи рубежа')
+  assert.equal(
+    await page.evaluate(() =>
+      document.body.dispatchEvent(new Event('contextmenu', { bubbles: true, cancelable: true })),
+    ),
+    false,
+  )
+  await page.click('#pause')
+  await event('game_api_pause')
+  await event('game_api_resume')
+  assert.deepEqual(await log(), ['init', 'lang', 'ready', 'start', 'stop'])
+  await page.click('.pause .primary')
+  await page.waitForFunction(() => window.calls.at(-1) === 'start')
+  await page.click('[data-type=frost]')
+  await page.mouse.click(700, 223)
+  await page.waitForFunction(() => document.querySelector('#gold').textContent === '160')
+  await page.click('#launch')
+  await page.waitForFunction(() => document.querySelector('#progress>span').textContent.endsWith('9'))
+  await page.waitForTimeout(1600)
+  await event('game_api_pause')
+  const saved = await readSave()
+  assert.ok(saved.enemies.length > 0 && saved.towers.length === 3)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await event('game_api_resume')
+  assert.equal((await log()).at(-1), 'stop')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  assert.equal((await log()).at(-1), 'start')
+  await event('game_api_pause')
+  const before = await readSave()
+  await page.reload()
+  await done()
+  assert.deepEqual(await log(), ['init', 'lang', 'ready'])
+  assert.ok(await page.isVisible('.pause'))
+  assert.deepEqual(await readSave(), before)
+  await page.click('.pause .primary')
+  await page.waitForFunction(() => window.calls.at(-1) === 'start')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.waitForTimeout(800)
+  await page.screenshot({ path: 'test-results/yandex-mobile.png' })
+  assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+  assert.equal(await page.textContent('#lives'), '20')
+  assert.deepEqual(errors, [])
+  console.log(
+    'PASS · extracted game.zip · SDK init, language, ready, gameplay, events, saves, pause, portrait',
+  )
+} finally {
+  await browser.close()
+  rmSync(root, { recursive: true, force: true })
+}

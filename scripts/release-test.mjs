@@ -1,0 +1,102 @@
+// Verify the shipped archives and preview their local documentation in Chromium.
+import { chromium } from 'playwright-core'
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { execFileSync } from 'node:child_process'
+
+const root = mkdtempSync(join(tmpdir(), 'guardians-package-'))
+const errors = []
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+try {
+  execFileSync(
+    'python3',
+    [
+      '-c',
+      String.raw`
+import hashlib, io, json, sys, zipfile
+from pathlib import Path
+def check(name):
+    z=zipfile.ZipFile('release/Realm-Guardians-'+name+'.zip')
+    assert z.testzip() is None
+    hashes=z.read('SHA256SUMS.txt').decode().splitlines()
+    assert sorted(z.namelist())==sorted(['SHA256SUMS.txt']+[s[66:] for s in hashes])
+    for row in hashes:
+        assert hashlib.sha256(z.read(row[66:])).hexdigest()==row[:64]
+    print('PASS',name,len(hashes),'file digests')
+    return z
+project=check('Project')
+kit=check('Yandex')
+assert project.read('release/TowerDefense.html')==Path('release/TowerDefense.html').read_bytes()
+assert b'/sdk.js' not in project.read('release/TowerDefense.html')
+assert json.loads(project.read('package.json'))['version']==json.loads(kit.read('promo/store-ru.json'))['version']
+assert project.read('docs/strategies.html')==kit.read('strategies.html')
+for name in kit.namelist():
+    if name.startswith('promo/'): assert project.read(name)==kit.read(name)
+for file,icons in [('game.zip',6),('game-ads-only.zip',0)]:
+    body=kit.read(file)
+    assert body==project.read('release/'+file)==Path('release',file).read_bytes()
+    game=zipfile.ZipFile(io.BytesIO(body))
+    assert game.testzip() is None
+    assert b'/sdk.js' in game.read('index.html') and 'sdk.js' not in game.namelist()
+    assert len([f for f in game.namelist() if f.startswith('products/')])==icons
+    assert not any(f.endswith(('.mjs','.map','.py','.csv','.md')) for f in game.namelist())
+    print('PASS',file,'root index, SDK and',icons,'product icons')
+kit.extractall(sys.argv[1])
+`,
+      root,
+    ],
+    { stdio: 'inherit' },
+  )
+  mkdirSync('test-results', { recursive: true })
+  const p = await browser.newPage()
+  p.on('pageerror', (e) => errors.push(e.message))
+  await p.route('**/*', (route) => {
+    const { host, pathname } = new URL(route.request().url())
+    assert.equal(host, 'kit.test')
+    return route.fulfill({ path: join(root, pathname) })
+  })
+  const checkWidth = async () =>
+    assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await p.goto('https://kit.test/START.html')
+  for (const width of [1280, 360]) {
+    await p.setViewportSize({ width, height: 800 })
+    for (const mode of ['ads', 'full']) {
+      await p.locator('input[value=' + mode + ']').check()
+      assert.equal(await p.locator('.entry:visible').count(), 7)
+      assert.equal(await p.locator('.products img:visible').count(), mode === 'ads' ? 0 : 6)
+      const chosen = mode === 'ads' ? 'game-ads-only.zip' : 'game.zip'
+      assert.equal(await p.locator('.download a[download]:visible').getAttribute('href'), chosen)
+      assert.ok((await p.locator('.entry:visible h3').last().textContent()).endsWith(chosen))
+      assert.ok(await p.evaluate(() => [...document.images].every((img) => img.naturalWidth > 0)))
+      await checkWidth()
+    }
+  }
+  await p.goto('https://kit.test/strategies.html')
+  assert.equal(await p.locator('#map option').count(), 100)
+  assert.equal(await p.locator('#board g').count(), 8)
+  await p.selectOption('#map', '99')
+  assert.equal(await p.locator('#wave option').count(), 15)
+  await p.selectOption('#wave', '14')
+  assert.equal(await p.locator('#board g').count(), 18)
+  assert.equal(await p.isDisabled('#forward'), true)
+  assert.ok((await p.locator('#meteor .row').count()) > 0)
+  await p.locator('#board g').first().click()
+  assert.ok((await p.textContent('#tip')).includes('№ 1'))
+  await p.click('#turn')
+  await checkWidth()
+  await p.screenshot({ path: 'test-results/guide-mobile.png', fullPage: true })
+  await p.click('#turn')
+  await p.setViewportSize({ width: 1280, height: 800 })
+  await p.click('#back')
+  assert.equal(await p.inputValue('#wave'), '13')
+  await p.click('#forward')
+  await checkWidth()
+  await p.screenshot({ path: 'test-results/guide.png', fullPage: true })
+  assert.deepEqual(errors, [])
+  console.log('PASS · both START.html modes, desktop and mobile, strategy guide through level 100')
+} finally {
+  await browser.close()
+  rmSync(root, { recursive: true, force: true })
+}
