@@ -66,6 +66,7 @@ export const levels = Array.from({ length: 100 }, (_, index) => {
   const theme =
     base?.theme ??
     (index % 4 === 0 || chapter >= 8 ? (index * 3 + chapter) % 10 : [0, 5, 2, 3, 1, 6, 7, 8, 4, 9][chapter])
+  const baseWaves = base?.waves ?? 8 + Math.floor((index - 10) / 14) + (index >= 90 ? 1 : 0)
   return {
     name: base?.name ?? names[index - 10],
     index,
@@ -75,7 +76,8 @@ export const levels = Array.from({ length: 100 }, (_, index) => {
     ...(base ? { path: enlarge(base.path), pads: enlarge(base.pads) } : maps[index - 10]),
     built: base?.built ?? [],
     traits,
-    waves: base?.waves ?? 8 + Math.floor((index - 10) / 14) + (index >= 90 ? 1 : 0),
+    baseWaves,
+    waves: baseWaves + 1 + Math.floor(chapter / 3),
     startGold: index === 0 ? 250 : index < 10 ? 180 + index * 20 : 440 + Math.floor((index - 10) / 4) * 15,
     strength: tuning[index] ?? 2.4 + index * 0.025,
   }

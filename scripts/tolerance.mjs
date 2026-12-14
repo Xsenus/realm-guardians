@@ -18,7 +18,7 @@ for (let i = 90; i < 100; i++) {
   )
   const play = (sec, r) => {
     const g = new Game(i)
-    for (let steps = 0; g.phase === 'ready' && steps < 18; steps++) {
+    for (let steps = 0; g.phase === 'ready' && steps < g.level.waves; steps++) {
       fortify(g, plans[i])
       const list = casts[g.wave].map(([frame, t]) => [
         Math.max(0, frame + Math.round(60 * (rand() * 2 - 1) * sec)),

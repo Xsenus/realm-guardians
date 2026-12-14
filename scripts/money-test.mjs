@@ -299,7 +299,7 @@ try {
   await click(p, '.lost [data-action="0"]')
   assert.ok((await logs(p)).includes('interstitial'))
   await click(p, '#pause')
-  await p.getByText('Бонусы', { exact: true }).click()
+  await p.locator('.pause').getByText('Бонусы', { exact: true }).click()
   assert.equal(await p.locator('.product,#restore').count(), 0)
   await shot(p, 'bonus-only')
   await click(p, '#reward')

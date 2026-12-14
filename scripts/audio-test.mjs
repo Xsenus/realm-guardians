@@ -13,7 +13,7 @@ try {
     route.fulfill(
       route.request().url().endsWith('/')
         ? { contentType: 'text/html', body: '<!doctype html><title>Audio</title>' }
-        : { contentType: 'text/javascript', body: js },
+        : { contentType: 'text/javascript', body: route.request().url().endsWith('/music.js') ? readFileSync('src/music.js','utf8') : js },
     ),
   )
   await p.goto('https://score.test/')
@@ -21,12 +21,17 @@ try {
     const sampleRate = 44100
     let timeline,
       now = 0
+    let oscillators = 0
     window.AudioContext = class {
       constructor() {
         return new Proxy(timeline, {
           get(target, key) {
             if (key === 'currentTime') return now
             if (key === 'state') return 'running'
+            if (key === 'createOscillator') return () => {
+              if (++oscillators > 60) throw Error('Audio backlog on theme change')
+              return target.createOscillator()
+            }
             const v = target[key]
             return typeof v === 'function' ? v.bind(target) : v
           },
@@ -46,6 +51,7 @@ try {
       a.sound('click')
       const g = { sale: true, phase: 'ready', enemies: [] }
       for (let k = 0; k < 40.4 * 30; k++) {
+        oscillators = 0
         now = k / 30
         if (now >= 12.3) g.phase = 'wave'
         if (now >= 31.7 && !g.enemies.length) g.enemies.push({ type: 'boss' })
@@ -54,6 +60,7 @@ try {
     })
     const shots = await samples('shots', types.length * 2 + 2, 0, 80, (a) => {
       types.forEach((type, i) => {
+        oscillators = 0
         now = i * 2
         a.sound(type)
         now += type === 'salute' ? 0.53 : 0.2
@@ -64,6 +71,25 @@ try {
       a.sound('cannon')
       a.scoreFrame({ phase: 'ready', sale: true }, '')
     })
+    // Exercise automatic and manual switches long after initial creation.
+    const score = await import('/audio.js?long-play')
+    const battle = { phase: 'wave', enemies: [], level: { chapter: 9 } }
+    timeline = new OfflineAudioContext(1, sampleRate, sampleRate)
+    now = 1200
+    oscillators = 0
+    score.sound('click')
+    score.setMix('music', 65)
+    let changes = 0, theme = ''
+    for (let frame = 0; frame < 30 * 230; frame++) {
+      oscillators = 0
+      now += 1 / 30
+      if (frame === 90) score.soundtrack(battle, true)
+      score.scoreFrame(battle, '')
+      const current = score.soundtrack(battle)
+      if (current !== theme) changes++
+      theme = current
+    }
+    if (changes < 7) throw Error('Playlist stopped advancing')
     const peak = (s) => s.reduce((m, x) => Math.max(m, Math.abs(x)), 0)
     const section = (s, i, n) => peak(s.subarray(i * sampleRate, (i + n) * sampleRate))
     const packed = new Uint8Array(track.buffer)
@@ -78,7 +104,7 @@ try {
     }
   }, types)
   assert.equal(result.silence, 0)
-  assert.equal(result.shotPeaks.length, 12)
+  assert.equal(result.shotPeaks.length, types.length)
   for (const v of [...result.shotPeaks, ...result.score]) assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
   mkdirSync(output, { recursive: true })
@@ -109,7 +135,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 12 individual tower sounds, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 individual tower sounds, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

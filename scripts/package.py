@@ -1,4 +1,4 @@
-"""Package two independent archives after the web, offline and Yandex builds."""
+"""Package web, standalone, Yandex, VK and source releases from explicit file lists."""
 from archives import ROOT as root, build_files, manifest, read_file, write_zip
 from html import escape
 import csv
@@ -139,10 +139,12 @@ for link in links:
 
 # Keep source exports usable outside a Git checkout. Only include source
 # modules one level deep and the explicit documentation/release artifacts.
+backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
            'release/TowerDefense.html', 'release/game.zip', 'release/game-ads-only.zip',
-           'docs/TECHNICAL.md', 'docs/previews/score.mp3']
+           'docs/TECHNICAL.md', 'docs/previews/score.mp3', 'docs/VK.md', 'docs/ROBOKASSA.md', 'scripts/test-vk-local.ps1',
+           'release/vk-game.zip', *backend]
 entries.extend('docs/' + name for name in docs)
 for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
                 'test/*.test.js', 'test/test_*.py']:
@@ -151,7 +153,22 @@ for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scrip
 project = {name: read_file(name) for name in entries}
 project.update(media)
 project.update({'dist/' + k: v for k, v in build_files('dist').items()})
-for name, payload in [('Yandex', kit), ('Project', project)]:
+deploy = {name: project[name] for name in ['package.json', 'package-lock.json', 'src/products.js', 'src/progress.js', *backend]}
+deploy.update({'build/vk/' + k: v for k, v in build_files('build/vk', products=True).items()})
+deploy['README.md'] = project['docs/VK.md']
+deploy['ROBOKASSA.md'] = project['docs/ROBOKASSA.md']
+card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'howToPlay', 'keywords')}
+card['genre'] = 'Стратегии'
+card['platforms'] = ['Web', 'Mobile']
+vk_media = {'store-ru.json': json.dumps(card, ensure_ascii=False, indent=2).encode()}
+vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + meta[key] for key, label, _, _ in fields
+                                       if key in card).encode()
+for path in ['icon.png', 'cover.png', 'maskable.png', 'hero.png', 'trailer.mp4', 'vertical.mp4',
+             *(f'screenshots/{kind}-{i}.jpg' for kind in ('desktop', 'mobile') for i in range(1, 4)),
+             *('products/' + item.name for item in sorted((promo/'products').glob('*.png'))
+               if re.fullmatch(r'(no_ads|royal_treasury|reserve_(100|500|1500|4000))\.png', item.name))]:
+    vk_media[path] = read_file('promo/' + path)
+for name, payload in [('Yandex', kit), ('Project', project), ('VK-Deploy', deploy), ('VK-Media', vk_media)]:
     payload['SHA256SUMS.txt'] = manifest(payload)
     write_zip(release / f'Realm-Guardians-{name}.zip', payload)
 (root / 'SHA256SUMS.txt').write_bytes(project['SHA256SUMS.txt'])

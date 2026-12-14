@@ -29,6 +29,8 @@ def build_files(folder, products=False, root=ROOT):
             continue
         if not (name in ('index.html', 'licenses.txt')
                 or re.fullmatch(r'assets/[\w-]+\.(?:js|css|woff2?)', name, re.ASCII)
+                  or (folder == 'build/vk' and re.fullmatch(r'assets/cover-[\w-]+\.png', name, re.ASCII)
+                      and path.read_bytes() == read_file('promo/cover.png', root))
                 or products and re.fullmatch(r'products/[a-z0-9_]+\.png', name)):
             raise ValueError(f'Unexpected build file: {name}')
         files[name] = read_file(path, root)

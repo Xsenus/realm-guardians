@@ -3,6 +3,7 @@ release/*
 !release/TowerDefense.html
 !release/game.zip
 !release/game-ads-only.zip
+!release/vk-game.zip
 test-results/
 build/
 __pycache__/
@@ -14,5 +15,12 @@ __pycache__/
 *.key
 *.pem
 *.p12
+*.pfx
+*.dpapi
+*.pending
+*.dump
+*.bak
 .npmrc
 .DS_Store
+.serena/
+vk-hosting-config.json

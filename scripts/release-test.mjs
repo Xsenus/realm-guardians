@@ -29,11 +29,22 @@ def check(name):
     return z
 project=check('Project')
 kit=check('Yandex')
+deploy=check('VK-Deploy')
+assets=check('VK-Media')
+assert {'server/auth.js','server/schema.sql','server/start.js','src/products.js','build/vk/index.html'} <= set(deploy.namelist())
+assert 'scripts/test-vk-local.ps1' not in deploy.namelist()
+assert deploy.read('README.md') == project.read('docs/VK.md')
+assert deploy.read('ROBOKASSA.md') == project.read('docs/ROBOKASSA.md')
+assert {'cover.png','trailer.mp4','vertical.mp4','store-ru.txt','icon.png'} <= set(assets.namelist())
+vk=zipfile.ZipFile(io.BytesIO(project.read('release/vk-game.zip')))
+assert {name[9:] for name in deploy.namelist() if name.startswith('build/vk/')} == set(vk.namelist())
+for name in vk.namelist():
+    assert vk.read(name)==deploy.read('build/vk/'+name)
 for name in project.namelist():
     assert project.read(name)==Path(name).read_bytes(), name
 for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml', 'scripts/browser.mjs'):
     assert required in project.namelist()
-for z in [kit, project]:
+for z in [kit, project, deploy, assets]:
     for f in z.infolist():
         assert f.date_time == (1980,1,1,0,0,0)
         assert not f.filename.endswith(('.env','.key','.pem','.p12','.pyc','.log'))
@@ -50,6 +61,8 @@ for file,icons in [('game.zip',6),('game-ads-only.zip',0)]:
     game=zipfile.ZipFile(io.BytesIO(body))
     assert game.testzip() is None
     assert all(f.date_time==(1980,1,1,0,0,0) for f in game.infolist())
+    scripts=b''.join(game.read(f) for f in game.namelist() if f.endswith('.js'))
+    assert not any(t in scripts for t in (b'/api/web/',b'web-2026-12-13',b'realm-web-key',b'yookassa.ru',b'RG_YK_TEST_KEY'))
     assert b'/sdk.js' in game.read('index.html') and 'sdk.js' not in game.namelist()
     assert len([f for f in game.namelist() if f.startswith('products/')])==icons
     assert not any(f.endswith(('.mjs','.map','.py','.csv','.md')) for f in game.namelist())
@@ -84,8 +97,8 @@ kit.extractall(sys.argv[1])
   assert.equal(await p.locator('#map option').count(), 100)
   assert.equal(await p.locator('#board g').count(), 8)
   await p.selectOption('#map', '99')
-  assert.equal(await p.locator('#wave option').count(), 15)
-  await p.selectOption('#wave', '14')
+  assert.equal(await p.locator('#wave option').count(), 19)
+  await p.selectOption('#wave', '18')
   assert.equal(await p.locator('#board g').count(), 18)
   assert.equal(await p.isDisabled('#forward'), true)
   assert.ok((await p.locator('#meteor .row').count()) > 0)
@@ -97,7 +110,7 @@ kit.extractall(sys.argv[1])
   await p.click('#turn')
   await p.setViewportSize({ width: 1280, height: 800 })
   await p.click('#back')
-  assert.equal(await p.inputValue('#wave'), '13')
+  assert.equal(await p.inputValue('#wave'), '17')
   await p.click('#forward')
   await checkWidth()
   await p.screenshot({ path: 'test-results/guide.png', fullPage: true })

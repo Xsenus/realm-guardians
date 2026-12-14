@@ -259,6 +259,55 @@ export function sound(key) {
       tone(t + 0.041, 660, 0.28, 0.024, 1477, 'sine', 0.066)
       rush(t, 7600, 700, 0.28, 0.044, 0.041)
       break
+    case 'grove':
+      rush(t, 2500, 350, .18, .082)
+      tone(t, 317, .13, .071, 110, 'triangle')
+      break
+    case 'gale':
+      rush(t, 640, 4900, .24, .118, .04)
+      tone(t, 940, .19, .025, 1880)
+      break
+    case 'bell':
+      bell(t, 392, .049, 1.1)
+      bell(t + .045, 588, .02, .72)
+      break
+    case 'tide':
+      rush(t, 4200, 190, .38, .104, .064)
+      tone(t, 133, .22, .071, 319)
+      break
+    case 'wisp':
+      tone(t, 659, .142, .046, 1320)
+      tone(t + .104, 988, .124, .031, 1480)
+      break
+    case 'lotus':
+      for (const [i, n] of [523, 659, 784, 1046].entries()) bell(t + i * .06, n, .022, .34)
+      break
+    case 'phoenix':
+      rush(t, 430, 3500, .37, .114)
+      tone(t, 490, .31, .028, 1150, 'triangle', .058)
+      break
+    case 'void':
+      tone(t, 268, .48, .072, 58, 'triangle')
+      tone(t, 401, .42, .042, 81)
+      rush(t, 4500, 260, .48, .079)
+      break
+    case 'groveImpact':
+    case 'phoenixImpact':
+      rush(t, 2600, 310, .23, .086)
+      tone(t, 173, .17, .06, 58)
+      break
+    case 'galeImpact':
+    case 'tideImpact':
+      rush(t, 900, 4500, .19, .091)
+      break
+    case 'bellImpact':
+    case 'lotusImpact':
+    case 'wispImpact':
+      bell(t, 1047, .022, .28)
+      break
+    case 'voidImpact':
+      tone(t, 115, .27, .086, 42)
+      break
     case 'salute':
       tone(t, 480, 0.49, 0.038, 1350, 'sine', 0.02)
       rush(t, 700, 5100, 0.435, 0.077)
@@ -340,42 +389,18 @@ export function setMix(channel, level) {
       0.02,
     )
 }
-const melody = [
-  [74, 0, 77, 76, 74, 0, 69, 0],
-  [72, 0, 74, 0, 77, 0, 81, 0],
-  [79, 0, 76, 0, 72, 74, 76, 0],
-  [69, 0, 0, 0, 0, 0, 72, 0],
-  [74, 0, 77, 0, 81, 0, 84, 0],
-  [82, 0, 81, 0, 77, 0, 74, 0],
-  [76, 0, 79, 0, 76, 74, 72, 0],
-  [73, 0, 0, 0, 69, 0, 0, 0],
-  [77, 0, 81, 0, 86, 0, 84, 0],
-  [81, 0, 77, 0, 74, 0, 69, 0],
-  [70, 0, 74, 0, 79, 81, 82, 0],
-  [81, 0, 0, 0, 77, 0, 76, 0],
-  [74, 0, 77, 0, 79, 0, 74, 0],
-  [72, 0, 76, 0, 79, 0, 81, 0],
-  [77, 0, 76, 0, 74, 0, 73, 0],
-  [74, 0, 0, 0, 0, 0, 0, 0],
-]
-const chords = [
-  [50, 53, 57, 64],
-  [46, 50, 53, 57],
-  [48, 52, 55, 62],
-  [45, 48, 52, 55],
-  [50, 53, 57, 60],
-  [46, 50, 53, 58],
-  [48, 52, 55, 60],
-  [45, 49, 52, 55],
-  [41, 45, 48, 52],
-  [50, 53, 57, 60],
-  [43, 46, 50, 53],
-  [45, 48, 53, 57],
-  [46, 50, 53, 55],
-  [48, 52, 55, 60],
-  [45, 49, 52, 55],
-  [50, 53, 57, 64],
-]
+import { playlist } from './music.js'
+const pickTrack = playlist()
+let track
+export function soundtrack(game, skip = false) {
+  const selected = pickTrack(game.level?.chapter ?? 0, skip)
+  if (track !== selected) {
+    track = selected
+    beat = 0
+    nextBeat = (ctx?.currentTime ?? 0) + 0.035
+  }
+  return track.name
+}
 let musicBus,
   effectsBus,
   writingMusic = false,
@@ -384,22 +409,24 @@ let musicBus,
 const hz = (n) => 440 * 2 ** ((n - 69) / 12)
 export function scoreFrame(game, menu) {
   if (!enabled || !ctx || ctx.state !== 'running' || document.hidden) return
+  // Select the next theme before scheduling. A track change must never
+  // replay the elapsed lifetime of the audio context as a burst of notes.
+  soundtrack(game, beat >= 128)
   const now = ctx.currentTime
   if (nextBeat < now - 0.035) nextBeat = now + 0.035
   const battle = game.phase === 'wave' && !menu
   const danger = battle && game.enemies.some((e) => e.type === 'boss')
-  const step = 30 / (danger ? 114 : battle ? 99 : 78)
+  const step = 30 / (track.bpm + (danger ? 14 : battle ? 4 : -12))
   writingMusic = true
   try {
     while (nextBeat < now + 0.19) {
       const t = Math.max(now + 0.004, nextBeat),
         bar = Math.floor(beat / 8) % 16,
         k = beat % 8
-      const chord = chords[bar],
+      const { chord, melody } = track.notesByBar[bar],
         root = hz(chord[0]),
         season = game.sale
-      const phrase = melody[bar][k],
-        variation = Math.floor(beat / 128) % 3
+      const phrase = melody[k], voice = track.voice
       if (mixLevels.music > 0) {
         if (k === 0) {
           tone(t, root * 0.5, step * 9, 0.103, root * 0.5, 'triangle', 0.12)
@@ -409,19 +436,22 @@ export function scoreFrame(game, menu) {
             tone(t, pitch * 0.997, step * 9, 0.013, pitch * 0.998, 'sine', 0.37)
           }
         }
-        const arpeggio = [0, 2, 1, 2, 3, 2, 1, 2]
+        const arpeggio = track.arpeggio
         if (battle || k % 2 === 0) {
-          const n = hz(chord[arpeggio[k]] + (variation === 2 ? 0 : 12))
+          const n = hz(chord[arpeggio[k]] + (voice === 2 ? 0 : 12))
           tone(t, n, 0.72, 0.044, n, 'triangle', 0.009)
           tone(t, n * 2, 0.31, 0.011, n * 2, 'sine', 0.01)
         }
-        if (phrase && variation !== 1) {
+        if (phrase) {
           const note = hz(phrase)
-          tone(t, note, step * 3.1, 0.055, note * 1.002, 'sine', 0.063)
+          if (voice === 1) bell(t, note, 0.05, 1.12)
+          else tone(t, note, step * [3.1, 2, 1.7, 3.8][voice], 0.061, note * 1.002,
+            voice === 2 ? 'triangle' : 'sine', voice === 2 ? 0.008 : 0.063)
+          if (voice === 3) tone(t, note / 2, step * 2.5, 0.032, note * 0.498, 'triangle', 0.1)
           tone(t, note * 2, step * 2, 0.009, note * 1.998, 'sine', 0.078)
           if (season) bell(t + 0.018, note * 2, 0.017, 0.98)
         }
-        if (battle && (k === 0 || k === 4 || (danger && (k === 3 || k === 6)))) {
+        if (battle && (k === 0 || k === track.accent || (danger && (k === 3 || k === 6)))) {
           tone(t, 129, 0.325, 0.131, 49, 'sine', 0.008)
           rush(t, 330, 90, 0.25, 0.091)
         }

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { levels, stats, mods } from '../src/game.js'
 import { chapters, rules } from '../src/campaign.js'
+import { forecast } from '../src/weather.js'
 import { run } from './strategy.mjs'
 import plans from './plans.mjs'
 import assert from 'node:assert/strict'
@@ -21,7 +22,9 @@ const stages = levels.map((l) => {
       }
       const free = l.built.reduce((sum, [, type]) => sum + stats[type].cost, 0)
       const saving = (g.towers.reduce((sum, t) => sum + t.spent, 0) - free) / 5
+      const weather = forecast(l, w)
       waves.push({
+        event: weather ? weather.name + ' · ' + weather.start / 60 + '–' + weather.end / 60 + ' с · ' + weather.description : '',
         gold: g.gold,
         festiveGold: g.gold + saving,
         towers: g.towers.map((t) => [t.id, t.type, t.lvl, t.mod]),

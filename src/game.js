@@ -1,3 +1,5 @@
+import { flights, isNew, newStats, newMods, rankFor, resolveMagic } from './roster.js'
+import { forecast, outage, reinforcements } from './weather.js'
 import { goldPrice } from './holiday.js'
 import { makePath } from './routes.js'
 export { makePath } from './routes.js'
@@ -113,6 +115,7 @@ export const stats = {
     damage: 49,
     delay: 1.96,
   },
+  ...newStats,
 }
 export const mods = {
   archer: [
@@ -163,6 +166,7 @@ export const mods = {
     ['Созвездие', 'Радиус взрыва увеличен до 2,55'],
     ['Гранд-финал', 'Тройной урон в центре взрыва вместо полуторного'],
   ],
+  ...newMods,
 }
 export const types = Object.keys(stats)
 export function towerStats(type, lvl = 1, mod = 0) {
@@ -180,7 +184,7 @@ export function towerStats(type, lvl = 1, mod = 0) {
   }
 }
 export const sellPrice = (tower) => Math.floor(tower.spent * 0.7)
-export const shotDuration = (type) => (type === 'salute' ? 0.53 : type === 'cannon' ? 0.32 : 0.175)
+export const shotDuration = (type) => flights[type] ?? (type === 'salute' ? 0.53 : type === 'cannon' ? 0.32 : 0.175)
 
 export const units = {
   goblin: [65, 1.36, 8, 1],
@@ -192,7 +196,7 @@ export const units = {
 export function waveUnits(level, wave) {
   const n = level.index,
     w = wave,
-    final = w === level.waves,
+    final = w === level.baseWaves || w === level.waves,
     count = n < 10 ? 7 + w * 2 + Math.floor(n * 0.75) : 14 + Math.floor(w * 1.35) + Math.floor((n - 10) / 9)
   const queue = []
   for (let i = 0; i < count; i++) {
@@ -222,16 +226,16 @@ export function waveUnits(level, wave) {
     }
     queue.push(k)
   }
+  if (w > level.baseWaves) queue.splice(Math.floor(count / 2), 0, ...reinforcements(level, w))
   return queue
 }
-export function health(type, n, w) {
-  const factor = levels[n].strength
+export function health(type, n, w, factor = levels[n].strength) {
   if (n >= 10) {
     const l = levels[n],
-      t = (w - 1) / (l.waves - 1)
+      t = (Math.min(w, l.baseWaves) - 1 + Math.max(0, w - l.baseWaves) * 0.68) / (l.baseWaves - 1)
     const gain = 1 + 1.72 * t + 2.35 * t * t
     return Math.round(
-      units[type][0] * l.strength * gain * (type === 'boss' && l.traits.includes('giants') ? 1.35 : 1),
+      units[type][0] * factor * gain * (type === 'boss' && l.traits.includes('giants') ? 1.35 : 1),
     )
   }
   return Math.round(units[type][0] * factor * (1 + 0.31 * (w - 1) + 0.021 * (w - 1) ** 2))
@@ -242,12 +246,17 @@ export class Game {
   constructor(index, emit = () => {}, sale = false) {
     this.sale = sale
     this.level = levels[index]
+    // Sequential campaign simulations have cleared the previous maps.
+    // Live play replaces this with the actual number of different wins.
+    this.setAccess(index)
     this.road = makePath(this.level.path)
     this.emit = emit
     this.gold = this.level.startGold
     this.traits = new Set(this.level.traits)
     this.frames = 0
     this.waveFrames = 0
+    this.intermission = 420
+    this.event = null
     this.casts = 0
     this.builds = 0
     this.specialties = 0
@@ -263,6 +272,13 @@ export class Game {
     this.cooldown = 0
     this.level.built.forEach(([id, type]) => this.build(id, type, true))
   }
+  setAccess(clears, pass = false) {
+    this.clears = clears
+    this.allTowers = pass
+  }
+  rank(type) {
+    return rankFor(type, this.clears, this.allTowers)
+  }
   price(type) {
     return goldPrice(stats[type].cost, this.sale)
   }
@@ -275,7 +291,7 @@ export class Game {
       !Number.isInteger(id) ||
       !this.level.pads[id] ||
       this.towers.some((t) => t.id === id) ||
-      (!free && this.gold < this.price(type))
+      (!free && (!this.rank(type) || this.gold < this.price(type)))
     )
       return false
     const [x, z] = this.level.pads[id],
@@ -300,7 +316,7 @@ export class Game {
     return true
   }
   upgrade(t) {
-    if (!this.towers.includes(t) || t.lvl === 3 || this.gold < this.upgradePrice(t)) return false
+    if (!this.towers.includes(t) || t.lvl >= this.rank(t.type) || this.gold < this.upgradePrice(t)) return false
     const price = this.upgradePrice(t)
     this.gold -= price
     t.spent += price
@@ -322,10 +338,19 @@ export class Game {
     this.towers.splice(this.towers.indexOf(t), 1)
     this.emit('sell', t)
   }
+  get weather() {
+    const event = this.event
+    return this.phase === 'wave' && event && this.waveFrames >= event.start && this.waveFrames < event.end ? event : null
+  }
+  countdown() {
+    if (this.phase === 'ready' && this.wave && --this.intermission <= 0) this.start()
+  }
   start() {
     if (this.phase !== 'ready') return
     this.phase = 'wave'
     this.wave++
+    this.intermission = 420
+    this.event = forecast(this.level, this.wave)
     this.waveFrames = 0
     this.queue = waveUnits(this.level, this.wave)
     this.timer = 0.1
@@ -355,6 +380,7 @@ export class Game {
   hurt(e, damage, spell = false) {
     if (e.hp <= 0) return
     if (!spell && this.traits.has('armor') && (e.type === 'guard' || e.type === 'boss')) damage *= 0.77
+    if (!spell && this.weather?.code === 'a') damage *= 0.75
     if (e.mark > 0) damage *= 1 + e.expose
     e.hp -= damage
     if (e.hp <= 0) {
@@ -392,15 +418,19 @@ export class Game {
   }
   impact(shot) {
     const { target, type, damage, mod = 0 } = shot
-    if (type === 'salute') {
+    if (isNew(type)) {
+      resolveMagic(this, shot)
+    } else if (type === 'salute') {
       for (const e of this.enemies)
         if (inRange(target, e, mod === 1 ? 2.55 : 1.85)) {
+          if (e !== target && e.hp > 0) shot.chain.push(e)
           this.hurt(e, e === target ? damage * (mod === 2 ? 3 : 1.5) : damage)
         }
     } else if (type === 'cannon' || type === 'meteor') {
       const radius = type === 'meteor' ? 2.55 : mod === 1 ? 2.1 : 1.42
       for (const e of this.enemies)
         if (inRange(target, e, radius)) {
+          if (type === 'cannon' && e !== target && e.hp > 0) shot.chain.push(e)
           this.hurt(e, damage, type === 'meteor')
           if (mod === 2) this.slow(e, 1.3)
         }
@@ -410,7 +440,10 @@ export class Game {
       if (type === 'frost') {
         this.slow(target, 2.05, mod === 2)
         if (mod === 1)
-          for (const other of this.enemies) if (inRange(target, other, 1.8)) this.slow(other, 2.05)
+          for (const other of this.enemies) if (inRange(target, other, 1.8)) {
+            this.slow(other, 2.05)
+            if (other !== target && other.hp > 0) shot.chain.push(other)
+          }
       }
     }
     this.emit('impact', shot)
@@ -418,13 +451,17 @@ export class Game {
   attack(t) {
     let target = null,
       best = -Infinity
+    const range = this.weather?.code === 'f' ? t.range * 0.8 : t.range
     const { type, mod, damage } = t
     for (const e of this.enemies) {
-      if (e.hp <= 0 || !inRange(e, t, t.range)) continue
+      if (e.hp <= 0 || !inRange(e, t, range)) continue
       let score = e.d
       if (type === 'moon') score = (1 - e.hp / e.max) * 1000 + e.d * 0.01
       if (type === 'chrono' && e.rewind > 0) score -= 150
-      if (type === 'solar') score = e.hp
+      if (type === 'solar' || type === 'void') score = e.hp
+      if (type === 'wisp') score = e.speed * 1000 + e.d
+      if (type === 'phoenix') score = -e.hp + e.d * 0.001
+      if (type === 'lotus') score += 150 * (Number(e.mark > 0) + Number(e.poison > 0) + Number(e.slow > 0))
       if (type === 'venom' && e.poison > 0) score -= 150
       if (type === 'rune' && e.mark > 0) score -= 150
       if (score > best) {
@@ -436,11 +473,11 @@ export class Game {
     t.timer = t.delay
     const chain = [target],
       time = shotDuration(type)
-    const s = { type, tower: t, target, chain, mod, time, duration: time, damage }
+    const s = { type, tower: t, lvl: t.lvl, target, chain, mod, time, duration: time, damage }
     if (type === 'prism' || type === 'moon') {
       const limit = type === 'prism' ? (mod === 1 ? 5 : 3) : mod === 2 ? 2 : 1
       if (limit > 1) {
-        const others = this.enemies.filter((e) => e !== target && e.hp > 0 && inRange(t, e, t.range))
+        const others = this.enemies.filter((e) => e !== target && e.hp > 0 && inRange(t, e, range))
         others.sort((a, b) => (type === 'moon' ? a.hp / a.max - b.hp / b.max : b.d - a.d))
         chain.push(...others.slice(0, limit - 1))
       }
@@ -457,7 +494,10 @@ export class Game {
         target.d = Math.max(0, target.d - (target.type === 'boss' ? 0.4 : 1.6) * (mod === 1 ? 2 : 1))
         ;[target.x, target.z] = this.road.at(target.d)
       }
-      if (mod === 2) for (const e of this.enemies) if (e.hp > 0 && inRange(e, target, 2)) this.slow(e, 1.7)
+      if (mod === 2) for (const e of this.enemies) if (e.hp > 0 && inRange(e, target, 2)) {
+        if (e !== target) chain.push(e)
+        this.slow(e, 1.7)
+      }
       this.hurt(target, damage)
     } else if (type === 'storm') {
       const cap = mod === 1 ? 5 : 3
@@ -468,7 +508,8 @@ export class Game {
       this.hurt(target, damage * (mod === 1 ? 1.2 : mod === 2 && target.hp < target.max * 0.5 ? 2 : 1))
     } else if (type === 'quake') {
       for (const e of this.enemies)
-        if (inRange(e, t, t.range)) {
+        if (inRange(e, t, range)) {
+          if (e !== target && e.hp > 0) chain.push(e)
           this.hurt(e, damage)
           if (mod === 1) this.slow(e, 1)
         }
@@ -498,6 +539,7 @@ export class Game {
     if (this.phase !== 'wave') return
     this.frames++
     this.waveFrames++
+    const weather = this.weather, code = weather?.code
     this.cooldown = Math.max(0, this.cooldown - dt)
     this.timer -= dt
     if (this.timer <= 0 && this.queue.length) {
@@ -518,7 +560,8 @@ export class Game {
       e.mark = Math.max(0, e.mark - dt)
       e.deep = Math.max(0, e.deep - dt)
       e.slow -= dt
-      e.d += e.speed * dt * (e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1)
+      if (code === 'r') e.hp = Math.min(e.max, e.hp + e.max * dt * 0.02)
+      e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1)
       ;[e.x, e.z] = this.road.at(e.d)
       if (e.d >= this.road.len - 0.55) {
         e.hp = 0
@@ -538,7 +581,8 @@ export class Game {
       return false
     })
     for (const t of this.towers) {
-      t.timer = Math.max(0, t.timer - dt)
+      if (outage(t, this.towers, weather)) continue
+      t.timer = Math.max(0, t.timer - dt * (code === 'd' ? 0.7 : 1))
       if (t.timer > 0) continue
       this.attack(t)
     }

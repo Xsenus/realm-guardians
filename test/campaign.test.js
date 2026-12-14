@@ -12,7 +12,7 @@ test('100 named routes, larger fields, reachable foundations and valid armies', 
   assert.equal(new Set(levels.map((l) => l.name)).size, 100)
   assert.equal(
     levels.reduce((a, l) => a + l.waves, 0),
-    1038,
+    1258,
   )
   for (const l of levels) {
     assert.ok(l.scale > (levels[l.index - 1]?.scale || 0))

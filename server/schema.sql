@@ -1,0 +1,105 @@
+-- Run as the migration owner of a dedicated database. Grant access separately.
+CREATE SCHEMA IF NOT EXISTS guardians;
+REVOKE ALL ON SCHEMA guardians FROM PUBLIC;
+CREATE TABLE IF NOT EXISTS guardians.players (
+    player text PRIMARY KEY,
+    profile jsonb,
+    revision integer NOT NULL DEFAULT 0,
+    reserve integer NOT NULL DEFAULT 0,
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- The application order number is allocated before opening the payment dialog.
+CREATE TABLE IF NOT EXISTS guardians.orders (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    item text UNIQUE NOT NULL,
+    player text NOT NULL REFERENCES guardians.players,
+    app text NOT NULL,
+    network text NOT NULL CHECK (network IN ('vk','ok')),
+    sandbox boolean NOT NULL,
+    sku text NOT NULL,
+    price integer NOT NULL CHECK (price > 0),
+    order_id text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    paid_at timestamptz,
+    refunded_at timestamptz,
+    CHECK (paid_at IS NULL OR order_id IS NOT NULL),
+    CHECK (refunded_at IS NULL OR paid_at IS NOT NULL),
+    UNIQUE (app,network,sandbox,order_id)
+);
+-- Apply in a single transaction to update an existing v2.1 schema.
+ALTER TABLE guardians.orders DROP CONSTRAINT IF EXISTS orders_sku_check;
+ALTER TABLE guardians.orders ADD CONSTRAINT orders_sku_check
+    CHECK (sku IN ('reserve_100','reserve_500','reserve_1500','reserve_4000','no_ads','royal_treasury','campaign_pass','tower_pass'));
+CREATE UNIQUE INDEX IF NOT EXISTS one_tower_pass ON guardians.orders(player,sku)
+    WHERE paid_at IS NOT NULL AND refunded_at IS NULL AND sku='tower_pass';
+CREATE UNIQUE INDEX IF NOT EXISTS one_campaign_pass ON guardians.orders(player,sku)
+    WHERE paid_at IS NOT NULL AND refunded_at IS NULL AND sku='campaign_pass';
+CREATE UNIQUE INDEX IF NOT EXISTS one_entitlement ON guardians.orders(player,sku)
+    WHERE paid_at IS NOT NULL AND refunded_at IS NULL AND sku IN ('no_ads','royal_treasury');
+CREATE INDEX IF NOT EXISTS orders_player ON guardians.orders(player,created_at);
+-- OK gets the quote via VK but settles with a separate transaction ID.
+CREATE TABLE IF NOT EXISTS guardians.ok_payments (
+    item text PRIMARY KEY REFERENCES guardians.orders(item),
+    ok_app text NOT NULL,
+    payer_hash text NOT NULL,
+    sandbox boolean NOT NULL,
+    transaction_id text,
+    UNIQUE (ok_app, sandbox, transaction_id)
+);
+CREATE TABLE IF NOT EXISTS guardians.transfers (
+    player text NOT NULL REFERENCES guardians.players,
+    request_id uuid NOT NULL,
+    revision integer NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY(player,request_id)
+);
+
+-- Website accounts and purchases never alias an embedded platform user.
+CREATE TABLE IF NOT EXISTS guardians.web_identities (
+    issuer text NOT NULL CHECK (issuer IN ('yandex','vkid')),
+    subject text NOT NULL,
+    provider text NOT NULL CHECK (provider IN ('yandex','vk','ok')),
+    player text NOT NULL REFERENCES guardians.players(player) CHECK (player LIKE 'web:%'),
+    consent text NOT NULL,
+    linked_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (issuer,subject),
+    UNIQUE (player,issuer)
+);
+CREATE TABLE IF NOT EXISTS guardians.web_sessions (
+    token_hash text PRIMARY KEY,
+    player text NOT NULL REFERENCES guardians.players(player) CHECK (player LIKE 'web:%'),
+    expires timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS web_session_expiry ON guardians.web_sessions(expires);
+CREATE TABLE IF NOT EXISTS guardians.web_orders (
+    id uuid PRIMARY KEY,
+    shop text NOT NULL,
+    sandbox boolean NOT NULL,
+    player text NOT NULL REFERENCES guardians.players(player) CHECK (player LIKE 'web:%'),
+    sku text NOT NULL,
+    rubles integer NOT NULL,
+    payment_id text UNIQUE,
+    status text NOT NULL DEFAULT 'creating'
+        CHECK (status IN ('creating','pending','paid','refunded','canceled')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS web_pass_once ON guardians.web_orders(player,sku,sandbox)
+    WHERE status IN ('creating','pending','paid');
+
+-- Web bundle prices. Replace both single-product checks atomically.
+ALTER TABLE guardians.web_orders
+    DROP CONSTRAINT IF EXISTS web_orders_sku_check,
+    DROP CONSTRAINT IF EXISTS web_orders_rubles_check,
+    DROP CONSTRAINT IF EXISTS web_orders_product_check,
+    ADD CONSTRAINT web_orders_product_check CHECK (
+        (sku = 'campaign_pass' AND rubles = 999) OR
+        (sku = 'tower_pass' AND rubles = 599)
+    );
+
+-- Receipt delivery for website purchases. No payment instrument data is stored.
+ALTER TABLE guardians.web_orders
+    ADD COLUMN IF NOT EXISTS receipt_box text,
+    ADD COLUMN IF NOT EXISTS receipt_tag text,
+    ADD COLUMN IF NOT EXISTS paid_at timestamptz,
+    ADD COLUMN IF NOT EXISTS receipt_sent_at timestamptz;

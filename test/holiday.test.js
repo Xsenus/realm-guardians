@@ -41,8 +41,8 @@ test('catalog import prices are integral and the 20% label requires an exact SDK
     assert.ok(!seasonalProduct({ ...p, priceCurrencyCode: 'TST' }))
   }
 })
-test('12 towers, 24 specializations, all price combinations survive expiry and reload', () => {
-  assert.equal(types.length, 12)
+test('20 towers, 40 specializations, all price combinations survive expiry and reload', () => {
+  assert.equal(types.length, 20)
   for (const type of types) {
     assert.equal(mods[type].length, 2)
     for (let mask = 0; mask < 8; mask++) {

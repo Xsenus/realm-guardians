@@ -3,6 +3,8 @@ import { quantity } from './products.js'
 import { coin, icon } from './icons'
 
 const details = {
+  campaign_pass: ['Все главы навсегда', 'Доступ ко всем 100 картам в любом порядке. Звёзды и рейтинг даются за победы.'],
+  tower_pass: ['Все башни навсегда', '20 башен, все уровни и 40 специализаций. Строительство и улучшения в бою стоят монет. Главы открываются отдельно.'],
   no_ads: [
     'Без рекламы в игре',
     'Навсегда убирает рекламу внутри игры. Бонус можно брать без ролика. Рекламой до запуска управляет площадка.',
@@ -35,7 +37,7 @@ export function canWatch(account) {
 
 export function hasMarket(account) {
   return (
-    canWatch(account) ||
+    account.web || canWatch(account) ||
     account.reserve > 0 ||
     account.catalog.length > 0 ||
     (account.commerce && account.sdk && (!account.available || account.pending))
@@ -43,7 +45,7 @@ export function hasMarket(account) {
 }
 
 export function marketTitle(account) {
-  return account.catalog.length || account.reserve || account.pending ? 'Магазин' : 'Бонусы'
+  return account.web || account.catalog.length || account.reserve || account.pending ? 'Магазин' : 'Бонусы'
 }
 
 export function drawMarket(element, account, game, message, action) {
@@ -71,9 +73,11 @@ export function drawMarket(element, account, game, message, action) {
       const { id } = product
       const [name, description] = details[id]
       const owned = account.owned.has(id)
-      const pending = quantity(id) && account.pending
+      const pending = (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending
       return `<article class="product ${owned ? 'purchased' : ''}">
-      <img src="./products/${id}.png" alt="">
+      ${id === 'campaign_pass' || id === 'tower_pass'
+        ? '<div class="passArt">' + icon(id === 'tower_pass' ? 'tower' : 'map') + '</div>'
+        : '<img src="./products/' + id + '.png" alt="">'}
       <div><h3>${name}${game.sale && !owned && seasonalProduct(product) ? ' <span class="discounted">−20%</span>' : ''}</h3><small>${description}</small></div>
       ${
         owned
@@ -96,42 +100,51 @@ export function drawMarket(element, account, game, message, action) {
           ? 'Магазин временно недоступен. Можно продолжать игру.'
           : '')
   element.innerHTML = `
-    ${discount ? '<div class="holidayShop">❄ Новогодний дозор · −20% на весь магазин до 31 декабря включительно (МСК)</div>' : ''}
+    ${account.web ? account.webOffers(account) : ''}
+    ${discount ? '<div class="holidayShop">' + icon('winter') + ' Новогодний дозор · −20% на весь магазин до 31 декабря включительно (МСК)</div>' : ''}
     <div class="balances">
       <span>В бою ${coin}<b>${game.gold}</b></span>
       ${reserve ? `<span>Резерв ${coin}<b id="reserve">${account.reserve}</b></span>` : ''}
     </div>
-    <div class="market-actions">
-    ${
+    <div class="market-actions">${
       canWatch(account)
         ? `<button class="button primary" id="reward" ${available ? '' : 'disabled'}>
       ${available && !free ? icon('play') : coin}${rewardLabel}</button>`
         : ''
-    }
-    ${reserve && account.reserve >= 100 ? '<button id="withdraw" class="button">Взять 100 из резерва</button>' : ''}
-    </div>
+    }${reserve && account.reserve >= 100 ? '<button id="withdraw" class="button">Взять 100 из резерва</button>' : ''}</div>
     ${account.reserve ? '<small class="reserve-note">Переведённые монеты действуют до конца боя. Остаток резерва сохраняется.</small>' : ''}
     <div class="notice" role="status"></div>
     ${products ? '<div class="offers-list">' + products + '</div>' : ''}
     ${retry ? `<button id="restore">${account.player ? 'Восстановить покупки' : 'Перезагрузить игру'}</button>` : ''}
   `
   element.querySelector('.notice').textContent = notice
+  if (import.meta.env.MODE === 'vk' && account.sandbox)
+    element.insertAdjacentHTML('afterbegin', '<p class="sandbox">Тестовый магазин · прогресс хранится отдельно</p>')
+  if (import.meta.env.MODE === 'vk' && account.refundReview)
+    element.insertAdjacentHTML('afterbegin', '<p class="sandbox">После возврата часть монет уже потрачена. Покупка монет приостановлена до сверки с поддержкой.</p>')
   for (const product of account.catalog) {
     const button = element.querySelector('[data-buy="' + product.id + '"]')
     if (!button) continue
     try {
-      const price = product.priceValue + ' ' + product.priceCurrencyCode
-      const symbol = product.getPriceCurrencyImage('small')
-      if (!symbol) throw new Error('Missing currency icon')
-      button.querySelector('span').textContent = price
-      button.querySelector('img').src = symbol
-      button.setAttribute('aria-label', 'Купить · ' + details[product.id][0] + ' · ' + price)
+      const label = product.priceValue + ' ' + product.priceCurrencyCode
+      if (import.meta.env.MODE === 'vk') button.querySelector('img').remove()
+      else {
+        const symbol = product.getPriceCurrencyImage('small')
+        if (!symbol) throw new Error('Missing currency icon')
+        button.querySelector('img').src = symbol
+      }
+      button.querySelector('span').textContent = label
+      button.setAttribute('aria-label', 'Купить · ' + details[product.id][0] + ' · ' + label)
     } catch {
       button.disabled = true
       button.textContent = 'Недоступно'
     }
   }
   for (const button of element.querySelectorAll('button')) {
-    button.onclick = () => action(button.dataset.buy || button.id)
+    button.onclick = () => {
+      if (account.web && (account.live || account.robo) && ['webBuy','towerBuy'].includes(button.id))
+        return account.showOrder(element,account,button.id,action,() => drawMarket(element,account,game,'',action))
+      action(button.dataset.buy || button.id)
+    }
   }
 }
