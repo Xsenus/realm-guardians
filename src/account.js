@@ -128,6 +128,7 @@ export class Account {
     this.enqueue(() => this.write({ [PROFILE]: data }))
       .then(() => {
         this.syncError = false
+        this.syncedAt = Date.now()
       })
       .catch(() => {
         this.syncError = true

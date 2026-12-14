@@ -1,15 +1,20 @@
 {
   "name": "realm-guardians",
-  "version": "2.1.0",
+  "version": "2.4.2",
   "description": "Стражи рубежа. Игра в жанре Tower Defense на Three.js",
   "scripts": {
     "test": "node --test --test-reporter=dot test/*.test.js",
     "dev": "vite --host 127.0.0.1 --port 3000",
     "build": "vite build",
+    "vk": "vite build --mode vk && python3 scripts/vk.py",
+    "test:vk": "node scripts/vk-test.mjs",
+    "test:interface": "node scripts/interface-test.mjs",
+    "test:vk:server": "node scripts/vk-server-test.mjs",
+    "start:vk": "node server/start.js",
     "offline": "vite build && node scripts/bundle.mjs",
     "yandex": "vite build --mode yandex && python3 scripts/yandex.py && vite build --mode yandex-ads && python3 scripts/yandex.py --ads-only",
     "test:yandex": "node scripts/sdk-test.mjs && node scripts/money-test.mjs",
-    "package": "npm run offline && npm run yandex && npm run guide && python3 scripts/package.py",
+    "package": "npm run offline && npm run yandex && npm run vk && npm run guide && python3 scripts/package.py",
     "guide": "node scripts/guide.mjs && node scripts/guide-test.mjs",
     "test:campaign": "node scripts/campaign-test.mjs",
     "balance": "node scripts/balance.mjs",
@@ -17,19 +22,21 @@
     "tolerance": "node scripts/tolerance.mjs",
     "test:season": "node scripts/season-test.mjs",
     "test:audio": "node scripts/audio-test.mjs",
-    "lint": "oxlint --deny-warnings src test scripts vite.config.js",
+    "lint": "oxlint --deny-warnings src server test scripts vite.config.js",
     "test:smoke": "node scripts/browser-test.mjs --dist",
     "test:offline": "node scripts/browser-test.mjs --offline",
     "render:score": "node scripts/audio-test.mjs --render",
     "test:packaging": "python3 -m unittest discover -s test -p \"test_*.py\"",
     "check": "npm run lint && npm test && npm run test:packaging",
     "verify": "npm run check && npm run verify:release",
-    "verify:release": "npm run package && npm run test:release && npm run test:smoke && npm run test:offline && npm run test:campaign && npm run test:yandex && npm run test:season && npm run test:audio"
+    "verify:release": "npm run package && npm run test:release && npm run test:smoke && npm run test:offline && npm run test:campaign && npm run test:yandex && npm run test:vk && npm run test:season && npm run test:audio && npm run test:interface"
   },
   "type": "module",
   "dependencies": {
     "@fontsource/nunito": "^5.3.1",
     "@fontsource/russo-one": "^5.3.1",
+    "@vkontakte/vk-bridge": "3.1.0",
+    "pg": "8.23.1",
     "three": "^0.187.0"
   },
   "devDependencies": {

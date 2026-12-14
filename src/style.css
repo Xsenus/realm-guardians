@@ -1,5 +1,7 @@
 @import '@fontsource/russo-one/cyrillic.css';
 @import '@fontsource/russo-one/latin.css';
+@import '@fontsource/nunito/cyrillic-600.css';
+@import '@fontsource/nunito/latin-600.css';
 @import '@fontsource/nunito/cyrillic-800.css';
 @import '@fontsource/nunito/latin-800.css';
 :root {
@@ -7,9 +9,17 @@
   --edge: #171421;
   --ivory: #fff8de;
   --gold: #ffdb6e;
-  --face: linear-gradient(#404970 0%, #292e50 48%, #1f233e 100%);
-  --rim: linear-gradient(#fff0ad, #ffd06a 30%, #ae642c 72%, #f7b84c 100%);
-  --shadow: 0 0 0 2px #20182a, 0 0.23rem 0 2px #301e24, 0 0.45rem 0.6rem #0e132a66;
+  --surface: #1b2941;
+  --raised: #2c405c;
+  --deep: #111e33;
+  --line: #a4bddd35;
+  --secondary: #d1def0;
+  --muted: #b3c6dd;
+  --leaf: #a6e876;
+  --leaf-ink: #14351f;
+  --face: linear-gradient(#314560, #273a56);
+  --rim: linear-gradient(#d8b872,#927139);
+  --shadow: 0 2px 0 #10192b, 0 4px 12px #08122655;
   font:
     clamp(10px, min(1.16vw, 1.91vh), 21px) 'Russo One',
     sans-serif;
@@ -43,9 +53,7 @@ button {
   cursor: pointer;
   touch-action: manipulation;
   position: relative;
-  transition:
-    filter 0.14s,
-    transform 0.14s;
+  transition: filter 140ms ease-out, transform 140ms ease-out, background-color 140ms ease-out, color 140ms ease-out;
   text-shadow: inherit;
 }
 button:focus-visible {
@@ -53,7 +61,7 @@ button:focus-visible {
   outline-offset: 4px;
 }
 button:active {
-  transform: translateY(2px) scale(0.97);
+  transform: scale(.985);
 }
 button:disabled {
   cursor: default;
@@ -108,15 +116,10 @@ button:disabled {
   justify-content: center;
 }
 .panel {
-  border: 0.175rem solid transparent;
-  border-radius: 1.12rem;
-  background:
-    linear-gradient(165deg, #3a4366, #242b4a 55%, #1f233f) padding-box,
-    var(--rim) border-box;
-  box-shadow:
-    var(--shadow),
-    inset 0 0 0 0.13rem #59403d,
-    inset 0 0.26rem 0.13rem #ffffff32;
+  border: 1px solid #879eb7;
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 #top,
 #bottom {
@@ -231,15 +234,22 @@ button:disabled {
   color: #ffdc66;
 }
 #shop {
+  --tray-size:6;
+  --arrow:max(32px,3.5rem);
+  display:grid;
+  grid-template-columns:var(--arrow) repeat(var(--tray-size), minmax(0,1fr)) var(--arrow);
+  grid-template-rows:100%;
+  width:min(48.6rem,calc(100% - 23.5rem));
   height: 100%;
-  gap: 0.49rem;
+  gap: 0.28rem;
   padding: 0.48rem 0.57rem 0.55rem;
   background:
     linear-gradient(#30395a, #1b1e37) padding-box,
     var(--rim) border-box;
 }
 .card {
-  width: 7.08rem;
+  min-width:0;
+  touch-action:none;
   height: 100%;
   display: flex;
   align-items: center;
@@ -263,7 +273,7 @@ button:disabled {
   height: 5.55rem;
   filter: drop-shadow(0 0.18rem 0.06rem #1010278c);
 }
-.card:nth-child(2) img {
+.card[data-type=cannon] img {
   top: -1.08rem;
   width: 5.92rem;
   height: 5.92rem;
@@ -295,7 +305,7 @@ button:disabled {
     inset 0 0 1.1rem #ffb33682,
     0 0 0.4rem #ffc73a9c;
   border-color: #f1b242;
-  transform: translateY(-0.22rem);
+  border-color:var(--gold);
 }
 .card.poor img {
   filter: saturate(0.36) brightness(0.77) drop-shadow(0 0.18rem 0.06rem #1010278c);
@@ -391,20 +401,11 @@ kbd {
 }
 #launch,
 .button.primary {
-  background:
-    linear-gradient(#b5f950 0%, #79d834 15%, #4bc126 55%, #369f1c 56%, #3eb71b 96%) padding-box,
-    var(--rim) border-box;
-  box-shadow:
-    0 0 0 0.145rem #2b1c1d,
-    0 0.29rem 0 0.15rem #593117,
-    0 0.65rem 0.65rem #12152e77,
-    inset 0 0 0 0.11rem #398627,
-    inset 0 0.25rem 0.12rem #e5ffa999,
-    inset 0 -0.16rem 0 #237812;
-  text-shadow:
-    0 0.13em 0.03em #196117,
-    0 0 0.16em #2e801b;
-  color: white;
+  background: var(--leaf);
+  color: var(--leaf-ink);
+  border: 1px solid #d1f8a6;
+  box-shadow: inset 0 -3px #70b04d, 0 2px 0 #102517;
+  text-shadow: none;
 }
 #launch,
 #progress {
@@ -417,10 +418,7 @@ kbd {
   letter-spacing: 0.01em;
   min-width: 14.6rem;
 }
-#launch svg {
-  filter: drop-shadow(0 0.14rem 0.02rem #1a7919);
-  width: 1.26em;
-}
+#launch svg { filter:none; }
 #progress {
   font-size: 1.12rem;
   flex-direction: column;
@@ -440,7 +438,9 @@ kbd {
   display: block;
   height: 100%;
   background: linear-gradient(#fff295, #ef9d32);
-  transition: width 0.2s;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.2s;
 }
 #toast,
 #tip,
@@ -538,10 +538,8 @@ kbd {
   gap: 0.56em;
   border-radius: 0.82rem;
   padding: 0.58rem 1rem;
-  background: linear-gradient(#56658f, #35405e);
-  box-shadow:
-    inset 0 0 0 0.12rem #ffffff1f,
-    0 0.18rem 0.03rem #0f1026;
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line);
   line-height: 1;
 }
 .button.primary {
@@ -565,12 +563,12 @@ kbd {
   flex-direction: column;
   text-align: center;
   display: block;
-  animation: show 0.18s ease-out;
+  animation: show 0.15s ease-out;
 }
 @keyframes show {
   from {
     opacity: 0;
-    translate: 0 0.48rem;
+    translate: 0 0.24rem;
   }
 }
 .dialog .x {
@@ -590,7 +588,7 @@ kbd {
   margin-top: 0.88rem;
 }
 .dialog p {
-  font: 800 1.03rem 'Nunito';
+  font: 600 1.03rem 'Nunito';
   margin: 0.8rem 0;
   color: #e4ecff;
 }
@@ -661,22 +659,9 @@ kbd {
   width: 100%;
   height: auto;
 }
-@media (hover: hover) {
-  button:hover:not(:disabled) {
-    filter: brightness(1.15);
-  }
-  .card:hover:not(:disabled) {
-    transform: translateY(-0.25rem);
-  }
-  #level:hover,
-  #launch:hover,
-  .slot:hover,
-  #spell:hover {
-    transform: translateY(-0.12rem);
-  }
-  button:active:not(:disabled) {
-    transform: translateY(0.14rem) scale(0.975) !important;
-  }
+@media (hover:hover) {
+  button:hover:not(:disabled) { filter:brightness(1.09); }
+  .dialog .button:hover:not(:disabled,.primary) { background:#3b5373; }
 }
 @media (max-width: 870px) and (orientation: landscape) {
   :root {
@@ -879,7 +864,7 @@ kbd {
   touch-action: pan-y;
 }
 .won .stars svg:not(.dim) {
-  animation: reward 0.5s both cubic-bezier(0.26, 0.97, 0.47, 1.54);
+  animation: reward .32s ease-out both;
   filter: drop-shadow(0 0.06em 0.14em #ffab1266);
 }
 .won .stars svg:nth-child(2) {
@@ -949,12 +934,11 @@ svg {
   font-size: 1.37rem;
   font-weight: 400;
   line-height: 1;
-  background: linear-gradient(#a3ed4e, #4cb52e 56%, #258426);
-  box-shadow:
-    0 0 0 0.12rem #15203b,
-    inset 0 0 0 0.09rem #def775;
-  border-radius: 50%;
-  text-shadow: 0 0.1rem #125523;
+  background: var(--raised);
+  color: var(--gold);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  text-shadow:none;
 }
 .dialog.market {
   width: min(44rem, 650px);
@@ -1112,31 +1096,26 @@ svg {
 }
 
 /* Campaign book and the tower tray. */
-#swap {
+.trayArrow {
   display: flex;
   border-radius: 0.6rem;
   height: 100%;
-  width: 3.1rem;
-  flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: 0.34rem;
   color: var(--gold);
-  font-size: 1.04rem;
-  background: linear-gradient(#475b87, #273154);
+  font-size: max(10px,1rem);
 }
-#swap svg {
-  transform: rotate(-90deg);
-  width: 1.86em;
-  height: 1.86em;
+.trayArrow svg {
+  width: 1.88em;
+  height: 1.88em;
 }
-
-.card {
-  width: 5.62rem;
-}
-#shop {
-  gap: 0.28rem;
-  left: 47%;
+#swapPrev svg { transform: rotate(90deg); }
+#swap svg { transform: rotate(-90deg); }
+#swap span {
+  position:absolute;
+  bottom:6%;
+  line-height:1;
+  font-variant-numeric:tabular-nums;
 }
 #hint {
   max-width: 95vw;
@@ -1388,16 +1367,11 @@ svg {
 .atlas small b {
   color: var(--gold);
 }
-@media (max-aspect-ratio: 6/5) {
+@media (max-aspect-ratio: 6/5), (max-width:700px) {
   #shop {
-    left: 50%;
-    gap: 0.35rem;
-  }
-  .card {
-    width: 6.28rem;
-  }
-  #swap {
-    display: flex;
+    --tray-size:4;
+    width:min(35.3rem,100%);
+    padding-inline:.42rem;
   }
 }
 @media (max-aspect-ratio: 10/11) {
@@ -1502,21 +1476,18 @@ svg {
   transform: translateX(-50%);
   white-space: nowrap;
   border-radius: 1rem;
-  background: linear-gradient(#ce3451, #9f1a3a);
-  border: 0.13rem solid #ffe69a;
-  padding: 0.2rem 0.76rem;
-  box-shadow: 0 0.14rem 0.22rem #32182bc2;
-  color: #ffeaa4;
+  background: var(--deep);
+  border: 1px solid #ae905d;
+  padding: .24rem .65rem;
+  box-shadow: 0 2px 6px #08122655;
+  color: var(--gold);
   font: 1.04rem 'Russo One';
   display: flex;
   align-items: center;
   gap: 0.42rem;
-  text-shadow: 0 0.1em 0.08em #711531;
+  text-shadow:none;
 }
-#holiday b {
-  color: white;
-  font: 1.18em/1 sans-serif;
-}
+#holiday svg, .holidayShop svg { width:1.12em; height:1.12em; vertical-align:middle; }
 #holiday span {
   color: white;
   font-size: 0.86rem;
@@ -1529,15 +1500,6 @@ svg {
 .sale .card .cost {
   color: #a6ff7d;
   gap: 0.15rem;
-}
-#swap {
-  width: 3.6rem;
-  color: #fff3b5;
-  background: linear-gradient(#4b6087, #24325b);
-  box-shadow: inset 0 0 0 1px #7391af;
-}
-#swap:hover {
-  background: linear-gradient(#5975a6, #364d8a);
 }
 .snowcase,
 .holidayShop {
@@ -1602,11 +1564,6 @@ svg {
   accent-color: #a5ea67;
   cursor: pointer;
   touch-action: none;
-}
-@media (min-aspect-ratio: 6/5) {
-  .card {
-    width: 6.34rem;
-  }
 }
 @media (max-aspect-ratio: 10/11) {
   #holiday {

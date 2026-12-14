@@ -10,7 +10,7 @@ export default ({ mode }) => ({
   server: { allowedHosts },
   preview: { allowedHosts },
   build: {
-    outDir: mode.startsWith('yandex') ? 'build/' + mode : 'dist',
+    outDir: mode.startsWith('yandex') || mode === 'vk' ? 'build/' + mode : 'dist',
     // The self-contained offline build inlines the single JS entry with Three.js.
     chunkSizeWarningLimit: 750,
   },
@@ -19,17 +19,20 @@ export default ({ mode }) => ({
       name: 'distribution',
       apply: 'build',
       transformIndexHtml(html) {
+        if (mode === 'vk') return html.replace('<head>', '<head>\n    <meta name="referrer" content="no-referrer">')
         if (!mode.startsWith('yandex')) return html
         return html.replace('<head>', '<head>\n    <script src="/sdk.js"></script>')
       },
       generateBundle() {
-        if (mode === 'yandex') {
+        if (mode === 'yandex' || mode === 'vk') {
           for (const id of productIds) {
             const fileName = 'products/' + id + '.png'
             this.emitFile({ type: 'asset', fileName, source: readFileSync('promo/' + fileName) })
           }
         }
-        const notices = ['three', '@fontsource/nunito', '@fontsource/russo-one'].map(
+        const dependencies = ['three', '@fontsource/nunito', '@fontsource/russo-one']
+        if (mode === 'vk') dependencies.push('@vkontakte/vk-bridge', '@swc/helpers')
+        const notices = dependencies.map(
           (name) => name + '\n' + readFileSync('node_modules/' + name + '/LICENSE', 'utf8'),
         )
         this.emitFile({ type: 'asset', fileName: 'licenses.txt', source: notices.join('\n\n') })

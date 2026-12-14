@@ -6,7 +6,8 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { listPrice, until } from '../src/holiday.js'
-import { types, stats } from '../src/game.js'
+import { stats } from '../src/game.js'
+import { towerOrder } from '../src/roster.js'
 const fake = `
 window.end=${until}
 window.now=end-30000
@@ -15,7 +16,7 @@ window.catalog=${JSON.stringify(listPrice)}
 window.factor=.8
 window.YaGames={init:async()=>({
   environment:{i18n:{lang:'ru'},referrer:{type:'promo',intent:'new_year_2026'}},on(){},serverTime:()=>window.now,
-  getPlayer:async()=>({getUniqueID:()=>'winter',getData:async()=>({}),setData:async()=>{}}),
+  getPlayer:async()=>({getUniqueID:()=>'winter',getData:async()=>({guardiansProgress:{stars:[0,...Array(99).fill(3)],time:1,battle:null,records:{}}}),setData:async()=>{}}),
   getPayments:async()=>({
     getPurchases:async()=>[],purchase:async({id})=>{paid.push(id);throw new Error('Cancelled')},
     getCatalog:async()=>Object.keys(catalog).map(id=>({id,priceCurrencyCode:'YAN',priceValue:String(catalog[id]*window.factor),
@@ -51,7 +52,7 @@ try {
     p.locator('.card').evaluateAll((cards) => cards.map((b) => b.getAttribute('aria-label')))
   assert.deepEqual(
     await prices(),
-    types.map((k) => stats[k].name + ', ' + stats[k].cost * 0.8 + ' монет'),
+    towerOrder.map((k) => stats[k].name + ', ' + stats[k].cost * 0.8 + ' монет'),
   )
   await click('#swap')
   await snap('new')
@@ -85,11 +86,26 @@ try {
   await click('.mixer .primary')
   await click('.pause .primary')
   await p.setViewportSize({ width: 390, height: 844 })
-  await click('#swap')
+  await p.waitForSelector('[data-type=salute]:visible')
+  await click('#swapPrev')
+  assert.ok(await p.isVisible('[data-type=gale]'))
   await click('#swap')
   assert.equal(await p.locator('.card:visible').count(), 4)
   assert.ok(await p.isVisible('[data-type=salute]'))
   await snap('mobile')
+  // The painted road and grass live on the cached layer behind the WebGL canvas.
+  // A missing texture leaves most of the middle of this map solid black.
+  const blackFraction = await p.evaluate(() => {
+    const layer = document.querySelector('#game').previousElementSibling
+    const { width, height } = layer
+    const pixels = layer.getContext('2d').getImageData(width / 4, height / 4, width / 2, height / 2).data
+    let black = 0
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] + pixels[i + 1] + pixels[i + 2] < 12) black++
+    }
+    return (4 * black) / pixels.length
+  })
+  assert.ok(blackFraction < 0.15, 'Black pixels in the portrait terrain: ' + blackFraction)
   await p.evaluate(() => {
     window.now = window.end - 1
   })
@@ -101,15 +117,17 @@ try {
   await p.waitForSelector('#holiday', { state: 'hidden' })
   assert.deepEqual(
     await prices(),
-    types.map((k) => stats[k].name + ', ' + stats[k].cost + ' монет'),
+    towerOrder.map((k) => stats[k].name + ', ' + stats[k].cost + ' монет'),
   )
   await p.setViewportSize({ width: 1280, height: 720 })
+  // Wait for the game's resize handler to update its camera before hit testing.
+  await p.waitForFunction(() => document.querySelector('#game').width === 1280)
   await p.mouse.click(700, 223)
   await click('#sell')
   assert.equal(await p.textContent('#gold'), String(6 + Math.floor(244 * 0.7)))
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · New Year event, referral, desktop/mobile, all 12 discounted prices, upgrade, mixer, SDK prices, cancellation on reprice, expiry and refund',
+    'PASS · New Year event, referral, desktop/mobile, all 20 discounted prices, upgrade, mixer, SDK prices, cancellation on reprice, expiry and refund',
   )
 } finally {
   rmSync(root, { recursive: true, force: true })

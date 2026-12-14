@@ -1,0 +1,154 @@
+#modal .market .sheet .button.price[data-buy] {
+  color: #46200c;
+  text-shadow: none;
+  font-variant-numeric: tabular-nums;
+}
+#hud #top, #hud #bottom {
+  left: max(1rem, env(safe-area-inset-left), var(--vk-left, 0px));
+  right: max(1rem, env(safe-area-inset-right), var(--vk-right, 0px));
+}
+#hud #top { top: max(1.2rem, env(safe-area-inset-top), var(--vk-top, 0px)); }
+#hud #bottom { bottom: max(1.1rem, env(safe-area-inset-bottom), var(--vk-bottom, 0px)); }
+body #modal {
+  padding: max(1rem, var(--vk-top, 0px)) max(1rem, var(--vk-right, 0px))
+    max(1rem, var(--vk-bottom, 0px)) max(1rem, var(--vk-left, 0px));
+}
+.market .sandbox { color: #ffeb9d; font-size: .94em; margin: .4em auto .7em; }
+
+/* Main menu for the embedded games. The separate site still starts on its map. */
+body #modal.atHome {
+  --night: #0c1d36;
+  --space: clamp(8px, 1.5vh, 18px);
+  --inset-left: max(env(safe-area-inset-left), var(--vk-left, 0px));
+  --inset-right: max(env(safe-area-inset-right), var(--vk-right, 0px));
+  justify-content:flex-start;
+  padding: max(12px, env(safe-area-inset-top), var(--vk-top, 0px))
+           max(14px, var(--inset-right))
+           max(12px, env(safe-area-inset-bottom), var(--vk-bottom, 0px))
+           max(6vw, var(--inset-left));
+  isolation:isolate;
+  background:var(--night);
+  backdrop-filter:none;
+}
+#modal.atHome::before {
+  content:"";
+  position:absolute;
+  inset:0 0 0 22%;
+  z-index:-1;
+  background:linear-gradient(90deg,var(--night) 0%,#0c1d36ea 14%,#0c1d3605 48%),
+    url('../promo/cover.png') 64% center / cover no-repeat;
+}
+#modal.atHome .dialog.home {
+  width:clamp(325px,34vw,490px);
+  border:0;
+  border-radius:0;
+  background:transparent;
+  padding:1px 0 2px;
+  box-shadow:none;
+  overflow-y:auto;
+  scrollbar-width:thin;
+  touch-action:pan-y;
+  overscroll-behavior:contain;
+  animation:none;
+}
+#modal.atHome .home > h2 {
+  order:-1;
+  margin:0;
+  padding:0 0 .1em;
+  font:400 clamp(45px,min(7.2vw,10.8vh),100px)/.98 'Russo One', sans-serif;
+  text-transform:uppercase;
+  letter-spacing:.012em;
+  color:#fff9dc;
+  text-shadow:0 .045em #976043, 0 .085em #06152d;
+}
+#modal.atHome .home em { display:block; color:#ffda69; font-style:normal; }
+#modal.atHome .home > .kicker {
+  display:flex;
+  align-items:center;
+  gap:7px;
+  padding:0;
+  color:var(--ivory);
+  font-size:clamp(14px,1.2vw,18px);
+  margin:var(--space) 0 calc(1.5 * var(--space));
+}
+#modal.atHome .kicker svg { height:1.5em; width:1.5em; }
+#modal.atHome .kicker svg + span + svg { margin-left:12px; }
+#modal.atHome .home .sheet {
+  flex:none;
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:var(--space);
+  overflow:visible;
+  padding:0;
+  margin:0;
+}
+#modal.atHome .home .sheet .button {
+  font:800 clamp(15px,1.28vw,20px)/1.12 Nunito,sans-serif;
+  min-height:clamp(46px,7vh,68px);
+  margin:0;
+  padding:8px 6px;
+  color:#f0f6ff;
+  background:linear-gradient(#294669,#203657);
+  border:1px solid #527199;
+  border-radius:13px;
+  box-shadow:0 3px #06152d;
+  gap:8px;
+}
+#modal.atHome .home .sheet .button svg { width:1.25em; height:1.25em; color:#aeddff; }
+#modal.atHome .home .sheet .button.primary {
+  grid-column:1/-1;
+  background:linear-gradient(#ffdf74,#ffbf3f);
+  color:#402814;
+  border-color:#ffecab;
+  box-shadow:0 4px #ad5d1d,0 6px #08172b;
+  margin-bottom:4px;
+  min-height:clamp(70px,11vh,100px);
+  padding:8px 12px;
+  font:400 clamp(21px,2vw,30px)/1.15 'Russo One', sans-serif;
+  text-align:left;
+  gap:14px;
+}
+#modal.atHome .home .sheet .primary svg { color:#53300f; width:1.35em; height:1.35em; }
+#modal.atHome .primary small { display:block; margin-top:3px; font:800 clamp(13px,1.14vw,17px)/1.14 Nunito,sans-serif; }
+#modal.atHome .homeSave {
+  order:1;
+  grid-column:1/-1;
+  color:#d8e9ff;
+  font:800 clamp(13px,1.1vw,17px)/1.25 Nunito,sans-serif;
+  margin-top:4px;
+  overflow-wrap:anywhere;
+}
+@media (hover:hover) {
+  #modal.atHome .home .sheet .button:hover { filter:brightness(1.15); }
+}
+@media (max-aspect-ratio: 1/1), (max-width: 570px) and (min-height: 480px) {
+  body #modal.atHome {
+    align-items:flex-end;
+    justify-content:center;
+    padding-inline:max(5vw, var(--inset-left), var(--inset-right));
+    padding-bottom:max(3vh,env(safe-area-inset-bottom),var(--vk-bottom,0px));
+  }
+  #modal.atHome::before {
+    inset:0 0 auto;
+    height:60%;
+    background:linear-gradient(0deg,var(--night) 0%,#0c1d36f5 18%,#0c1d3600 58%),
+      url('../promo/cover.png') 57% 35% / cover no-repeat;
+  }
+  #modal.atHome .dialog.home { width:min(100%,520px); align-items:center; }
+  #modal.atHome .home > h2 { text-align:center; font-size:clamp(30px,min(11vw,7.7vh),78px); }
+  #modal.atHome .home .sheet { width:100%; }
+  #modal.atHome .homeSave { text-align:center; }
+}
+@media (max-height: 570px) {
+  body #modal.atHome { --space:7px; padding-block:max(8px,env(safe-area-inset-top),var(--vk-top,0px)) max(8px,env(safe-area-inset-bottom),var(--vk-bottom,0px)); }
+  #modal.atHome .home > h2 { font-size:clamp(21px,3.9vw,31px); }
+  #modal.atHome .home em { display:inline; }
+  #modal.atHome .home > .kicker { font-size:13px; margin:5px 0 8px; }
+  #modal.atHome .home .sheet .button { min-height:38px; font-size:14px; border-radius:10px; }
+  #modal.atHome .home .sheet .button.primary { min-height:54px; font-size:19px; padding:6px; }
+  #modal.atHome .homeSave { font-size:13px; }
+}
+@media (max-height:320px) {
+  body #modal.atHome { --space:5px; }
+  #modal.atHome .homeSave { margin:0; }
+}

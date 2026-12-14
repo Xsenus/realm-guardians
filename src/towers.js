@@ -1,6 +1,9 @@
 // Hand-built, faceted tower miniatures. A Part batches everything that moves together
 // in one mesh, plus a second unlit mesh for luminous inlays and magical effects.
 import * as THREE from 'three'
+import { enchanted, ascension } from './tower-art.js'
+import { isNew } from './roster.js'
+import { stats, types } from './game.js'
 
 const pi = Math.PI,
   tau = pi * 2
@@ -280,7 +283,7 @@ function archer(root, level) {
     bowObj.rotation.y = angle
     bowObj.position.y = 1.189 - 0.065 * f
     bowObj.rotation.x = -0.12 * Math.sin(pi * f)
-    bowObj.scale.x = 1 + 0.075 * f
+    bowObj.scale.x = 1 + (0.065 + .043*level) * f
     shot.position.z = -0.53 * Math.sin(f * pi)
     shot.visible = f < 0.74
   }
@@ -488,7 +491,7 @@ function frost(root, level) {
     gem.position.y = 1.873 + 0.078 * Math.sin(t * 2.65) + 0.157 * f
     gem.scale.setScalar(1 + f * 0.163)
     satellites.position.y = 1.877 + Math.cos(t * 2.65) * 0.065
-    satellites.rotation.y = -t * 0.913
+    satellites.rotation.y = -t * 0.913 - (level-1)*.69*f
     satellites.rotation.z = 0.186 + 0.26 * f
     satellites.scale.setScalar(1 + 0.33 * Math.sin(pi * f))
   }
@@ -650,7 +653,7 @@ function storm(root, level) {
     orbit.rotation.y = t * 0.817 + f * 1.83
     orbit.rotation.z = f * 0.57
     pulse.scale.multiplyScalar(1 + f * 0.32)
-    pulse.rotation.y = Math.sin(t * 2.42) * 0.336
+    pulse.rotation.y = Math.sin(t * 2.42) * 0.336 + f*level*.64
   }
 }
 
@@ -951,14 +954,24 @@ const builders = {
 export function tower(type, level = 1, mod = 0) {
   const root = new THREE.Group()
   root.name = type
-  const tick = builders[type] ? builders[type](root, level) : arcane(root, level, type)
+  const tick = isNew(type) ? enchanted(Part, foundation, root, level, type) : builders[type] ? builders[type](root, level) : arcane(root, level, type)
   if (mod) {
     const part = new Part(),
       tint = luminous(mod === 1 ? 0xffed69 : 0x74f8ff)
     part.repeat(8, () => part.rod([0, 0.26, 0.79], [0, 0.26, 0.94], 0.074, tint, 0, 4))
-    part.addTo(root, 'specialization')
+    part.addTo(root, 'branch-trim')
   }
-  root.userData.tick = (seconds, angle = 0.66, fire = 0) => tick(seconds, angle, fire)
+  const aura = mod ? ascension(Part, root, types.indexOf(type), parseInt(stats[type].color.slice(1),16), mod, type) : null
+  const cadence = {archer:.21,cannon:.36,frost:.32,storm:.22,venom:.35,solar:.38,quake:.45,rune:.37,
+    prism:.31,chrono:.48,moon:.39,salute:.36,grove:.4,gale:.31,bell:.49,tide:.41,wisp:.25,lotus:.42,phoenix:.46,void:.5}
+  root.userData.recovery = cadence[type]*(mod===1?.92:mod===2?1.09:1)
+  root.userData.tick = (seconds, angle = 0.66, fire = 0) => {
+    const sweep=Math.sin(fire*pi)
+    const kick=fire**(level===1?1.5:level===2?1:.75)
+    const response=mod===1 ? kick*(.86+.14*Math.cos(4*pi*fire)) : mod===2 ? kick+.11*sweep : kick
+    tick(seconds,angle,response*(.67+.11*level))
+    aura?.(seconds, fire)
+  }
   root.userData.tick(0)
   return root
 }

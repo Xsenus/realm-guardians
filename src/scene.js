@@ -4,6 +4,7 @@ import { castle, portal } from './landmarks'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { types, stats } from './game'
+import { pose } from './strike.js'
 import { Effects } from './fx'
 const V = T.Vector3
 const tau = Math.PI * 2
@@ -163,17 +164,21 @@ export class View {
     return this.icons[type]
   }
   resize() {
-    this.fx.resize()
-    const w = innerWidth,
-      h = innerHeight,
-      ratio = w / h
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2, 2200 / Math.max(w, h)))
-    this.renderer.setSize(w, h, false)
-    const portrait = (this.portrait = ratio < 0.91)
-    const cam = this.camera
+    const w = innerWidth, h = innerHeight, ratio = w / h
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+    const pixels = Math.min(devicePixelRatio, 2, 2200 / Math.max(w, h))
+    const scale = this.game?.level.scale || 1
+    const prev = this.viewport
+    if (!prev || prev.w !== w || prev.h !== h || prev.dpr !== devicePixelRatio) {
+      this.fx.resize()
+      if (prev?.pixels !== pixels) this.renderer.setPixelRatio(pixels)
+      this.renderer.setSize(w, h, false)
+    } else if (prev.rem === rem && prev.scale === scale) return
+    this.viewport = { w, h, dpr: devicePixelRatio, pixels, scale, rem }
+    const portrait = (this.portrait = ratio <= 10 / 11)
+    const cam = this.camera
     const height =
-      (this.game?.level.scale || 1) *
+      scale *
       (portrait ? Math.max(21.9 / (1 - (24.7 * rem) / h), 13.6 / ratio) : Math.max(14.25, 25.2 / ratio))
     const width = height * ratio
     this.px = w / width
@@ -187,7 +192,7 @@ export class View {
     this.dirty = true
   }
   screen(x, z, y = 0) {
-    const v = new V(x, y, z).project(this.camera)
+    const v = (this.projection ??= new V()).set(x,y,z).project(this.camera)
     return [((v.x + 1) * innerWidth) / 2, ((1 - v.y) * innerHeight) / 2]
   }
   ground(x, y) {
@@ -260,8 +265,8 @@ export class View {
     const { renderer, cache, scene, world } = this
     this.dirty = false
     const size = renderer.getDrawingBufferSize(new T.Vector2())
-    cache.width = size.x
-    cache.height = size.y
+    if (cache.width !== size.x) cache.width = size.x
+    if (cache.height !== size.y) cache.height = size.y
     this.range.visible = false
     this.outline.visible = false
     world.visible = true
@@ -280,7 +285,9 @@ export class View {
     }
     renderer.shadowMap.needsUpdate = true
     renderer.render(scene, this.camera)
-    cache.getContext('2d').drawImage(this.canvas, 0, 0)
+    const ctx = cache.getContext('2d')
+    ctx.clearRect(0, 0, cache.width, cache.height)
+    ctx.drawImage(this.canvas, 0, 0)
     for (const [m, d] of hidden) {
       m.colorWrite = true
       m.depthWrite = d
@@ -295,6 +302,9 @@ export class View {
       m.traverse((p) => {
         p.castShadow = false
       })
+      m.userData.seed=this.time*2.7
+      m.userData.trailHP=o.hp/o.max
+      m.position.set(o.x,0,o.z)
       this.mobs.set(o, m)
       this.root.add(m)
       const shadow = (m.userData.shadow = new T.Mesh(this.shadowGeo, this.shadowMat))
@@ -305,6 +315,8 @@ export class View {
     if (key === 'kill' || key === 'leak') {
       const m = this.mobs.get(o)
       if (!m) return
+      const {x,y,z}=m.position
+      fx.departed.set(o,{x,y,z,height:m.userData.height})
       m.userData.shadow.removeFromParent()
       m.removeFromParent()
       m.userData.material.dispose()
@@ -317,13 +329,10 @@ export class View {
         fx.burst(o, '#ff4d3c', 1.15)
       }
     }
-    if (key === 'hit') {
-      const m = this.mobs.get(o)
-      if (m) m.userData.flash = 0.135
-    }
     if (key === 'fire') {
       const u = this.towerObjs.get(o.tower).userData
-      u.angle = Math.atan2(o.target.x - o.tower.x, o.target.z - o.tower.z)
+      const pos=fx.anchor(o.target)
+      u.angle = Math.atan2(pos.x - o.tower.x, pos.z - o.tower.z)
       u.fire = 1
       u.target = o.target
       fx.fire(o)
@@ -389,10 +398,12 @@ export class View {
         u.target &&
         u.target.hp > 0 &&
         Math.hypot(u.target.x - tower.x, u.target.z - tower.z) < tower.range + 0.4
-      )
-        u.angle = Math.atan2(u.target.x - tower.x, u.target.z - tower.z)
+      ) {
+        const pos=this.mobs.get(u.target)?.position || u.target
+        u.angle = Math.atan2(pos.x - tower.x, pos.z - tower.z)
+      }
       u.tick(t, u.angle, u.fire || 0)
-      if (u.fire) u.fire = Math.max(0, u.fire - dt * 4.6)
+      if (u.fire) u.fire = Math.max(0, u.fire - dt / u.recovery)
       if (u.pop) {
         u.pop = Math.max(0, u.pop - dt)
         const f = 1 - u.pop / 0.32
@@ -419,11 +430,7 @@ export class View {
       u.shadow.position.copy(m.position)
       u.shadow.position.y += 0.03
       u.tick(t, e.d)
-      u.material.color.setHex(
-        e.slow > 0 ? 0x72dfff : e.poison > 0 ? 0xb4ff69 : e.mark > 0 ? 0xff82da : 0xffffff,
-      )
-      u.material.emissive.setHex(u.flash > 0 ? 0xad775d : e.slow > 0 ? 0x003856 : 0)
-      if (u.flash) u.flash = Math.max(0, u.flash - dt)
+      pose(m,e,dt)
     }
     this.renderer.render(this.scene, this.camera)
     this.fx.draw(dt)

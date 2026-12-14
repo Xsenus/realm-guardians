@@ -1,13 +1,17 @@
-import { castFx, impactFx, projectile } from './magic.js'
+import { statusArt } from './strike.js'
+import { outage } from './weather.js'
+import { castFx, impactFx, projectile, contact } from './magic.js'
 // Screen-space effects use projected world coordinates so impacts follow their targets.
 const { PI, cos, sin, random } = Math,
   TAU = PI * 2
 export class Effects {
-  constructor(view) {
+  constructor(view,canvas = document.getElementById('fx')) {
     this.view = view
-    this.canvas = document.getElementById('fx')
+    this.canvas = canvas
     this.ctx = this.canvas.getContext('2d')
     this.list = []
+    // Preserve the final lane position for lethal hits, without retaining dead units.
+    this.departed = new WeakMap()
   }
   resize() {
     const d = Math.min(devicePixelRatio, 2)
@@ -18,9 +22,17 @@ export class Effects {
   add(life, paint) {
     this.list.push({ time: 0, life, paint })
   }
+  anchor(o) {
+    return this.view.mobs.get(o)?.position || this.departed.get(o) || o
+  }
   point(o, h = 0) {
-    const pos = this.view.mobs.get(o)?.position || o
+    const pos = this.anchor(o)
     return this.view.screen(pos.x, pos.z, h + (pos.y || 0))
+  }
+  body(o) {
+    const model = this.view.mobs.get(o)
+    const height = model?.userData.height ?? this.departed.get(o)?.height
+    return this.point(o, height ? height * .51 : .56)
   }
   circle(x, y, r, color) {
     if (r <= 0) return
@@ -103,14 +115,16 @@ export class Effects {
   impact(shot) {
     const { type } = shot,
       target = { x: shot.target.x, z: shot.target.z }
+    if (type !== 'meteor') contact(this,shot)
     if (type === 'meteor' || type === 'cannon') {
       const r = type === 'meteor' ? 2.55 : shot.mod === 1 ? 2.1 : 1.42
-      this.burst(target, '#ff9812', r, 0.28, 27)
+      const count=type==='meteor'?27:5+shot.lvl*3
+      this.burst(target,shot.mod===2?'#5dbbff':'#ff9812',r,.28,count)
       this.add(0.41, (f, s) => {
         const [x, y] = this.point(target, 0.28)
         this.ctx.globalAlpha = 1 - f
         this.ring(target.x, target.z, r * Math.sqrt(f), '#fff397')
-        this.halo(x, y, s * r, '#ff6914')
+        this.halo(x, y, s * r, shot.mod===2?'#68caff':'#ff6914')
         for (let i = 0; i < 7; i++) {
           const d = s * r * 0.42 * f ** 0.57,
             X = x + d * cos(i * 2.4),
@@ -165,6 +179,16 @@ export class Effects {
     }
     projectile(this, shot, s)
   }
+  animate(dt,s) {
+    const c=this.ctx
+    this.list = this.list.filter((item) => {
+      c.save()
+      item.paint(item.time / item.life, s)
+      c.restore()
+      item.time += dt
+      return item.time < item.life
+    })
+  }
   draw(dt) {
     const view = this.view,
       c = this.ctx,
@@ -176,15 +200,21 @@ export class Effects {
       if (aim) this.ring(aim.x, aim.z, 2.55, '#fff0a9', t, true)
     }
     for (const shot of view.game.shots) this.shot(shot, s)
-    this.list = this.list.filter((item) => {
+    this.animate(dt,s)
+    if (view.game.weather) for (const tower of view.game.towers) {
+      if (!outage(tower, view.game.towers, view.game.weather)) continue
+      const [x, y] = this.point(tower, 2.7)
       c.save()
-      item.paint(item.time / item.life, s)
+      this.circle(x, y, 13, '#8d2234')
+      c.fillStyle = '#fff3ca'
+      c.textAlign = 'center'
+      c.font = 'bold 20px sans-serif'
+      c.fillText('×', x, y + 7)
       c.restore()
-      item.time += dt
-      return item.time < item.life
-    })
+    }
     const bars = []
     for (const [e, m] of view.mobs) {
+      statusArt(this,e,m,s,t)
       const boss = e.type === 'boss',
         w = Math.max(18, s * (boss ? 1.5 : 0.78)),
         h = Math.max(4, w * (boss ? 0.122 : 0.156))
@@ -204,6 +234,13 @@ export class Effects {
       c.beginPath()
       c.roundRect(a - 1.5, b - 1.5, w + 3, h + 3, 3)
       c.fill()
+      const ratio=e.hp/e.max
+      const memory=m.userData.trailHP??ratio
+      m.userData.trailHP=Math.max(ratio,memory-dt*.86)
+      if(memory>ratio+.02) {
+        c.fillStyle='#ffc680'
+        c.fillRect(a,b,w*memory,h)
+      }
       c.fillStyle = e.slow > 0 ? '#5bedff' : boss ? '#ff9d18' : e.hp < e.max * 0.32 ? '#fa5927' : '#83ed36'
       c.fillRect(a, b, (w * e.hp) / e.max, h)
       c.fillStyle = '#ffffff80'

@@ -71,6 +71,8 @@ test('sold towers, upgraded towers and eliminated targets retain in-flight shot 
   advance(game, 8)
   const shot = game.shots[0]
   game.upgrade(shot.tower)
+  assert.equal(shot.lvl, 1)
+  assert.equal(shot.tower.lvl, 2)
   assert.notEqual(shot.damage, shot.tower.damage)
   game.sell(shot.tower)
   game.build(0, 'archer')
@@ -80,6 +82,7 @@ test('sold towers, upgraded towers and eliminated targets retain in-flight shot 
   assert.equal(copy.enemies.length, 0)
   assert.equal(copy.shots[0].target.hp, 0)
   assert.equal(copy.shots[0].damage, shot.damage)
+  assert.equal(copy.shots[0].lvl, 1)
   assert.deepEqual(copy.shots[0].tower, shot.tower)
   assert.equal(copy.towers.at(-1).type, 'archer')
   assert.ok(Number.isFinite(copy.shots[0].origin.h))

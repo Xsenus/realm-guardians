@@ -1,5 +1,6 @@
-// The regular web and offline builds do not contact Yandex.
-// The platform hosts /sdk.js next to the uploaded game.
+// Start connecting while the renderer is being constructed. Other builds never load Bridge.
+const vk = import.meta.env.MODE === 'vk' ? import('./vk.js').then((m) => m.connectVK()) : null
+
 export async function initPlatform(onSuspended) {
   let sdk = null
   let ready = false
@@ -33,6 +34,12 @@ export async function initPlatform(onSuspended) {
   window.addEventListener('pageshow', () => block('page', false))
   document.addEventListener('visibilitychange', visibility)
   visibility()
+
+  if (vk) {
+    const connection = await vk
+    sdk = connection.sdk
+    connection.onVisibility((hidden) => block('sdk', hidden))
+  }
 
   if (['yandex', 'yandex-ads'].includes(import.meta.env.MODE)) {
     try {

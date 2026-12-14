@@ -539,7 +539,10 @@ export function makeTerrain(game) {
     }
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
-  map.anisotropy = 4
+  // Sample the painted canvas directly. Some WebGL backends return black
+  // mip levels when the camera zooms out on a narrow viewport.
+  map.generateMipmaps = false
+  map.minFilter = T.LinearFilter
   const base = new T.Mesh(new T.PlaneGeometry(W, H), new T.MeshLambertMaterial({ map }))
   base.rotation.x = -Math.PI / 2
   base.receiveShadow = true

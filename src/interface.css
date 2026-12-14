@@ -1,0 +1,267 @@
+/* Keep the board and its controls stationary when the counters change. */
+#resources {
+  display:grid;
+  grid-template-columns: 22% 38% 40%;
+  width:min(30.8rem,100%);
+  padding-inline:.3rem;
+}
+#resources > div { min-width:0; justify-content:center; padding-inline:0; }
+#resources :is(#scout,#marketBtn) { justify-content:center; gap:.38rem; }
+#resources #wave, #gold, #lives, #progress, #cool { font-variant-numeric:tabular-nums; }
+#lives { min-width:2ch; text-align:center; }
+#gold { width: 4.9ch; text-align:center; }
+#wave { text-align:center; }
+#wave b { font-weight:400; }
+#launch, #progress { width:15.65rem; min-width:0; padding-inline:.6rem; white-space:nowrap; }
+#progress { font-size:1.07rem; }
+#level { max-width:calc(50% - 16.2rem); }
+#level div { min-width:0; }
+#level span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#shop { left:calc(50% - 4.5rem); }
+#playerBtn { width:13rem; max-width:calc(50% - 5.75rem); min-height:3.5rem; }
+#playerBtn > span { min-width:0; }
+#shopBtn { min-height:3.5rem; }
+#top #holiday { transform:none; translate:-50% 0; }
+#top #holiday:active { scale:.97; }
+#alert, body #toast, #tip, #hint { white-space:normal; width:max-content; overflow-wrap:anywhere; }
+body #toast { max-width:min(94vw,43rem); }
+#hint .x, #inspect .x { min-width:26px; min-height:26px; flex-shrink:0; }
+#inspect { overscroll-behavior:contain; scrollbar-width:thin; }
+#inspect h3 { padding-inline:1.8rem; margin-top:.45rem; }
+
+/* A fixed header keeps Close visible while long content scrolls. */
+#modal .dialog {
+  --text:clamp(13px,1.04rem,21px);
+  --close:clamp(32px,2.6rem,48px);
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-start;
+  align-items:stretch;
+  overflow:hidden;
+  min-width:min(100%,310px);
+  padding-block:max(1.25rem,14px) max(1.1rem,12px);
+  font-size:var(--text);
+}
+#modal .dialog.market { min-width:min(100%,490px); }
+#modal .dialog.help { width:max(32rem,420px); }
+#modal .dialog.mixer { width:max(28rem,330px); }
+#modal .dialog > .x {
+  top:max(.68rem,7px); right:max(.68rem,7px);
+  width:var(--close); height:var(--close);
+  background:linear-gradient(#526187,#303a5c);
+  border-radius:30%;
+  box-shadow:inset 0 0 0 1px #a7bef458,0 2px #131a2e;
+}
+.dialog > .kicker {
+  font-size:max(10px,.8rem); line-height:1.32; letter-spacing:.065em;
+  margin-inline:var(--close); text-wrap:balance;
+}
+#modal .dialog > h2 {
+  font-size:clamp(19px,1.86rem,39px);
+  margin:.24em 0 .48em;
+  padding-inline:calc(var(--close) * .72);
+  line-height:1.15;
+  text-wrap:balance;
+}
+.sheet {
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+  scrollbar-color:#798bb2 #1a233f;
+  scrollbar-width:thin;
+  padding:.35rem max(7px,.63rem) .6rem;
+  margin-inline:calc(-1 * max(7px,.63rem));
+  overflow-anchor:none;
+}
+.sheet > :first-child { margin-top:0; }
+.sheet > :last-child { margin-bottom:0; }
+.dialog .sheet p, .dialog .conditions, .dialog .unit small,
+.dialog .passPreview small, .dialog #saveState, .dialog #feedback:not(:empty) {
+  font-size:var(--text);
+  line-height:1.42;
+}
+.dialog .button, .dialog.market .button {
+  min-height:max(38px,3.13rem); line-height:1.18;
+  font-size:max(13px,1.07rem);
+}
+.dialog .sheet .button:focus-visible, .sheet button:focus-visible {
+  outline:2px solid var(--gold); outline-offset:-3px;
+}
+.dialog.cabinet { width:max(35rem,422px); }
+.cabinet #rename { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+#rename button, .cabinet input { font-size:var(--text); padding:max(7px,.54rem); min-height:36px; }
+.cabinet input { font-size:max(16px,1rem); }
+.cabinet .medals { gap:.5rem; font-size:max(11px,.98rem); }
+.cabinet .medals b { font-size:max(15px,1.25rem); }
+.cabinet .identity { grid-template-columns:max(34px,4rem) minmax(0,1fr); }
+.cabinet .identity svg { height:auto; }
+.cabinet #saveState { padding:.66em .85em; line-height:1.35; text-wrap:pretty; }
+.cabinet #place:not(:empty) { font:800 var(--text) Nunito; min-height:2.75em; display:grid; place-items:center; }
+.cabinet .save-box { display:grid; }
+.cabinet .save-box > div { grid-area:1/1; align-content:center; }
+.cabinet .save-box:has(#feedback:not(:empty)) #saveState { visibility:hidden; }
+.cabinet .save-box #feedback:empty { display:none; }
+.cabinet .save-box #feedback:not(:empty) { background:#16293d; }
+.cabinet .sheet .identity svg { height:auto; }
+.cabinet .sheet #profileShop { width:100%; margin:.68em auto; }
+.cabinet .signins button, #modal .cabinet #signOut { font-size:var(--text); }
+.cabinet details { padding-bottom:.4em; }
+.cabinet summary { padding-block:.85em; }
+.cabinet a { line-height:1.5; }
+.dialog .passPreview h3 { font-size:max(16px,1.29rem); }
+.dialog.market .sheet #maps { width:100%; }
+.dialog.market .sheet #webBuy, .dialog.market .sheet #webRestore { width:100%; margin-bottom:.6em; }
+.dialog #skipTrack { min-height:3.35em; font-size:1em; line-height:1.3; }
+.mix input { height:max(30px,2.1rem); }
+.dialog .sheet .unit, .atlas article h3 { font-size:var(--text); }
+.atlas article small, .dialog .sheet .unit small { font-size:max(12px,.96rem); }
+.dialog.atlas { width:max(55rem,640px); }
+.dialog.scout { width:max(33rem,380px); }
+
+/* Both views of the campaign book share a fixed frame and tab bar. */
+#modal .campaign { height:min(100%,max(51.5rem,565px)); width:max(56rem,650px); }
+.campaign .sheet { display:flex; flex-direction:column; flex:1; }
+.campaign .sheet > * { flex-shrink:0; }
+.campaign .booktabs { align-self:center; }
+.campaign .levels { flex:1 0 auto; align-content:center; row-gap:1.1rem; }
+.campaign .sheet p { margin:.52em 0 0; font-size:max(12px,.94rem); }
+.campaign .sheet .bookfoot { margin:.6em 0 0; }
+.campaign .metrics { margin-block:.28rem .65rem; }
+.campaign .ledgertable :is(td,th) { padding-block:.31em; }
+@media (min-width:900px) and (min-height:620px) {
+  .campaign .levels button { padding-bottom:.95rem; }
+  .campaign .levels button span { margin-top:.68em; font-size:1rem; }
+  .campaign .levels button .stars { font-size:.92rem; }
+}
+.campaign .booknav { margin:.6rem 0 .92rem; }
+.campaign :is(.booknav,.booktabs,.bookfoot,#chapters) button {
+  min-height:max(35px,2.64rem); font-size:max(12px,1rem); line-height:1.25;
+}
+.campaign [data-turn] { min-width:max(35px,2.72rem); }
+.campaign .levels button span { font-size:max(11px,.94rem); height:2.3em; }
+.campaign .levels button .mini { background:#18203d; }
+.campaign .metrics div { font-size:max(11px,.93rem); }
+.campaign .metrics strong { font-size:max(14px,1.2rem); }
+.campaign .ledgertable { touch-action:pan-x pan-y; }
+.campaign .ledgertable table { font-size:max(12px,.99rem); }
+.campaign .ledgertable td:first-child { overflow-wrap:anywhere; }
+@media (max-width:700px) {
+  .campaign .levels { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.76rem; }
+  .campaign .levels .mini { max-height:6.2rem; }
+  .metrics { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .atlas section { grid-template-columns:1fr; }
+}
+@media (max-width:550px) {
+  .campaign .levels { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .campaign .levels .mini { max-height:5.4rem; }
+  .campaign .ledgertable table { font-size:clamp(10px,3vw,13px); }
+  .campaign .ledgertable :is(td,th) { padding:.38em .14em; }
+  .campaign .ledgertable :is(td,th):first-child { padding-left:.45em; }
+}
+@media (max-height:500px), (max-width:460px) {
+  #modal .dialog { padding-inline:max(12px,1.1rem); padding-block:11px; }
+  #modal .dialog > h2 { margin-block:.15em .35em; }
+  #modal .dialog .sheet { padding-bottom:7px; }
+  #modal .dialog > .kicker { letter-spacing:.04em; }
+  #modal .dialog > .x { width:32px; height:32px; }
+}
+@media (max-height:500px) and (orientation:landscape) {
+  #modal .pause { width:min(96%,510px); }
+  .pause .sheet { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .pause .sheet .button { margin:0; min-height:40px; }
+  .dialog.cabinet { width:min(100%,530px); }
+  .campaign .levels { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .campaign .levels .mini { max-height:6rem; }
+  .campaign .metrics { grid-template-columns:repeat(6,minmax(0,1fr)); }
+}
+@media (max-width:700px) and (min-aspect-ratio:6/5) {
+  :root { font-size:min(1.44vw,2.5vh); }
+  #shop { gap:.34rem; }
+}
+@media (max-width:700px) and (min-aspect-ratio:10/11) {
+  #level { gap:.25rem; }
+  #level svg:first-child { width:2.85rem; height:3rem; }
+  #level span { font-size:1rem; }
+  #resources { width:27rem; }
+  #resources div { font-size:1.19rem; }
+  #resources #wave { font-size:1.03rem; }
+  #resources svg { width:1.72rem; height:1.72rem; }
+  #level { max-width:calc(50% - 14.5rem); }
+  #shop { left:calc(50% - 4.3rem); }
+}
+@media (max-aspect-ratio:10/11) {
+  #modal .campaign { height:min(100%,max(70rem,702px)); }
+  #level { max-width:calc(100% - 11.9rem); }
+  #resources { width:min(28.4rem,100%); }
+  #resources div { font-size:1.21rem; }
+  #resources #wave { font-size:1.1rem; }
+  #playerBtn { width:12rem; max-width:calc(50% - 3.6rem); }
+  #shop { left:50%; }
+  #launch, #progress { width:14.5rem; }
+  #progress { font-size:1.03rem; }
+  .campaign .levels { gap:.72rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .campaign .levels button span { height:auto; margin:.28em; font-size:max(11px,1rem); }
+  .campaign .levels .mini { max-height:5.15rem; }
+  #top #holiday { top:9.3rem; }
+  #bottom #hint, #bottom #tip { max-width:94vw; }
+}
+@media (max-width:350px) {
+  .cabinet #rename { grid-template-columns:1fr; }
+  .cabinet .identity { grid-template-columns:30px minmax(0,1fr); }
+  #modal .dialog > .kicker { font-size:9px; }
+  #modal .cabinet .identity { padding:.62rem; }
+}
+@media (prefers-reduced-motion:reduce) {
+  button:hover, button:active { transform:none !important; }
+  #top #holiday:active { scale:1; }
+}
+
+/* Tower progression and the animated field guide */
+#shop .locked img {filter:saturate(.4) brightness(.8) drop-shadow(0 .14rem .05rem #11193388)}
+#shop .locked .cost {color:#e2eaff;font-size:1rem}
+#shop .locked svg {color:#b6c9ea}
+#rosterBtn {grid-column:span 4;height:100%;font:inherit;font-size:1.26rem}
+#rosterBtn svg {display:block;margin:0 auto .4rem;width:2.5rem;height:2.5rem}
+#rosterBtn:hover,.preview button:hover:not(.x) {filter:brightness(1.15)}
+#towerBuy {width:100%;margin-bottom:.6em}
+.towerPreview {margin-top:.9em}
+.towerPreview .passArt {background:radial-gradient(#754888,#333355)}
+.reward,.preview .stageInfo b {color:var(--gold)}
+.atlas .miniature {align-self:start;color:var(--secondary);font-size:max(11px,.9rem)}
+.atlas article img {display:block;width:100%;height:auto}
+.atlas .miniature span {display:flex;align-items:center;justify-content:center;gap:4px}
+.atlas .miniature svg {width:1em;height:1em}
+#shop .card.smallArt img {top:-.24rem;width:4.64rem;height:4.64rem}
+.dialog.preview {width:min(95vw, max(39rem,500px))}
+.theatre {width:100%;position:relative;aspect-ratio:20/11;border-radius:14px;overflow:hidden;isolation:isolate;
+  background:radial-gradient(ellipse 23% 7% at 29% 77%,#060c25 15%,transparent 60%),
+    radial-gradient(ellipse 19% 6% at 72% 77%,#080c25 12%,transparent 58%),
+    radial-gradient(ellipse 53% 81% at 26% 47%,color-mix(in srgb,var(--glow) 33%,transparent),transparent),
+    linear-gradient(#0d1332,#25315a 61%,#36446b 62%,#1a2444)}
+.theatre canvas {width:100%;height:100%;position:absolute;inset:0;pointer-events:none}
+.preview .ranks,.preview .browse {display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin:.66em 0 0}
+.preview .ranks button,.preview .browse button:not(.button) {background:#1a2443;color:#cedafa;min-width:40px;flex:auto;min-height:42px;padding:4px 8px;border-radius:9px;box-shadow:inset 0 0 0 1px #63779e;font:900 max(13px,1rem) Nunito}
+.preview .ranks button[aria-pressed=true] {background:#ffce63;color:#442122;box-shadow:inset 0 -3px 0 #e18b39}
+.preview .ranks button[data-stage="4"]:not([aria-pressed=true]) {color:#ffda68}
+.preview .ranks button[data-stage="5"][aria-pressed=true] {background:#7bffff;box-shadow:inset 0 -3px 0 #289bbb}
+.preview .ranks button[data-stage="5"]:not([aria-pressed=true]) {color:#7bffff}
+.preview .browse button:not(.button) {font-size:26px;flex:1}
+.preview .browse #allTowers {margin:0;flex:3;min-width:150px}
+.preview .stageInfo {margin-top:.72em;min-height:6em;line-height:1.32;font:800 var(--text) Nunito}
+.dialog.preview .stageInfo p {margin:.42em 0 0}
+@media(max-width:520px) {
+  .preview .ranks button:nth-child(-n+3) {flex:1 1 28%}
+  .preview .ranks button:nth-child(n+4) {flex:1 1 44%}
+  .preview .stageInfo {min-height:8em}
+}
+@media(max-height:510px) and (min-aspect-ratio: 6/5) {
+  .dialog.preview {width:min(96vw,790px)}
+  .preview .sheet {display:grid;gap:8px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+  .preview .theatre {grid-row:1/4}
+  .preview .stageInfo,.preview .browse,.preview .ranks {margin:0}
+  .preview .ranks button {min-height:35px;padding:2px 6px}
+  .preview .ranks button:nth-child(-n+3) {flex:1 1 28%}
+  .preview .ranks button:nth-child(n+4) {flex:1 1 44%}
+}

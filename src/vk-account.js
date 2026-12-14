@@ -1,0 +1,274 @@
+import { webOffers, showOrder, submitRobokassa } from './web-market.js'
+import { loginControls } from './web-login.js'
+import { passRubles, towerRubles } from './products.js'
+import { Account } from './account.js'
+import { socialProducts as productIds, quantity } from './products.js'
+
+async function post(method, body, token, network = 'vk', scope) {
+  const headers = { 'Content-Type': 'application/json' }
+  if (network === 'web' && scope) headers['X-RG-Profile'] = scope
+  if (token && token !== 'session') headers.Authorization = 'Bearer ' + token
+  const response = await fetch('/api/' + network + '/' + method, {
+    method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5500),
+    credentials: network === 'web' ? 'same-origin' : 'omit', referrerPolicy: 'same-origin', redirect: 'error',
+  })
+  if (!response.ok) throw Object.assign(Error('Service unavailable'), { status: response.status })
+  return response.json()
+}
+
+function votes(n) {
+  if (n % 100 >= 11 && n % 100 <= 14) return 'голосов'
+  if (n % 10 === 1) return 'голос'
+  return n % 10 >= 2 && n % 10 <= 4 ? 'голоса' : 'голосов'
+}
+
+const webKey = 'realm-web-key'
+const cloud = (method, data, token, scope) => post(method, data, token, 'web', scope)
+
+export class WebAccount extends Account {
+  constructor(sdk) {
+    super(sdk, false)
+    this.web = true
+    this.webOffers = webOffers
+    this.showOrder = showOrder
+    this.secure = window.isSecureContext && ['https:', 'http:'].includes(location.protocol)
+    if (this.secure) {
+      try { this.key = localStorage.getItem(webKey) } catch {}
+    }
+    this.sdk.getPlayer = async () => {
+      this.result = location.hash.match(/^#identity-(success|error|conflict|cancelled)$/)?.[1]
+      this.cancelled = location.hash === '#web-cancel'
+      this.returning = location.hash === '#web-purchase' || this.cancelled
+      if (this.result || this.returning) history.replaceState(null, '', location.pathname + location.search)
+      const options = this.secure ? cloud('options', {}).catch(() => null) : null
+      const token = this.key || (this.secure && this.result === 'success' ? 'session' : null)
+      let session
+      try {
+        if (token) session = await cloud('session', {}, token)
+      } catch (err) {
+        if (token === 'session' && err.status === 401) {
+          this.result = 'expired'
+          this.key = null
+          try { localStorage.removeItem(webKey) } catch {}
+        } else if (this.result) this.result = 'error'
+      }
+      if (token === 'session' && session) {
+        this.key = token
+        try { localStorage.setItem(webKey,token) } catch {}
+      }
+      this.options = await options
+      this.providers = this.options?.providers || []
+      this.linked = session?.linked || []
+      this.scope = session?.scope
+      this.id = session?.id
+      this.checkout = Boolean(session?.checkout)
+      this.robo = (session?.provider ?? this.options?.provider) === 'robokassa'
+      this.live = Boolean(session?.live ?? this.options?.live)
+      this.accepting = Boolean(session?.accepting)
+      this.owned = new Set(session?.owned)
+      this.loginControls = loginControls
+      return {
+        // Preserve the original guest slot on the public VK build. A signed-in
+        // cloud player and an offline guest never overwrite one another.
+        getUniqueID: () => this.key === 'session' ? (this.scope ? 'web:session:' + this.scope : 'vk:preview:guest:live') :
+          this.key ? 'web:' + token : 'vk:preview:guest:live',
+        getData: async () => {
+          if (!session) throw Error('Local only')
+          this.revision = session.revision
+          this.nickname = session.profile?.nickname
+          return { guardiansProgress: session.profile }
+        },
+        setData: async ({ guardiansProgress: profile }) => {
+          try {
+            const result = await cloud('save', { revision: this.revision, profile }, token, this.scope)
+            this.revision = result.revision
+          } catch (e) {
+            if (e.status === 409) this.conflict = true
+            throw e
+          }
+        },
+      }
+    }
+  }
+  async connect(profile, code) {
+    if (!this.secure) throw Error('HTTPS required')
+    localStorage.setItem('realm-storage-test', '1')
+    localStorage.removeItem('realm-storage-test')
+    if (code) await cloud('session', {}, code)
+    else code = (await cloud('create', { profile })).token
+    localStorage.setItem(webKey, code)
+    this.active = false
+    location.reload()
+  }
+  rank() {
+    return cloud('rank', {}, this.key, this.scope)
+  }
+  async identify(provider, profile) {
+    const mode = this.player ? 'link' : 'login'
+    const { url } = await cloud('start', { provider, mode, profile, consent:'web-2026-12-13' }, this.key, this.scope)
+    location.assign(url)
+  }
+  async webOrder(id, receipt) {
+    if (!this.checkout || !this.player) throw Error('Unavailable')
+    if (id === 'webBuy' || id === 'towerBuy') {
+      const tower = id === 'towerBuy'
+      const needsEmail = this.live || this.robo
+      if (needsEmail && (!receipt?.email || receipt.terms !== (this.robo ? 'web-rk-1' : 'web-sale-1'))) throw Error('Missing receipt')
+      const result = await cloud('checkout', { sku:tower ? 'tower_pass' : 'campaign_pass',
+        rubles:tower ? towerRubles : passRubles,test:!this.live,
+        ...(needsEmail ? {email:receipt.email,terms:receipt.terms} : {}) },this.key,this.scope)
+      if (this.robo) {
+        submitRobokassa(result.robokassa,this.live)
+        return this.live ? 'Переходим в Robokassa…' : 'Открываем тестовую форму Robokassa…'
+      }
+      if (result.url) {
+        location.assign(result.url)
+        return this.live ? 'Переходим в ЮKassa…' : 'Открываем тестовую форму…'
+      }
+    }
+    const state = await cloud('purchases',{},this.key,this.scope)
+    if (this.live !== Boolean(state.live) || this.robo !== (state.provider === 'robokassa'))
+      return 'Магазин обновился. Перезагрузите игру.'
+    this.accepting = Boolean(state.accepting)
+    this.owned = new Set(state.owned)
+    if (this.cancelled) {
+      this.cancelled = false
+      if (state.status === 'pending') return 'Оплата не подтверждена. Если деньги списались, нажмите «Проверить покупки».'
+    }
+    return ['pending','creating'].includes(state.status) ? 'Ждём подтверждения. Повторите проверку позже.' :
+      this.owned.size ? (this.live ? 'Покупки проверены. Доступ открыт.' : 'Тестовые покупки проверены.') : 'Подтверждённой покупки нет.'
+  }
+  async signOut() {
+    if (this.key === 'session' || this.linked?.length) await cloud('logout', {}, this.key, this.scope)
+    localStorage.removeItem(webKey)
+    this.active = false
+    location.reload()
+  }
+}
+
+export class VKAccount extends Account {
+  constructor(sdk, uid, launch, order) {
+    super(sdk, false)
+    this.order = order
+    this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
+    this.adSafe = !launch
+    this.sdk.getPlayer = async () => {
+      const session = launch ? await post('session', { launch }).catch(() => null) : null
+      return {
+        getUniqueID: () => uid + (session?.state.sandbox ? ':test' : launch && !session ? ':offline' : ':live'),
+        getData: async () => {
+          if (!session) throw Error('Local only')
+          this.token = session.token
+          this.contact = session.contact
+          this.revision = session.revision
+          this.apply(session.state)
+          return { guardiansProgress: session.profile }
+        },
+        setData: async ({ guardiansProgress: profile }) => {
+          const result = await post('save', { revision: this.revision, profile }, this.token)
+          this.revision = result.revision
+        },
+      }
+    }
+  }
+
+  async open() {
+    const profile = await super.open()
+    this.commerce = Boolean(this.catalog.length || this.reserve || this.owned.size)
+    return profile
+  }
+
+  apply(state) {
+    this.sandbox = state.sandbox
+    this.refundReview = state.reserve < 0
+    this.reserve = Math.max(0, state.reserve)
+    this.owned = new Set(state.owned)
+    this.adSafe = true
+    this.available = true
+    this.pending = Boolean(this.pendingItem && !state.paid)
+    if (state.paid) this.pendingItem = null
+    this.catalog = !this.order ? [] : productIds
+      .filter((id) => Number.isSafeInteger(state.catalog[id]) && state.catalog[id] > 0 &&
+        (state.reserve >= 0 || !quantity(id)))
+      .map((id) => ({
+        id, priceValue: state.catalog[id], priceCurrencyCode: state.network === 'ok' ? 'ОК' : votes(state.catalog[id]),
+      }))
+  }
+
+  async refresh() {
+    if (!this.token || !this.active || this.retryDebit) return false
+    try {
+      const data = await post('state', { item: this.pendingItem }, this.token)
+      this.apply(data)
+      return data.paid
+    } catch {
+      this.available = false
+      this.catalog = []
+      return false
+    }
+  }
+
+  async buy(id) {
+    const product = this.catalog.find((p) => p.id === id)
+    if (!product || !this.active || !this.player || !this.available || this.owned.has(id) ||
+        this.busy || this.retryDebit || this.pending) return 'unavailable'
+    this.busy = true
+    try {
+      let item
+      try {
+        const data = await post('checkout', { sku: id, price: product.priceValue }, this.token)
+        item = data.item
+      } catch (error) {
+        await this.refresh()
+        return error.status === 409 ? 'repriced' : 'unavailable'
+      }
+      if (!this.active) return 'unavailable'
+      let receipt
+      try {
+        receipt = await this.order(item)
+      } catch { /* The callback may still arrive after the dialog is closed. */ }
+      this.pendingItem = item
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 650 * attempt))
+        if (await this.refresh()) return 'ok'
+        if (receipt?.status !== 'success' || !this.available) break
+      }
+      if (receipt?.status !== 'success') {
+        this.pendingItem = null
+        this.pending = false
+        return receipt ? 'cancelled' : 'unknown'
+      }
+      this.pending = true
+      return 'pending'
+    } finally {
+      this.busy = false
+    }
+  }
+
+  async withdraw(profile) {
+    if (!this.token || this.busy || !this.active || !profile.battle || this.reserve < 100) return false
+    this.withdrawing = this.busy = true
+    clearTimeout(this.timer)
+    this.timer = this.queued = null
+    this.priority = false
+    try {
+      return await this.enqueue(async () => {
+        this.retryDebit ??= { revision: this.revision, requestId: crypto.randomUUID(), profile }
+        try {
+          const data = await post('withdraw', this.retryDebit, this.token)
+          this.reserve = data.reserve
+          this.revision = data.revision
+          this.retryDebit = null
+          return true
+        } catch (error) {
+          if (error.status !== 422) throw error
+          this.retryDebit = null
+          await this.refresh()
+          return false
+        }
+      })
+    } finally {
+      this.withdrawing = this.busy = false
+    }
+  }
+}

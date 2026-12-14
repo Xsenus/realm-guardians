@@ -1,12 +1,19 @@
+import { unlocks, rewardsAt, towerOrder } from './roster.js'
+import { displayTower, stopPreview } from './preview.js'
 import { holiday, seasonalCatalog } from './holiday.js'
+import { cabinet, badge, identity } from './cabinet.js'
+import './profile.css'
+import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
 import { frontier, accessible, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
+import './interface.css'
+import './polish.css'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
 import { definitions, heart, coin, swords, shield, meteor, star, icon } from './icons'
-import { sound, setSound, mixLevels, setMix, scoreFrame } from './audio'
+import { sound, setSound, mixLevels, setMix, scoreFrame, soundtrack } from './audio'
 import { initPlatform } from './platform'
 import { restore, snapshot } from './save'
 import { Account, mergeProfiles } from './account'
@@ -17,6 +24,10 @@ let suspended = false
 let platform, account, ads
 let marketBusy = false
 let fromPause = false
+// A menu can be several screens deep (profile → statistics → map).
+// Only entering the battlefield ends this navigation session.
+let inMainMenu = false
+const socialGame = () => import.meta.env.MODE === 'vk' && !account.web
 let changingLevel = false
 let transferring = false
 const saveKey = 'realm-battle-v1'
@@ -49,15 +60,16 @@ const back = [
   '#a35a26',
   '#4343af',
   '#b42843',
+  '#408942','#247fa9','#bf6d29','#3069c4','#168e83','#b83783','#cb4824','#713ebb',
 ]
 const hotkeys = '1234567890-='
-const compact = matchMedia('(max-aspect-ratio: 6/5)')
+const compact = matchMedia('(max-aspect-ratio: 6/5), (max-width: 700px)')
 const close = '<button aria-label="Закрыть" class="x">' + icon('close') + '</button>'
-const card = (
-  k,
-  i,
-) => `<button aria-label="${stats[k].name}, ${stats[k].cost} монет" data-type="${k}" class="card" data-group="${Math.floor(i / 4)}" style="--back:${back[i]}">
-  <img src="${view.icons[k]}" alt=""><kbd>${hotkeys[i]}</kbd><span class="label">${stats[k].name}</span>${cost(stats[k].cost)}</button>`
+function card(k) {
+  const i = types.indexOf(k) // Shortcuts and illustration sizes belong to the tower, not its tray slot.
+  return `<button aria-label="${stats[k].name}, ${stats[k].cost} монет" data-type="${k}" class="card${i>=12?' smallArt':''}" style="--back:${back[i]}">
+  <img src="${view.icons[k]}" alt=""><kbd>${hotkeys[i] || '⇧'+(i-11)}</kbd><span class="label">${stats[k].name}</span>${cost(stats[k].cost)}</button>`
+}
 document.body.insertAdjacentHTML(
   'beforeend',
   `
@@ -68,9 +80,11 @@ document.body.insertAdjacentHTML(
     <div id="resources" class="panel">
       <div title="Жизни замка">${heart}<span id="lives"></span></div>
       <div><button id="marketBtn" class="row" disabled title="Монеты">${coin}<span id="gold"></span><b aria-hidden="true">+</b></button></div>
-      <div><button id="scout" class="row" aria-label="Состав волны" title="Состав волны">${swords}<span id="wave"></span></button></div>
+      <div><button id="scout" class="row" aria-label="Состав волны" title="Состав волны">${swords}<span id="wave">Волна <span></span> / <b></b></span></button></div>
     </div>
-    <button id="holiday" hidden aria-label="Новогодняя скидка 20% до 31 декабря включительно"><b>❄</b> −20% <span>до 31.12</span></button>
+    <button id="holiday" hidden aria-label="Новогодняя скидка 20% до 31 декабря включительно">${icon('winter')} −20% <span>до 31.12</span></button>
+    <button class="panel" id="playerBtn" aria-label="Профиль игрока">${icon('person')}<span>Профиль<small id="profileName"></small></span></button>
+    <button class="panel" id="shopBtn" hidden>${icon('bag')} Магазин</button>
     <div id="controls" class="row">
       <button id="sound" aria-label="Звук" title="Звук (M)" class="panel slot"></button>
       <button id="speed" aria-label="Скорость" title="Скорость игры (F)" class="panel slot">1×</button>
@@ -79,14 +93,19 @@ document.body.insertAdjacentHTML(
   </div>
   <div id="bottom">
     <button id="spell" aria-label="Метеорит"><span class="panel orb">${meteor}<span id="cool"></span><kbd>Q</kbd></span><span>Метеорит</span></button>
-    <section id="shop" data-page="0" class="panel" aria-label="Башни">${types.map(card).join('')}<button id="swap" aria-label="Другие башни"><span>1/2</span>${icon('down')}</button></section>
+    <section id="shop" data-page="0" class="panel" aria-label="Башни">
+      <button id="swapPrev" class="trayArrow" aria-label="Предыдущий набор башен" aria-keyshortcuts="ArrowLeft">${icon('down')}</button>
+      ${towerOrder.map(card).join('')}
+      <button id="rosterBtn" hidden>${icon('tower')}Справочник башен</button>
+      <button id="swap" class="trayArrow" aria-label="Следующий набор башен" aria-keyshortcuts="ArrowRight">${icon('down')}<span></span></button>
+    </section>
     <button class="panel" id="launch">${icon('play')}Начать волну</button>
     <div id="progress" title="Время волны и оставшиеся враги" class="panel" hidden><span></span><span class="track"><i></i></span></div>
     <div id="tip" hidden></div><div id="hint" hidden></div>
   </div>
-  <div id="inspect" hidden class="panel"></div><div id="toast" role="status" hidden></div>
+  <div id="alert" role="status" hidden></div><div id="inspect" hidden class="panel"></div><div id="toast" role="status" hidden></div>
 </main>
-<div id="modal" hidden><div class="dialog panel" role="dialog" aria-modal="true"></div></div>
+<div id="modal" hidden><div class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></div></div>
 `,
 )
 const modal = $('#modal'),
@@ -130,12 +149,13 @@ function toast(message, duration = 1850) {
   toastTimer = setTimeout(() => (el.hidden = true), duration)
 }
 function profile() {
-  return { time: Date.now(), stars: [...stars], records: { ...records }, battle: snapshot(game) }
+  return { time: Date.now(), ...(account.web ? { nickname: account.nickname } : {}), stars: [...stars], records: { ...records }, battle: snapshot(game) }
 }
 
 function persist(urgent = false) {
   if (!game || !account?.active || transferring || account.retryDebit) return
   const data = profile()
+  if (import.meta.env.MODE === 'vk' && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
     data.unverified = true
     data.baseTime = account.baseTime
@@ -150,7 +170,10 @@ function persist(urgent = false) {
         localStorage.setItem('realm-stars', JSON.stringify(stars))
       }
     }
+    account.localAt = data.time
+    account.localError = false
   } catch {
+    account.localError = true
     // A browser may explicitly disable local storage.
   }
   account.schedule(data, urgent)
@@ -167,6 +190,9 @@ function updateMarket() {
   ads.setDisabled(!account.adSafe || account.owned.has('no_ads'))
   const button = $('#marketBtn')
   button.disabled = !hasMarket(account)
+  $('#shopBtn').hidden = button.disabled
+  $('#shopBtn').textContent = marketTitle(account)
+  $('#shopBtn').insertAdjacentHTML('afterbegin', icon('bag'))
   button.title = button.disabled ? 'Монеты' : marketTitle(account)
   button.setAttribute('aria-label', button.title)
 }
@@ -177,7 +203,7 @@ function updateBanner() {
     matchMedia('(pointer: fine)').matches &&
     !platform.sdk?.deviceInfo?.isMobile?.() &&
     !platform.sdk?.deviceInfo?.isTablet?.()
-  ads.banner(desktop && !changingLevel && ['campaign', 'won', 'lost'].includes(mode))
+  ads.banner(desktop && !inMainMenu && !changingLevel && ['campaign', 'won', 'lost'].includes(mode))
 }
 
 function openMarket() {
@@ -188,8 +214,10 @@ function openMarket() {
   drawMarket($('#offers'), account, game, '', trade)
 }
 
-async function trade(id) {
+async function trade(id, receipt) {
   if (marketBusy || mode !== 'market' || !account.active) return
+  if (id === 'maps') return campaign()
+  if (account.web && id === 'webProfile') return $('#playerBtn').click()
   marketBusy = true
   if (id === 'resync' || (id === 'restore' && !account.player)) return location.reload()
   const reward = id === 'reward'
@@ -198,7 +226,12 @@ async function trade(id) {
   transferring = cash
   if (!reward) platform.block('payment', true)
   try {
-    if (reward) {
+    if (account.web && (id === 'webBuy' || id === 'towerBuy' || id === 'webRestore')) {
+      persist(true)
+      await account.sequence
+      if (account.syncError || account.conflict) throw Error('Save failed')
+      message = await account.webOrder(id,receipt)
+    } else if (reward) {
       if (!canWatch(account) || game.phase !== 'ready' || game.bonusWave === game.wave) return
       const grant = () => {
         if (!account.active || game.bonusWave === game.wave) return
@@ -230,7 +263,8 @@ async function trade(id) {
           ? 'В резерв добавлено ' + quantity(id) + ' монет.'
           : id === 'royal_treasury'
             ? 'Казна открыта. Добавлено 100 монет.'
-            : 'Реклама в игре отключена.',
+            : id === 'campaign_pass' ? 'Все 100 карт открыты.'
+              : id === 'tower_pass' ? 'Все 20 башен и их улучшения открыты.' : 'Реклама в игре отключена.',
         pending: 'Для завершения нажмите «Восстановить покупки».',
         repriced: 'Цена изменилась. Проверьте новую стоимость перед покупкой.',
         unavailable: 'Товар временно недоступен.',
@@ -238,27 +272,50 @@ async function trade(id) {
         unknown: 'Проверьте оплату кнопкой «Восстановить покупки».',
       }[result]
     }
-  } catch {
-    message = 'Не удалось связаться с Яндексом. Проверьте соединение и повторите позже.'
+  } catch (error) {
+    if (account.web && error.status === 423) account.accepting = false
+    message = account.web ? ({
+      400:'Проверьте почту для чека и повторите попытку.',
+      409:'Проверьте покупки или обновите игру перед новым заказом.',
+      422:'Заказ уже создан с другой почтой. Для продолжения укажите исходный адрес.',
+      423:'Магазин временно закрыт. Позже нажмите «Проверить покупки».',
+    }[error.status] || 'Проверка не завершена. Проверьте соединение и покупки перед повторной оплатой.') :
+      import.meta.env.MODE === 'vk'
+      ? 'Не удалось связаться с площадкой. Попробуйте ещё раз.'
+      : 'Не удалось связаться с Яндексом. Проверьте соединение и повторите позже.'
   } finally {
     transferring = false
     marketBusy = false
     if (!reward) platform.block('payment', false)
     if (account.active && mode === 'market') {
       treasury()
+      updatePrices()
       updateMarket()
       sync()
       if (!reward && !cash) persist(true)
       if (cash) persist()
       dialog.querySelector('h2').textContent = marketTitle(account)
       drawMarket($('#offers'), account, game, message, trade)
-      dialog.scrollTop = 0
+      const sheet = dialog.querySelector('.sheet')
+      if (message) {
+        const notice = sheet.querySelector('.notice')
+        if (notice) notice.scrollIntoView({ block: 'nearest' })
+      }
       dialog.querySelector('.x').focus({ preventScroll: true })
     }
   }
 }
 
-$('#marketBtn').onclick = openMarket
+$('#marketBtn').onclick = $('#shopBtn').onclick = openMarket
+const openProfile = () => cabinet({
+  a: account, stars, records, show, save: persist, profile, stats: () => campaign(game.level.chapter, true),
+  shop: openMarket, hasShop: hasMarket(account),
+})
+$('#playerBtn').onclick = openProfile
+
+function unlocked(index) {
+  return accessible(stars, index) || (account.owned.has('campaign_pass') && Number.isInteger(index) && !!levels[index])
+}
 
 function init(index, saved = null) {
   dismiss()
@@ -289,19 +346,22 @@ function init(index, saved = null) {
   last = performance.now()
 }
 const atPad = (id) => game.towers.find((t) => t.id === id)
+function updateText(el, value) {
+  if (el.textContent !== String(value)) el.textContent = value
+}
+function visible(el, show) {
+  if (el.hidden !== !show) el.hidden = !show
+}
 function sync() {
-  $('#gold').textContent = game.gold
-  $('#lives').textContent = game.lives
-  $('#wave').innerHTML =
-    'Волна <span>' +
-    Math.min(game.level.waves, game.wave + (game.phase === 'ready' ? 1 : 0)) +
-    '</span> / ' +
-    game.level.waves
-  $('#launch').hidden = game.phase !== 'ready'
-  $('#progress').hidden = game.phase !== 'wave'
+  updateText($('#gold'), game.gold)
+  updateText($('#lives'), game.lives)
+  updateText($('#wave span'), Math.min(game.level.waves, game.wave + (game.phase === 'ready' ? 1 : 0)))
+  updateText($('#wave b'), game.level.waves)
+  visible($('#launch'), game.phase === 'ready')
+  visible($('#progress'), game.phase === 'wave')
   document.querySelectorAll('.card').forEach((b) => {
     const k = b.dataset.type
-    b.classList.toggle('poor', game.gold < game.price(k))
+    b.classList.toggle('poor', game.rank(k)>0 && game.gold < game.price(k))
     b.classList.toggle('on', k === chosen)
   })
   $('#spell').classList.toggle('on', chosen === 'meteor')
@@ -309,8 +369,9 @@ function sync() {
   if (chosen === 'meteor') text = 'Укажите место удара'
   else if (chosen) text = stats[chosen].name + ' · ' + stats[chosen].desc
   else if (pad >= 0) text = 'Выберите башню для постройки'
-  hint.hidden = !text
-  if (text) {
+  visible(hint, text)
+  if (text && hint.dataset.label !== text) {
+    hint.dataset.label = text
     hint.innerHTML = text + close
     hint.querySelector('button').onclick = clear
   }
@@ -318,6 +379,23 @@ function sync() {
   progress()
 }
 function progress() {
+  const ready = game.phase === 'ready'
+  const launch = $('#launch')
+  const countdown = ready && game.wave ? Math.ceil(game.intermission / 60) : 0
+  if (launch.dataset.seconds !== String(countdown)) {
+    launch.dataset.seconds = String(countdown)
+    launch.lastChild.textContent = countdown ? 'Авто · ' + countdown + ' с' : 'Начать волну'
+    launch.title = countdown ? 'Начать следующую волну досрочно' : 'Первая волна запускается вручную'
+  }
+  const alert = $('#alert'), e = game.event
+  const active = game.weather
+  const warn = game.phase === 'wave' && e && game.waveFrames < e.end && game.waveFrames >= e.start - 180
+  visible(alert, warn)
+  if (warn) {
+    const text = e.name + (active ? ' · ' + e.description + ' · ' : ' через ') +
+      Math.ceil(((active ? e.end : e.start) - game.waveFrames) / 60) + ' с'
+    if (alert.textContent !== text) alert.textContent = text
+  }
   const cd = Math.ceil(game.cooldown)
   if ($('#cool').textContent !== (cd ? String(cd) : '')) {
     $('#cool').textContent = cd || ''
@@ -331,7 +409,7 @@ function progress() {
   const label = clock + '　·　Врагов ' + alive
   if ($('#progress span').textContent !== label) {
     $('#progress span').textContent = label
-    $('.track i').style.width = (1 - alive / game.total) * 100 + '%'
+    $('.track i').style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
   }
 }
 function onEvent(key, o) {
@@ -345,7 +423,7 @@ function onEvent(key, o) {
   if (['build', 'upgrade', 'sell'].includes(key)) view.place(o, key === 'sell')
   view.event(key, o)
   if (['start', 'wave', 'leak', 'kill', 'win', 'lose'].includes(key)) sync()
-  if (key === 'leak') {
+  if (key === 'leak' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('#lives').parentElement.animate([{ transform: 'scale(1.25)', color: '#ff8275' }, {}], { duration: 410 })
     $('#shade').animate([{ boxShadow: 'inset 0 0 7vw #ff2e28a6' }, {}], { duration: 330 })
   }
@@ -367,13 +445,17 @@ function clear() {
   if (game) sync()
 }
 function updatePrices() {
+  game.setAccess(stars.filter(Boolean).length, account.owned.has('tower_pass'))
   $('#holiday').hidden = !game.sale
   $('#shop').classList.toggle('sale', game.sale)
   for (const b of document.querySelectorAll('.card')) {
     const k = b.dataset.type
     const n = game.price(k)
-    b.querySelector('.cost').innerHTML = (game.sale ? '<s>' + stats[k].cost + '</s>' : '') + coin + n
-    b.setAttribute('aria-label', stats[k].name + ', ' + n + ' монет')
+    const locked = !game.rank(k)
+    b.classList.toggle('locked',locked)
+    const need = unlocks[k][0]
+    b.querySelector('.cost').innerHTML = locked ? icon('lock') + need : (game.sale ? '<s>' + stats[k].cost + '</s>' : '') + coin + n
+    b.setAttribute('aria-label', stats[k].name + (locked ? ', пройти карт: ' + need + '. Предпросмотр' : ', ' + n + ' монет'))
   }
 }
 for (const name of ['pointerdown', 'click', 'keydown', 'focus', 'pageshow'])
@@ -424,28 +506,41 @@ function groupSize() {
 }
 function setGroup(group) {
   const size = groupSize(),
-    pages = Math.ceil(types.length / size)
-  const current = group % pages
+    pages = Math.ceil(towerOrder.length / size)
+  const current = ((group % pages) + pages) % pages
+  $('#rosterBtn').hidden = size!==6 || current!==pages-1
   $('#shop').dataset.page = String(current)
   $('#swap span').textContent = current + 1 + '/' + pages
-  $('#swap').setAttribute(
-    'aria-label',
-    'Башни, набор ' + (current + 1) + ' из ' + pages + '. Следующий набор',
-  )
+  const page = '. Набор ' + (current + 1) + ' из ' + pages
+  $('#swapPrev').setAttribute('aria-label','Предыдущий набор башен' + page)
+  $('#swap').setAttribute('aria-label','Следующий набор башен' + page)
   document.querySelectorAll('.card').forEach((b, i) => (b.hidden = Math.floor(i / size) !== current))
 }
-compact.addEventListener('change', () =>
-  setGroup(chosen && types.includes(chosen) ? Math.floor(types.indexOf(chosen) / groupSize()) : 0),
-)
-$('#swap').onclick = () => {
+function revealTower(type) {
+  setGroup(Math.floor(towerOrder.indexOf(type) / groupSize()))
+}
+compact.addEventListener('change', () => {
+  const anchor = towerOrder.includes(chosen) ? chosen : $('#shop .card:not([hidden])').dataset.type
+  revealTower(anchor)
+})
+$('#rosterBtn').onclick = () => { clear(); atlas() }
+function turnTray(step) {
+  if (mode || suspended || !game) return
   chosen = null
-  setGroup(1 + Number($('#shop').dataset.page))
+  tip.hidden = true
+  setGroup(Number($('#shop').dataset.page) + step)
   sound('click')
   sync()
 }
+$('#swapPrev').onclick = () => turnTray(-1)
+$('#swap').onclick = () => turnTray(1)
 function choose(type) {
-  setGroup(Math.floor(types.indexOf(type) / groupSize()))
+  revealTower(type)
   tip.hidden = true
+  if (!game.rank(type)) {
+    clear()
+    return preview(type,1,true)
+  }
   if (chosen === type) return clear()
   if (game.gold < game.price(type)) {
     toast('Не хватает монет: нужно ещё ' + (game.price(type) - game.gold))
@@ -481,14 +576,17 @@ function select(id) {
     sync()
   }
 }
-function info() {
+function info(reposition = false) {
   const t = focus,
     k = t.type,
     price = game.upgradePrice(t)
-  const next = towerStats(k, Math.min(t.lvl + 1, 3))
-  inspect.hidden = false
-  const key = [t.id, t.lvl, t.mod, price, game.gold >= price].join()
-  if (inspect.dataset.key !== key || inspect.dataset.type !== k) {
+  if (inspect.hidden) inspect.hidden = false
+  const locked = t.lvl >= game.rank(k)
+  const key = [t.id, t.lvl, t.mod, price, game.gold >= price, locked].join()
+  const changed = inspect.dataset.key !== key || inspect.dataset.type !== k
+  if (!changed && !reposition) return
+  if (changed) {
+    const next = towerStats(k, Math.min(t.lvl + 1, 3))
     inspect.dataset.key = key
     inspect.dataset.type = k
     const desc = t.mod
@@ -502,7 +600,7 @@ function info() {
     const hit = k === 'solar' && t.mod === 1 ? (t.damage * 1.2).toLocaleString('ru') : t.damage
     inspect.innerHTML = `${close}<h3 style="color:${t.color}">${t.name}</h3><small>УРОВЕНЬ ${t.lvl} / 3</small>
       <p>${desc}</p><p>Урон ${hit}${price ? ' → ' + next.damage : ''} · Радиус ${t.range.toFixed(1)}</p>
-      ${price ? `<button id="upgrade" class="button primary" ${game.gold < price ? 'disabled' : ''}>Улучшить ${cost(price)}</button>` : ''}
+      ${price ? `<button id="upgrade" class="button primary" ${locked || game.gold < price ? 'disabled' : ''}>${locked ? icon('lock')+' Карт: '+game.clears+' / '+unlocks[k][t.lvl] : 'Улучшить '+cost(price)}</button>` : ''}
       ${t.mod ? `<p class="talent"><b>${mods[k][t.mod - 1][0]}</b> · ${mods[k][t.mod - 1][1]}</p>` : t.lvl === 3 ? `<small>ВЫБЕРИТЕ ОДИН БОНУС</small>${mods[k].map(([name, text], i) => `<button class="talent" data-mod="${i + 1}"><b>${name}</b>${text}</button>`).join('')}` : ''}
       <button id="sell" class="button">Продать ${cost(sellPrice(t))}</button>`
     inspect.querySelector('.x').onclick = clear
@@ -521,15 +619,17 @@ function info() {
       clear()
     }
   }
-  const [x, y] = view.screen(t.x, t.z, 1),
-    w = inspect.offsetWidth,
-    h = inspect.offsetHeight,
-    gap = view.px * 1.18
-  const X = x + w + gap < innerWidth - 8 ? x + gap : x - gap - w
-  const top = $('#resources').getBoundingClientRect().bottom + 8
-  const bot = $('#shop').getBoundingClientRect().top - 8
-  inspect.style.left = Math.max(8, Math.min(innerWidth - w - 8, X)) + 'px'
-  inspect.style.top = Math.max(top, Math.min(bot - h, y - h / 2)) + 'px'
+  const [x, y] = view.screen(t.x, t.z, 1)
+  const controls = $('#top').getBoundingClientRect()
+  const w = Math.min(inspect.offsetWidth, controls.width), gap = view.px * 1.18
+  const X = x + w + gap <= controls.right ? x + gap : x - gap - w
+  const top = Math.max($('#resources').getBoundingClientRect().bottom, $('#playerBtn').getBoundingClientRect().bottom) + 9
+  const bot = Math.min($('#shop').getBoundingClientRect().top,
+    $('#spell').getBoundingClientRect().top, ($('#launch').hidden ? $('#progress') : $('#launch')).getBoundingClientRect().top) - 9
+  inspect.style.maxHeight = Math.max(72, bot - top) + 'px'
+  const h = inspect.offsetHeight
+  inspect.style.left = Math.round(Math.max(controls.left, Math.min(controls.right - w, X))) + 'px'
+  inspect.style.top = Math.round(Math.max(top, Math.min(bot - h, y - h / 2))) + 'px'
 }
 function closest(x, y) {
   let best = -1,
@@ -572,7 +672,8 @@ canvas.onclick = (e) => {
 function tooltip(el, text) {
   el.onpointerenter = (e) => {
     if (e.pointerType !== 'mouse' || mode || chosen || pad >= 0) return
-    tip.innerHTML = text
+    const k = el.dataset.type
+    tip.innerHTML = k && !game.rank(k) ? stats[k].name+' · Пройдено карт: '+game.clears+' / '+unlocks[k][0]+' · Нажмите для просмотра' : text
     tip.hidden = false
   }
   el.onpointerleave = () => (tip.hidden = true)
@@ -586,13 +687,14 @@ document.querySelectorAll('.card').forEach((b) => {
     ignoreClick = false
   b.onpointerdown = (e) => {
     ignoreClick = false
-    if (e.button !== 0 || game.gold < game.price(k) || !e.isPrimary) return
-    press = { x: e.clientX, y: e.clientY }
+    if (e.button !== 0 || !e.isPrimary) return
+    press = { x:e.clientX, y:e.clientY, top:$('#shop').getBoundingClientRect().top }
     b.setPointerCapture(e.pointerId)
   }
   b.onpointermove = (e) => {
     if (!press || !e.isPrimary) return
-    if (!dragging && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) {
+    if (!dragging && e.clientY < press.top && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) {
+      if (!game.rank(k) || game.gold < game.price(k)) return
       dragging = true
       clear()
       chosen = k
@@ -602,6 +704,13 @@ document.querySelectorAll('.card').forEach((b) => {
   }
   b.onpointerup = (e) => {
     if (!e.isPrimary) return
+    if (press && !dragging && !mode) {
+      const dx = e.clientX - press.x, dy = e.clientY - press.y
+      if (e.clientY >= press.top && Math.abs(dx) >= Math.max(32,1.4*Math.abs(dy))) {
+        ignoreClick = true
+        turnTray(dx < 0 ? 1 : -1)
+      }
+    }
     if (dragging) {
       point(e)
       if (!mode && hover >= 0 && !atPad(hover)) game.build(hover, k)
@@ -679,9 +788,12 @@ const intel = {
   boss: ['Вожак', 'Огромный запас здоровья. Замедление действует меньше секунды.'],
 }
 function conditions() {
-  if (!game.level.traits.length) return ''
+  const n = game.wave + Number(game.phase === 'ready')
+  const e = forecast(game.level, n)
+  const warning = e ? '<div><b>' + e.name + ' · ' + e.start / 60 + '–' + e.end / 60 + ' с</b> · ' + e.description + '</div>' : ''
+  if (!game.level.traits.length && !e) return ''
   return (
-    '<div class="conditions">' +
+    '<div class="conditions">' + warning +
     (game.level.index >= 90 ? '<b>Любой прорыв вожака уничтожит замок.</b>' : '') +
     game.level.traits
       .map(
@@ -710,7 +822,7 @@ function viewWave() {
     'scout',
     'Волна ' + n + ' из ' + game.level.waves,
     game.level.name,
-    '<p>Всего врагов: ' + enemies.length + ' · Потери при прорыве указаны справа</p>' + list + conditions(),
+    '<p>Врагов в волне · ' + enemies.length + '. Справа указаны потери жизней при прорыве.</p>' + list + conditions(),
     [
       [
         ready ? 'Начать волну' : 'Продолжить',
@@ -727,6 +839,9 @@ function viewWave() {
 $('#scout').onclick = viewWave
 tooltip($('#launch'), 'Нажмите на счётчик волны, чтобы изучить врагов')
 function dismiss() {
+  stopPreview()
+  inMainMenu = false
+  modal.classList.remove('atHome')
   mode = ''
   ads.banner(false)
   modal.hidden = true
@@ -735,10 +850,14 @@ function dismiss() {
 }
 function backModal() {
   if (marketBusy || changingLevel) return
+  if (mode === 'home') return
+  if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
   if (mode === 'promo') return endEvent()
   if (mode === 'market' && account.retryDebit) {
     toast('Сохранение приостановлено. Проверьте перевод в магазине.', 5500)
   }
+  if (mode === 'confirm') return previous()
+  if (inMainMenu) return mainMenu()
   if (
     (mode === 'campaign' && bookReturn === 'pause') ||
     mode === 'mixer' ||
@@ -747,28 +866,29 @@ function backModal() {
     (mode === 'market' && fromPause)
   )
     pause()
-  else if (mode === 'confirm') previous()
   else if (mode === 'campaign' && ['won', 'lost'].includes(game.phase)) finish(game.phase === 'won')
   else if (!['won', 'lost'].includes(mode)) dismiss()
 }
 function show(key, title, sub, body, actions, closable = true) {
+  stopPreview()
   platform?.gameplay(false)
-  persist(key === 'won' || key === 'lost')
+  if (!inMainMenu) persist(key === 'won' || key === 'lost')
   mode = key
+  modal.classList.toggle('atHome', key === 'home')
   updateBanner()
   modal.hidden = false
   $('#hud').inert = true
   dialog.className = 'panel dialog ' + key
   dialog.innerHTML =
     (closable ? close : '') +
-    `<span class="kicker">${sub}</span><h2>${title}</h2>` +
+    `<span class="kicker">${sub}</span><h2 id="panelTitle">${title}</h2><div class="sheet">` +
     body +
     actions
       .map(
         ([name, svg, , primary], i) =>
           `<button data-action="${i}" class="button ${primary ? 'primary' : ''}">${icon(svg)}${name}</button>`,
       )
-      .join('')
+      .join('') + '</div>'
   if (closable) dialog.querySelector('.x').onclick = backModal
   dialog.querySelectorAll('[data-action]').forEach(
     (b) =>
@@ -777,7 +897,6 @@ function show(key, title, sub, body, actions, closable = true) {
         actions[b.dataset.action][2]()
       }),
   )
-  dialog.scrollTop = 0
   dialog.querySelector('button')?.focus({ preventScroll: true })
 }
 modal.onclick = (e) => {
@@ -786,7 +905,7 @@ modal.onclick = (e) => {
 const mapButton = ['Выбрать уровень', 'map', campaign]
 let previous
 function loadLevel(index) {
-  if (!accessible(stars, index)) return
+  if (!unlocked(index)) return
   if (
     ['won', 'lost'].includes(game.phase) ||
     (!game.wave &&
@@ -806,9 +925,34 @@ function loadLevel(index) {
     ],
   )
 }
+function mainMenu() {
+  inMainMenu = true
+  const { level, wave } = game
+  const resume = wave > 0 || game.towers.length !== level.built.length || game.bonusWave === 0
+  const { completed, total } = summary(records, stars)
+  const position = wave ? 'Волна ' + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
+    ' из ' + level.waves : 'Карта ' + (level.index + 1)
+  const label = resume ? 'Продолжить бой' : completed ? 'Продолжить' : 'Играть'
+  show('home', 'Стражи <em>рубежа</em>',
+    `${shield} <span>Карты ${completed} / 100</span> ${star} <span>${total} / 300</span>`,
+    '<div class="homeSave" id="homeSave"></div>', [
+      [`<span>${label}<small>${position} · ${level.name}</small></span>`, 'play', dismiss, true],
+      ['Кампания', 'map', campaign],
+      ['Башни', 'tower', atlas],
+      ['Профиль', 'person', openProfile],
+      hasMarket(account) ? [marketTitle(account), 'bag', openMarket] :
+        ['Статистика', 'chart', () => campaign(game.level.chapter, true)],
+      ['Звук', 'sound', mixer],
+      ['Как играть', 'help', help],
+    ], false)
+  badge(account)
+}
+
 function pause() {
+  if (inMainMenu) return mainMenu()
   show('pause', 'Пауза', game.level.name, '', [
     ['Продолжить', 'play', dismiss, true],
+    ...(socialGame() ? [['Главное меню', 'home', mainMenu]] : []),
     ['Заново', 'restart', () => loadLevel(game.level.index)],
     mapButton,
     ...(hasMarket(account) ? [[marketTitle(account), 'bag', openMarket]] : []),
@@ -842,7 +986,7 @@ function mixer() {
           mixLevels[name] +
           '"></label>',
       )
-      .join('') + '<p>Клавиша M включает или выключает весь звук.</p>',
+      .join('') + '<button class="button" id="skipTrack" title="Следующая мелодия">' + icon('music') + '<span></span></button><p>Клавиша M включает и выключает звук.</p>',
     [
       [
         muted ? 'Включить звук' : 'Выключить звук',
@@ -855,6 +999,10 @@ function mixer() {
       ['Готово', 'play', pause, true],
     ],
   )
+  $('#skipTrack span').textContent = soundtrack(game) + ' · Следующая'
+  $('#skipTrack').onclick = () => {
+    $('#skipTrack span').textContent = soundtrack(game, true) + ' · Следующая'
+  }
   for (const [name] of channels) {
     const el = $('#' + name)
     el.oninput = () => {
@@ -870,15 +1018,18 @@ function help() {
     'Как играть',
     'Стражи рубежа',
     `
-    <p>Не дайте врагам добраться от фиолетового портала до замка. Каждый прорыв отнимает жизни.</p>
-    <p>Нажмите на <b>+</b> и выберите башню. Она стреляет сама. Нажмите на неё, чтобы улучшить или продать за 70% цены.</p>
-    <p><b>Метеорит</b> бьёт по выбранному месту с небольшой задержкой. Перезарядка занимает 24 секунды боя, при затмении — 32 секунды.</p>
-    <p>Сохраните <b>20 жизней</b> для трёх звёзд или хотя бы 10 для двух.</p>
-    <p>Победа открывает следующую карту. Нажмите на счётчик волн, чтобы узнать состав отряда и испытания. На уровнях 91–100 вожак уничтожит замок одним прорывом.</p>
-    <p>У каждой башни есть две специализации. На третьем уровне выберите одну. Переключайте наборы башен стрелкой на панели.</p>
-    <p>1–9, 0, −, = · Башни &nbsp; Q · Метеорит<br>Пробел · Начать волну / Пауза<br>F · Скорость &nbsp; M · Звук</p>`,
+    <p><b>Защитите замок.</b> Враги идут из фиолетового портала. Каждый прорыв отнимает жизни. На картах 91–100 вожак разрушит замок с первой попытки.</p>
+    <p><b>Поставьте башню.</b> Нажмите на + и выберите башню. Она стреляет сама. Нажмите на неё ещё раз, чтобы улучшить или продать за 70% цены.</p>
+    <p><b>Запустите первую волну.</b> Следующие начнутся сами через 7 секунд. «Авто» пропускает ожидание. Меню останавливает таймер.</p>
+    <p><b>Разведка.</b> Нажмите на счётчик волн, чтобы узнать о врагах и событиях. Отключённые башни восстановятся сами.</p>
+    <p><b>Метеорит</b> падает с задержкой. Цельтесь на шаг вперёд. Перезарядка занимает 24 секунды боя, при затмении — 32.</p>
+    <p><b>Победа</b> открывает следующую карту. Сохраните 20 жизней для трёх звёзд или хотя бы 10 для двух.</p>
+    <p><b>Новые башни и улучшения.</b> Открытые башни стоят первыми. Листайте наборы стрелками или проведите по ним вбок. Число у замка показывает, сколько карт нужно пройти. Нажмите на закрытую башню для просмотра. На третьем уровне выберите одну из двух специализаций.</p>
+    <p>1–9, 0, −, =, Shift + 1–8 · Башни &nbsp; Q · Метеорит<br>Пробел · Начать волну / Пауза<br>F · Скорость &nbsp; M · Звук</p>
+    ${socialGame() ? '<p id="gameSupport">Вернуться в главное меню можно через паузу.</p>' : ''}`,
     [['Назад', 'play', pause, true]],
   )
+  if (socialGame() && account.contact) $('#gameSupport').append(' Поддержка игры · ' + account.contact)
 }
 function starRow(n) {
   return (
@@ -951,7 +1102,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
   const list = statsTab ? '' : cards
     .map((l) => {
       const i = l.index
-      const open = i <= next
+      const open = unlocked(i)
       return `<button data-lvl="${i}" ${open ? '' : 'disabled'} aria-label="${i + 1}. ${l.name}${open ? '' : ', закрыто'}" class="${i === game.level.index ? 'current' : ''} ${next === i && !stars[i] ? 'next' : ''}">
     ${miniMap(l)}<small>${i + 1}</small>${open ? '' : icon('lock')}<span>${l.name}</span>${starRow(stars[i] || 0)}</button>`
     })
@@ -972,12 +1123,12 @@ function campaign(part = game.level.chapter, statsTab = false) {
   ]
   const statsBody = `<div class="metrics">${metrics.map(([k, n]) => `<div><strong>${n}</strong>${k}</div>`).join('')}</div>
      <div class="ledgertable"><table><thead><tr><th>Карта</th><th>${star}</th><th>В/П</th><th>Волна</th><th>Враги</th><th>${heart}</th><th>Время</th></tr></thead><tbody>${rows}</tbody></table></div>
-     <p>В/П — победы и поражения. В таблице учтены завершённые бои, лучшая волна, максимум жизней при победе и самое быстрое прохождение по игровому времени.</p>`
+     <p>В/П — победы и поражения. Для каждой карты показаны лучшая волна, максимум жизней при победе и лучшее время.</p>`
   const footer = `<div class="bookfoot">${info.completed === 100 ? 'Все карты пройдены!' : `<button id="frontier">К уровню ${next + 1} · ${levels[next].name}</button>`}</div>`
   show(
     'campaign',
     'Кампания',
-    `Пройдено ${info.completed} / 100　·　Звёзды ${info.total} / 300`,
+    `Карты ${info.completed}/100 · Звёзды ${info.total}/300`,
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
     [],
   )
@@ -1008,21 +1159,63 @@ function campaign(part = game.level.chapter, statsTab = false) {
       }),
   )
 }
-function atlas() {
-  const cards = types
-    .map((k) => {
-      const s = stats[k]
-      return `<article><img alt="" src="${view.icons[k]}"><div><h3 style="color:${s.color}">${s.name} ${cost(game.price(k))}</h3><p>${s.desc}</p>
-     ${mods[k].map(([name, desc]) => `<small><b>${name}</b> · ${desc}</small>`).join('')}</div></article>`
-    })
-    .join('')
-  show(
-    'atlas',
-    'Башни',
-    'Справочник',
-    `<p>На третьем уровне башни выберите одну из двух бесплатных специализаций. Выбор действует до продажи башни.</p><section>${cards}</section>`,
-    [['Назад', 'play', pause, true]],
-  )
+function mapGoal(n) {
+  const noun=n%100>=11 && n%100<=14 ? 'карт' : n%10===1 ? 'карту' : n%10>=2 && n%10<=4 ? 'карты' : 'карт'
+  return n+' '+noun
+}
+let atlasScroll=0, directPreview=false
+const stages=['I','II','III']
+function atlas(restoreScroll=false) {
+  const opened=types.filter(k=>game.rank(k)>0).length
+  if (restoreScroll!==true) atlasScroll=0
+  const cards = towerOrder.map(k=>{
+    const s=stats[k],rank=game.rank(k)
+    return `<article>
+      <div class="miniature" aria-hidden="true"><img alt="" src="${view.icons[k]}"><span>${icon('play')} 3D</span></div>
+      <div><h3>${s.name} ${cost(game.price(k))}</h3><p>${s.desc}</p>
+      <small class="access">${rank===0?icon('lock')+' Пройдите '+mapGoal(unlocks[k][0]):rank===3?'Все уровни доступны':'Уровень '+stages[rank-1]+' · '+stages[rank]+' за '+mapGoal(unlocks[k][rank])}</small>
+      <small>${mods[k].map(([name])=>name).join(' / ')}</small></div>
+      <button data-preview="${k}" aria-label="Смотреть в бою · ${s.name}"></button></article>`
+  }).join('')
+  show('atlas','Башни','Открыто '+opened+' из '+types.length,
+    `<p>Пройдено карт · ${game.clears} из 100. Выберите башню, чтобы увидеть её в бою.</p><section>${cards}</section>`,
+    [['Назад', 'play', pause, true]])
+  const sheet=dialog.querySelector('.sheet')
+  sheet.scrollTop=atlasScroll
+  for(const b of sheet.querySelectorAll('[data-preview]')) b.onclick=()=>{
+    atlasScroll=sheet.scrollTop
+    preview(b.dataset.preview)
+  }
+}
+
+function preview(type,stage=1,direct=false){
+  directPreview=direct
+  const rank=game.rank(type), s=stats[type]
+  const buttons=[...stages,...mods[type].map(([name])=>name)]
+  show('preview',s.name,'Башни · '+(towerOrder.indexOf(type)+1)+' / '+towerOrder.length,
+    `<div class="theatre" style="--glow:${s.color}"></div>
+    <div class="ranks">${buttons.map((label,i)=>`<button data-stage="${i+1}">${label}</button>`).join('')}</div>
+    <div class="stageInfo"></div>
+    <div class="browse"><button aria-label="Предыдущая башня">‹</button>
+    <button class="button" id="allTowers">${icon('tower')}Все башни</button>
+    <button aria-label="Следующая башня">›</button></div>`,[])
+  const tabs=dialog.querySelectorAll('[data-stage]')
+  const select=n=>{
+    const lvl=Math.min(n,3), mod=n-lvl, spec=mods[type][mod-1]
+    const t=towerStats(type,lvl,mod)
+    const state=rank>=lvl ? 'Доступно' : icon('lock')+' '+game.clears+' из '+unlocks[type][lvl-1]+' карт'
+    dialog.querySelector('.stageInfo').innerHTML=`<div class="stageStats"><span>${state}</span><span>Урон <b>${t.damage}</b></span><span>Радиус <b>${t.range.toFixed(1).replace('.',',')}</b></span></div>
+      <p>${spec ? '<b>'+spec[0]+'</b> · '+spec[1] : s.desc}</p>`
+    for (const b of tabs) b.setAttribute('aria-pressed',String(+b.dataset.stage===n))
+    displayTower(dialog.querySelector('.theatre'),type,lvl,mod)
+    stage=n
+  }
+  for(const b of tabs)b.onclick=()=>select(+b.dataset.stage)
+  const move=step=>preview(towerOrder[(towerOrder.indexOf(type)+step+towerOrder.length)%towerOrder.length],stage,direct)
+  dialog.querySelector('.browse button:first-child').onclick=()=>move(-1)
+  dialog.querySelector('.browse button:last-child').onclick=()=>move(1)
+  $('#allTowers').onclick=()=>atlas(!direct)
+  select(stage)
 }
 async function leaveResult(action) {
   if (changingLevel) return
@@ -1039,14 +1232,25 @@ function finish(won) {
   clear()
   const i = game.level.index,
     n = starCount(game.lives)
-  if (!game.recorded) game.newBest = recordResult(records, stars, game)
+  if (!game.recorded) {
+    const before = game.clears
+    game.newBest = recordResult(records, stars, game)
+    updatePrices()
+    if (game.clears > before && !game.allTowers) game.unlockMessage = rewardsAt(game.clears)
+      .map(({type,rank})=>stats[type].name+' '+['','I','II','III'][rank]).join(' · ')
+  }
   const actions = [['Повторить', 'restart', () => init(i), !won], mapButton]
+  if (socialGame()) actions.push(['Главное меню', 'home', () => {
+    init(won ? frontier(stars) : i)
+    mainMenu()
+  }])
   if (won && i < levels.length - 1) actions.unshift(['Следующий уровень', 'play', () => init(i + 1), true])
   show(
     won ? 'won' : 'lost',
     won ? 'Победа!' : 'Замок пал',
     game.level.name,
     (won ? starRow(n) : '') +
+      (game.unlockMessage ? '<p class="reward">Открыто · '+game.unlockMessage+'</p>' : '') +
       `<p>Волна ${game.wave} из ${game.level.waves} · Врагов побеждено: ${game.kills}<br>Жизни замка: ${game.lives} / 20 · ${duration(game.frames)}</p>` +
       (game.newBest ? '<p><b>Лучшее время на карте!</b></p>' : '') +
       (won && i < 99 ? `<p>Дальше · ${i + 2}. ${levels[i + 1].name}</p>` : '') +
@@ -1057,12 +1261,18 @@ function finish(won) {
 }
 window.addEventListener('keydown', (e) => {
   if (!game || suspended || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+  if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return
+  if (e.code === 'Space' && e.target instanceof HTMLButtonElement && mode && !e.target.classList.contains('x')) return
   if (e.code === 'Space') e.preventDefault()
   if (mode) {
     if (e.code === 'Escape' || (e.code === 'Space' && mode === 'pause')) backModal()
     return
   }
   if (e.code === 'Escape') return chosen || pad >= 0 || focus ? clear() : pause()
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    e.preventDefault()
+    return turnTray(e.code === 'ArrowLeft' ? -1 : 1)
+  }
   if (e.code === 'Space') return game.phase === 'ready' ? $('#launch').click() : pause()
   const hotkey = /^Digit[0-9]$/.test(e.code)
     ? e.code.slice(-1)
@@ -1071,7 +1281,7 @@ window.addEventListener('keydown', (e) => {
       : e.code === 'Equal'
         ? '='
         : null
-  if (hotkey) choose(types[hotkeys.indexOf(hotkey)])
+  if (hotkey) choose(types[e.shiftKey && /^[1-8]$/.test(hotkey) ? 11+Number(hotkey) : hotkeys.indexOf(hotkey)])
   const id = { KeyQ: '#spell', KeyM: '#sound', KeyF: '#speed', KeyP: '#pause' }[e.code]
   if (id) $(id).click()
 })
@@ -1086,7 +1296,7 @@ async function boot() {
   })
   const sdk = platform.sdk
   ads = createAds(sdk?.adv, platform.block)
-  account = new Account(sdk, import.meta.env.MODE === 'yandex')
+  account = import.meta.env.MODE === 'vk' ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
   if (sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED, () => {
       account.active = false
@@ -1096,17 +1306,22 @@ async function boot() {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED, () => location.reload())
   }
   const remote = await account.open()
+  identity(account, readLocal, remote)
   if (!account.active) return
   let saved = null
   if (account.storageKey) {
     let local
     try {
       local = JSON.parse(localStorage.getItem(account.storageKey))
+      if (import.meta.env.MODE === 'vk' && remote && local && local.serverRevision < account.revision) {
+        // Keep completed stars and records but prefer the battle committed on the server.
+        local.time = 0
+      }
       // Only the first player can import progress from the old, unscoped version.
-      if (!local && !remote && !localStorage.getItem('guardians-imported')) {
+      if (import.meta.env.MODE !== 'vk' && !local && !remote && !localStorage.getItem('guardians-imported')) {
         local = { stars, records, battle: readLocal(saveKey) }
       }
-      localStorage.setItem('guardians-imported', '1')
+      if (import.meta.env.MODE !== 'vk') localStorage.setItem('guardians-imported', '1')
     } catch {}
     account.baseTime = local?.unverified ? local.baseTime : local?.time || 0
     const state = mergeProfiles(local, remote)
@@ -1117,18 +1332,16 @@ async function boot() {
     saved = restore(readLocal(saveKey), onEvent)
   }
   updateMarket()
-  if (saved && !accessible(stars, saved.level.index)) saved = null
+  if (saved && !unlocked(saved.level.index)) saved = null
   init(saved?.level.index ?? frontier(stars), saved)
-  window.onresize = () => {
-    updateBanner()
-    view.resize()
-    if (focus) info()
-    if ((mode || suspended) && view.input) view.draw(0)
-  }
+  badge(account)
+  setInterval(() => badge(account), 1000)
+  window.onresize = () => { resizePending = true }
   await document.fonts.ready
   view.input = { chosen, pad, focus, hover, aim }
   view.draw(0)
-  if (saved?.phase === 'wave') pause()
+  if (socialGame()) mainMenu()
+  else if (saved?.wave) pause()
   const ref = platform.sdk?.environment?.referrer
   if (game.sale && ref?.type === 'promo' && ref.intent === 'new_year_2026') {
     if (mode === 'pause') promoReturn = true
@@ -1136,13 +1349,32 @@ async function boot() {
   }
   $('#boot').remove()
   platform.ready()
+  if (account.web && location.hash==='#towers') atlas()
+  if (account.web && location.hash==='#shop') openMarket()
+  if (account.web && location.hash.startsWith('#tower-')) {
+    const k=location.hash.slice(7)
+    if(types.includes(k)) preview(k,4,false)
+  }
+  if (account.web && account.result) $('#playerBtn').click()
+  if (account.web && account.returning && account.checkout) {
+    openMarket()
+    void trade('webRestore')
+  }
   platform.gameplay(!mode)
   last = performance.now()
   requestAnimationFrame(loop)
 }
 
+let resizePending = false
 function loop(now) {
   requestAnimationFrame(loop)
+  if (resizePending) {
+    resizePending = false
+    updateBanner()
+    view.resize()
+    if (focus) info(true)
+    if (suspended && view.dirty && view.input) view.draw(0)
+  }
   const dt = Math.max(0, Math.min((now - last) / 1000, 0.25))
   last = now
   if (suspended) return
@@ -1151,6 +1383,10 @@ function loop(now) {
     checkSeason()
   }
   scoreFrame(game, mode)
+  if (mode === 'mixer') {
+    const label = soundtrack(game) + ' · Следующая'
+    if ($('#skipTrack span').textContent !== label) $('#skipTrack span').textContent = label
+  }
   platform.gameplay(!mode)
   if (mode) {
     if (view.dirty && view.input) view.draw(0)
@@ -1159,13 +1395,14 @@ function loop(now) {
   const sim = dt * (game.phase === 'wave' ? speed : 1)
   sum += sim
   while (sum >= 1 / 60 && !mode) {
-    game.update(1 / 60)
+    if (game.phase === 'ready') game.countdown()
+    else game.update(1 / 60)
     sum -= 1 / 60
   }
   progress()
   view.input = { chosen, pad, focus, hover, aim }
   view.draw(sim)
-  if (game.phase === 'wave' && now - checkpoint >= 2000) {
+  if (game.wave && now - checkpoint >= 2000) {
     persist()
     checkpoint = now
   }

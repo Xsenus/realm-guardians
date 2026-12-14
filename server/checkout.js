@@ -1,0 +1,171 @@
+import { randomUUID } from 'node:crypto'
+import { receiptConfig, receiptQueue, sealReceipt } from './receipts.js'
+import { robokassaConfig, robokassaResult, startRobokassa } from './robokassa.js'
+import { requireThat } from './auth.js'
+import { passRubles, towerRubles } from '../src/products.js'
+
+const prices = new Map([['campaign_pass',passRubles],['tower_pass',towerRubles]])
+const returnUrl = 'https://strazhi-rubezha.ru/#web-purchase'
+const paymentId = /^[a-f0-9-]{32,40}$/i
+
+export function paymentConfig(env) {
+  const yk = yookassaConfig(env)
+  const rk = robokassaConfig(env)
+  return rk ? { ...yk, rk } : yk
+}
+
+function yookassaConfig(env) {
+  const owner = receiptConfig(env)
+  const { RG_YK_LIVE_SHOP: merchant, RG_YK_LIVE_KEY: secret, RG_YK_LIVE_SALES: sales } = env
+  if (merchant || secret || sales) {
+    requireThat(owner && /^[1-9]\d{1,15}$/.test(merchant || '') && /^live_\S{10,}$/.test(secret || '') &&
+      ['attended','always'].includes(sales) && merchant !== env.RG_YK_TEST_SHOP)
+    return {shop:merchant,key:secret,owner,sales,sandbox:false}
+  }
+  const { RG_YK_TEST_SHOP: shop, RG_YK_TEST_KEY: key, RG_YK_TEST_PROFILE: tester } = env
+  if (!shop && !key && !tester) return owner ? {owner,sandbox:true} : null
+  requireThat(/^[1-9]\d{1,15}$/.test(shop || '') && /^test_\S{10,}$/.test(key || '') &&
+    /^[0-9a-f]{64}$/.test(tester || ''))
+  return { shop, key, owner, sandbox:true, tester:'web:' + tester }
+}
+
+export function checkoutService(pool, config, request = fetch) {
+  const yk = yookassaService(pool, config, request)
+  const rk = config?.rk
+  const active = rk?.mode === 'live'
+  const useRK = player => active || Boolean(rk?.sandbox && player === rk.tester)
+  return {
+    ...yk,
+    live:active || yk.live,
+    provider:active ? 'robokassa' : 'yookassa',
+    accepting:() => active || yk.accepting(),
+    enabled:player => useRK(player) || yk.enabled(player),
+    result:body => robokassaResult(pool,rk,body,prices),
+    begin(player,data) {
+      if (useRK(player)) return startRobokassa(pool,rk,player,data,prices)
+      return yk.begin(player,data)
+    },
+    async access(player,refresh = false) {
+      const robot = useRK(player)
+      const test = robot && rk.sandbox
+      if (!robot && !yk.live) return yk.access(player,refresh)
+      // During migration continue verifying earlier YooKassa purchases, including refunds.
+      // Test profiles have their own isolated inventory.
+      if (refresh && !test && yk.live) await yk.access(player,true)
+      const { rows } = await pool.query(
+        "SELECT status,sku,rubles FROM guardians.web_orders WHERE player=$1 AND sandbox=$2 " +
+        "AND (NOT sandbox OR shop=$3) AND status IN ('paid','pending','creating')",
+        [player,test,rk?.shop])
+      const status = ['pending','creating','paid'].find(s => rows.some(o => o.status === s))
+      return { checkout:true, provider:robot ? 'robokassa':'yookassa', live:!test,
+        accepting:robot || yk.accepting(),status:status || 'none',
+        owned:rows.filter(o => o.status === 'paid' && prices.get(o.sku) === o.rubles).map(o => o.sku) }
+    },
+  }
+}
+
+function yookassaService(pool, config, request) {
+  const live = config?.sandbox === false
+  const enabled = player => Boolean(config?.shop && (live || config.tester === player))
+  const accepting = () => live && (config.sales === 'always' || Date.now() - config.owner.lastSeen < 30000)
+  async function call(id, order) {
+    requireThat(config && (!id || paymentId.test(id)),403)
+    const price = order.rubles.toFixed(2)
+    const headers = { Authorization:'Basic ' + Buffer.from(config.shop + ':' + config.key).toString('base64') }
+    const options = { method:'GET', headers, redirect:'error', signal:AbortSignal.timeout(6500) }
+    if (!id) {
+      headers['Idempotence-Key'] = order.id
+      headers['Content-Type'] = 'application/json'
+      options.method = 'POST'
+      options.body = JSON.stringify({
+        amount:{ value:price,currency:'RUB' }, capture:true,
+        confirmation:{ type:'redirect',return_url:returnUrl },
+        description:'Стражи рубежа · ' + (order.sku === 'tower_pass' ? 'Все башни и их улучшения' : 'Все главы навсегда'),
+        metadata:{ order_id:order.id,sku:order.sku },
+      })
+    }
+    const response = await request('https://api.yookassa.ru/v3/payments' + (id ? '/' + id : ''),options)
+    requireThat(response.ok,502)
+    const payment = await response.json()
+    requireThat(paymentId.test(payment.id || '') && (!id || payment.id === id) &&
+      payment.recipient?.account_id === config.shop && payment.test === config.sandbox &&
+      payment.amount?.value === price && payment.amount?.currency === 'RUB' &&
+      payment.metadata?.order_id === order.id && payment.metadata?.sku === order.sku,502)
+    return payment
+  }
+  async function sync(order, create) {
+    requireThat(enabled(order.player) && order.shop === config.shop && order.sandbox === config.sandbox && order.rubles === prices.get(order.sku),403)
+    if (!order.payment_id) {
+      requireThat(create,409)
+      // Never recreate an ambiguous charge beyond the provider's idempotency window.
+      requireThat(Date.now() - order.created_at.getTime() < 23 * 3600000,409)
+    }
+    const p = await call(order.payment_id,order)
+    const refunded = p.refunded_amount
+    if (refunded) requireThat(refunded.currency === 'RUB' && /^\d+\.\d{2}$/.test(refunded.value),502)
+    const status = refunded && Number(refunded.value) > 0 ? 'refunded' :
+      p.status === 'succeeded' && p.paid === true ? 'paid' :
+        p.status === 'canceled' ? 'canceled' : 'pending'
+    // Concurrent polls and duplicate callbacks cannot reopen a refund or revert a grant.
+    const { rows:[saved] } = await pool.query(
+      "UPDATE guardians.web_orders SET payment_id=$2, status=CASE WHEN status IN ('refunded','canceled') " +
+      "OR (status='paid' AND $3 <> 'refunded') THEN status ELSE $3 END, " +
+      "paid_at=CASE WHEN $3='paid' THEN coalesce(paid_at,now()) ELSE paid_at END, " +
+      "receipt_box=CASE WHEN $3='refunded' OR ($3='canceled' AND status<>'paid') THEN NULL ELSE receipt_box END, " +
+      "receipt_tag=CASE WHEN $3 IN ('paid','refunded','canceled') THEN NULL ELSE receipt_tag END, updated_at=now() " +
+      "WHERE id=$1 AND (payment_id IS NULL OR payment_id=$2) RETURNING status",
+      [order.id,p.id,status])
+    requireThat(saved,409)
+    if (create && saved.status === 'pending' && p.confirmation?.type === 'redirect') {
+      const url = new URL(p.confirmation.confirmation_url)
+      requireThat(['https://yoomoney.ru','https://yookassa.ru'].includes(url.origin) && !url.username && !url.password,502)
+      return { ...saved,url:url.href }
+    }
+    return saved
+  }
+
+  const current = async (player,sku) => (await pool.query(
+    "SELECT * FROM guardians.web_orders WHERE player=$1 AND shop=$2 AND sandbox=$4 AND sku=$3 " +
+    "AND status IN ('paid','pending','creating')", [player,config.shop,sku,config.sandbox])).rows[0]
+  return {
+    enabled, live, accepting,
+    receipts(auth,data) { return receiptQueue(pool,config?.owner,live ? config : null,auth,data) },
+    async access(player, refresh = false) {
+      if (!enabled(player)) return { checkout:false,owned:[] }
+      const orders = await Promise.all([...prices.keys()].map(async sku => {
+        const row = await current(player,sku)
+        const status = row?.payment_id && refresh ? (await sync(row,false)).status : row?.status
+        return {sku,status}
+      }))
+      const status = ['pending','creating','paid','refunded','canceled'].find(s => orders.some(o => o.status === s))
+      return { checkout:true, live, accepting:accepting(), status:status || 'none', owned:orders.filter(o => o.status === 'paid').map(o => o.sku) }
+    },
+    async begin(player, data) {
+      requireThat(enabled(player),403)
+      requireThat(prices.has(data.sku) && data.rubles === prices.get(data.sku) && data.test === config.sandbox,409)
+      requireThat(!live || accepting(),423)
+      const id = randomUUID()
+      const contact = live ? sealReceipt(config.owner,config,data,id) : null
+      const inserted = await pool.query("INSERT INTO guardians.web_orders(id,shop,sandbox,player,sku,rubles,receipt_box,receipt_tag) " +
+        "SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE EXISTS (SELECT 1 FROM guardians.players WHERE player=$4) " +
+        "ON CONFLICT DO NOTHING RETURNING *",
+        [id,config.shop,config.sandbox,player,data.sku,data.rubles,contact?.box,contact?.tag])
+      const row = inserted.rows[0] || await current(player,data.sku)
+      requireThat(row && row.status !== 'paid',409)
+      if (live && row.id !== id)
+        requireThat(row.receipt_tag === sealReceipt(config.owner,config,data,row.id).tag,422)
+      return sync(row,true)
+    },
+    async notify(data) {
+      requireThat(config?.shop && data.type === 'notification' &&
+        ['payment.succeeded','payment.canceled','refund.succeeded'].includes(data.event),400)
+      const id = data.event === 'refund.succeeded' ? data.object?.payment_id : data.object?.id
+      requireThat(paymentId.test(id || ''),400)
+      const { rows:[order] } = await pool.query(
+        'SELECT * FROM guardians.web_orders WHERE payment_id=$1 AND shop=$2 AND sandbox=$3', [id,config.shop,config.sandbox])
+      // Never trust amount, status, player, or receipt data from an inbound request.
+      if (order) await sync(order,false)
+      return {}
+    },
+  }
+}

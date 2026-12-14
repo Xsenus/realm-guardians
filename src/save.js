@@ -1,5 +1,8 @@
+import { isNew } from './roster.js'
+import { previousStrength } from './tuning.js'
+import { forecast } from './weather.js'
 import { goldPrice } from './holiday.js'
-import { Game, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
+import { Game, health, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
 
 const saveTower = ({ type, id, lvl, timer, mod, discounts }) => ({ type, id, lvl, timer, mod, discounts })
 const saveEnemy = ({ type, d, hp, slow, deep, poison, venom, mark, expose, rewind }) => ({
@@ -39,8 +42,10 @@ export function snapshot(game) {
   })
   return {
     version: 2,
+    balance: 22,
     sale: game.sale,
     waveFrames: game.waveFrames,
+    intermission: game.intermission,
     frames: game.frames,
     builds: game.builds,
     casts: game.casts,
@@ -105,9 +110,10 @@ function readShot(game, s, targets) {
     typeof s.tower === 'number'
       ? game.towers[integer(s.tower, 0, game.towers.length - 1)]
       : readTower(s.tower, game.level.pads)
-  check(type === tower.type && ['archer', 'cannon', 'frost', 'salute'].includes(type))
+  check(type === tower.type && (isNew(type) || ['archer', 'cannon', 'frost', 'salute'].includes(type)))
   // Upgrading while a projectile is in flight does not change its damage.
-  check([1, 2, 3].some((lvl) => lvl <= tower.lvl && towerStats(type, lvl).damage === damage))
+  const lvl = [1, 2, 3].find(rank => rank <= tower.lvl && towerStats(type, rank).damage === damage)
+  check(lvl !== undefined)
   const target = targets[integer(s.target, 0, targets.length - 1)]
   const { x, z, h } = s.origin
   number(x, -20, 20)
@@ -117,7 +123,7 @@ function readShot(game, s, targets) {
   number(time, Number.MIN_VALUE, duration)
   const mod = integer(s.mod ?? 0, 0, 2)
   check(!mod || mod === tower.mod)
-  game.shots.push({ type, tower, mod, target, chain: [target], time, duration, damage, origin: { x, z, h } })
+  game.shots.push({ type, tower, lvl, mod, target, chain: [target], time, duration, damage, origin: { x, z, h } })
 }
 
 export function restore(data, emit = () => {}) {
@@ -133,6 +139,8 @@ export function restore(data, emit = () => {}) {
     for (const key of ['frames', 'builds', 'casts', 'specialties', 'reinforcements'])
       game[key] = integer(data[key] ?? 0, 0, 1e8)
     game.waveFrames = integer(data.waveFrames ?? 0, 0, game.frames)
+    game.event = forecast(level, game.wave)
+    game.intermission = integer(data.intermission ?? 420, 1, 420)
     game.treasury = data.treasury === true
     game.bonusWave = integer(data.bonusWave ?? -1, -1, game.wave)
     game.gold = integer(data.gold, 0, 100000000)
@@ -166,7 +174,10 @@ export function restore(data, emit = () => {}) {
       const enemy = game.enemies.at(-1)
       enemy.d = number(d, 0, game.road.len)
       ;[enemy.x, enemy.z] = game.road.at(d)
-      enemy.hp = number(hp, -4000, enemy.max)
+      const old = data.balance == null && previousStrength[level.index]
+      const max = old ? health(type, level.index, game.wave, old) : enemy.max
+      enemy.hp = number(hp, -4000, max)
+      if (old && hp > 0) enemy.hp = (hp / max) * enemy.max
       enemy.slow = number(slow, -300, 2.05)
       enemy.deep = number(deep ?? 0, 0, 2.05)
       enemy.poison = number(poison ?? 0, 0, 3)
