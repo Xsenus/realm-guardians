@@ -10,7 +10,7 @@ export default ({ mode }) => ({
   server: { allowedHosts },
   preview: { allowedHosts },
   build: {
-    outDir: mode.startsWith('yandex') || mode === 'vk' ? 'build/' + mode : 'dist',
+    outDir: mode.startsWith('yandex') || ['vk', 'android'].includes(mode) ? 'build/' + mode : 'dist',
     // The self-contained offline build inlines the single JS entry with Three.js.
     chunkSizeWarningLimit: 750,
   },
@@ -19,6 +19,10 @@ export default ({ mode }) => ({
       name: 'distribution',
       apply: 'build',
       transformIndexHtml(html) {
+        if (mode === 'android') {
+          const policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+          return html.replace('<head>', '<head>\n    <meta http-equiv="Content-Security-Policy" content="' + policy + '">')
+        }
         if (mode === 'vk') return html.replace('<head>', '<head>\n    <meta name="referrer" content="no-referrer">')
         if (!mode.startsWith('yandex')) return html
         return html.replace('<head>', '<head>\n    <script src="/sdk.js"></script>')

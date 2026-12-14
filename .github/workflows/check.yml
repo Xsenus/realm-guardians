@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main]
+    branches: [main, feature/android-rustore]
   workflow_dispatch:
 
 permissions:
@@ -38,3 +38,41 @@ jobs:
         run: |
           git diff --exit-code --stat
           test -z "$(git ls-files --others --exclude-standard dist)"
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies and prepare Android SDK
+        shell: bash
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Verify offline Android web bundle
+        run: |
+          npm run android:sync
+          npm run test:android
+          ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+          npm run test:android:smoke
+        env:
+          REQUIRE_ANDROID_BUILD: '1'
+          CHROMIUM: bundled
+      - name: Build Android APK and unsigned AAB
+        working-directory: android
+        run: bash ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease
+      - name: Preserve build artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: realm-guardians-android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
