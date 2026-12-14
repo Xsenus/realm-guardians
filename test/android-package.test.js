@@ -15,6 +15,7 @@ test('Android ships its own local origin and no remote start URL', () => {
   assert.doesNotMatch(native, /<uses-permission/)
   assert.match(native, /android:usesCleartextTraffic="false"/)
   assert.match(native, /android:screenOrientation="sensorLandscape"/)
+  assert.match(native, /android:appCategory="game"/)
   assert.match(native, /android:glEsVersion="0x00030000"/)
   assert.match(build, new RegExp('applicationId "' + config.appId.replaceAll('.', '\\.') + '"'))
 })

@@ -154,6 +154,9 @@ for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scrip
 # copied WebView assets, Gradle caches, Android Studio files, build output or signing keys.
 entries.extend([
     'capacitor.config.json', 'docs/RUSTORE.md',
+    'promo/rustore/START.md', 'promo/rustore/listing.json', 'promo/rustore/review.md',
+    'promo/rustore/icon.png', 'promo/rustore/screenshots/01-menu.jpg',
+    'promo/rustore/screenshots/02-battle.jpg', 'promo/rustore/screenshots/03-campaign.jpg',
     'android/.gitignore', 'android/build.gradle', 'android/variables.gradle',
     'android/settings.gradle', 'android/capacitor.settings.gradle', 'android/gradle.properties',
     'android/gradlew', 'android/gradlew.bat', 'android/gradle/wrapper/gradle-wrapper.properties',

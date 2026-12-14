@@ -1291,6 +1291,7 @@ window.addEventListener('keydown', (e) => {
 let last = performance.now()
 let checkpoint = last
 async function boot() {
+  if (androidGame) await import('./vk.css')
   platform = await initPlatform((paused) => {
     suspended = paused
     setSound(!muted && !suspended)
