@@ -60,10 +60,10 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
       `<button id="copyKey" class="button">${tr('Скопировать код входа', 'Copy sign-in code')}</button><button id="signOut" class="button">${tr('Выйти в гостевой профиль', 'Switch to a guest profile')}</button>`
     : (a.providers?.length ? `<p>${tr('Также можно сохранить игру без соцсетей и входить по личному коду.', 'You can also save without social networks and sign in with a personal code.')}</p>` :
       `<p>${tr('Облачное сохранение даёт код для игры на другом устройстве.', 'Cloud saves give you a code to play on another device.')}</p>`) +
-      `<button id="enableCloud" class="button primary">${tr('Сохранить в облаке', 'Save to cloud')}</button>` +
+      `<button id="enableCloud" class="button primary">${tr('Создать облачный профиль', 'Create cloud profile')}</button>` +
       `<details><summary>${tr('У меня уже есть код входа', 'I have a sign-in code')}</summary><p>${tr('Откроется другой профиль. Гостевой прогресс останется в браузере.', 'Another profile will open. Your guest progress stays in this browser.')}</p>` +
-      `<input id="loginCode" type="password" autocomplete="off" placeholder="${tr('Личный код', 'Personal code')}" maxlength="32" aria-label="${tr('Личный код', 'Personal code')}">` +
-      `<button id="login" class="button">${tr('Войти по коду', 'Sign in with code')}</button></details>` : ''
+      `<form id="restoreCode" autocomplete="off"><input id="loginCode" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${tr('32 символа', '32 characters')}" aria-label="${tr('Личный код', 'Personal code')}">` +
+      `<button id="login" class="button" type="submit">${tr('Войти по коду', 'Sign in with code')}</button><div id="codeNotice" role="status"></div></form></details>` : ''
   show('cabinet', tr('Профиль игрока', 'Player profile'), provider + ' · ID ' + a.label,
     '<div class="profileSummary"><div class="identity">' + shield + '<div><strong>' + tiers[tier] + '</strong>' +
     `<form id="rename"><input id="nick" maxlength="18" autocomplete="off" aria-label="${tr('Имя игрока', 'Player name')}" placeholder="${tr('Ваше имя', 'Your name')}">` +
@@ -144,20 +144,27 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
     }
   } else {
     const connect = async (code) => {
+      if ($('#login').disabled) return
+      const notice = code === null ? feedback : $('#codeNotice')
       if (code !== null && !/^[a-zA-Z0-9_-]{32}$/.test(code)) {
-        feedback.textContent = tr('Проверьте код из 32 символов.', 'Check your 32-character code.')
+        notice.textContent = tr('Нужен личный код из 32 символов. ID игрока для входа не подходит.', 'Enter your 32-character sign-in code. Your player ID cannot be used here.')
+        $('#loginCode').focus()
         return
       }
       $('#enableCloud').disabled = $('#login').disabled = true
-      feedback.textContent = tr('Соединение с облаком…', 'Connecting to the cloud…')
+      notice.textContent = tr('Соединение с облаком…', 'Connecting to the cloud…')
       try {
         await a.connect(profile(), code)
-      } catch {
-        feedback.textContent = tr('Подключение не удалось. Проверьте связь, код и разрешение сохранять данные сайта.', 'Connection failed. Check your connection, code and site storage permissions.')
+      } catch (error) {
+        notice.textContent = error.status === 401 ? tr('Код не найден. Скопируйте его в исходном профиле.', 'Code not found. Copy it from the original profile.') :
+          tr('Подключение не удалось. Проверьте связь и разрешение сохранять данные сайта.', 'Connection failed. Check your connection and site storage permissions.')
         if (feedback.isConnected) $('#enableCloud').disabled = $('#login').disabled = false
       }
     }
     $('#enableCloud').onclick = () => connect(null)
-    $('#login').onclick = () => connect($('#loginCode').value.trim())
+    $('#restoreCode').onsubmit = e => {
+      e.preventDefault()
+      connect($('#loginCode').value.trim())
+    }
   }
 }

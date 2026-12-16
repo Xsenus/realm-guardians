@@ -47,6 +47,7 @@ for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.ym
 guide = project.read('PUBLISHING.md').decode()
 chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
 assert 'docs/publishing/template.md' in chapters
+assert 'docs/publishing/accounts.md' in chapters
 assert chapters <= set(project.namelist()), chapters - set(project.namelist())
 for z in [kit, project, deploy, assets]:
     for f in z.infolist():

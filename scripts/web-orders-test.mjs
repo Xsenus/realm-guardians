@@ -98,6 +98,12 @@ export async function testWebsiteOrders(pool,browser,token,scope) {
     const session=await post('session')
     assert.ok(!JSON.stringify(session).includes(order.email))
     assert.deepEqual(session.owned,['tower_pass'])
+    const history = await post('purchases',{history:true})
+    assert.equal(history.test,false)
+    assert.equal(history.items.length,1)
+    assert.deepEqual(Object.keys(history.items[0]).sort(),['created','provider','rubles','sku','status'])
+    assert.equal(history.items[0].status,'paid')
+    assert.equal(history.items[0].rubles,599)
     await post('checkout',order,409)
     await post('receipts',{sent:id},200,owner)
     assert.deepEqual((await orders()).items,[])
@@ -105,6 +111,7 @@ export async function testWebsiteOrders(pool,browser,token,scope) {
     p.refunded_amount=p.amount
     await post('notify',{type:'notification',event:'refund.succeeded',object:{payment_id:p.id}})
     assert.deepEqual((await post('session')).owned,[])
+    assert.equal((await post('purchases',{history:true})).items[0].status,'refunded')
     console.log('Website sales fixture: guest, mobile checkout, payment verification, owner-only sealed contact, deletion, refund OK')
   } finally {
     await page.close()

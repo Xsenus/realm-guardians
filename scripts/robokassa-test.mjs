@@ -54,6 +54,12 @@ export async function testRobokassa(pool,browser) {
       return {token,scope:createHash('sha256').update(token).digest('hex')}
     }
     player = await create()
+    // The historical list is owner-managed and remains enforced on inserts.
+    await assert.rejects(pool.query(
+      "INSERT INTO guardians.web_orders(id,shop,sandbox,player,sku,rubles) VALUES ($1,'123456',true,$2,'tower_pass',1)",
+      [randomUUID(),'web:'+player.scope]),{code:'23503',constraint:'web_orders_product_check'})
+    assert.equal((await pool.query(
+      "SELECT has_table_privilege(current_user,'guardians.web_prices','INSERT,UPDATE,DELETE') AS writable")).rows[0].writable,false)
     const other = await create()
     test.RG_RK_TEST_PROFILE = player.scope
     assert.throws(()=>paymentConfig({...test,RG_RK_TEST_PASSWORD2:live.RG_RK_LIVE_PASSWORD2}))
@@ -82,6 +88,12 @@ export async function testRobokassa(pool,browser) {
     await pool.query("INSERT INTO guardians.web_orders(id,shop,sandbox,player,sku,rubles,payment_id,status) "+
       "VALUES ($1,'123456',false,$2,'campaign_pass',999,$3,'paid')",[randomUUID(),'web:'+player.scope,randomUUID()])
     assert.deepEqual((await site.post('session')).owned,['campaign_pass'])
+    const trialHistory = await trial.post('purchases',{history:true})
+    assert.equal(trialHistory.test,true)
+    assert.deepEqual(trialHistory.items.map(i => i.provider),['robokassa'])
+    assert.deepEqual((await site.post('purchases',{history:true})).items.map(i => i.provider),['yookassa'])
+    assert.deepEqual((await site.post('purchases',{history:true},200,other)).items,[])
+    await site.post('purchases',{history:true},401,null)
     await site.post('checkout',{...order,sku:'campaign_pass',rubles:999},409)
     const pay = 'https://auth.robokassa.ru/Merchant/Index.aspx'
     await page.route('**/*',route=>{

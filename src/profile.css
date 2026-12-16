@@ -69,6 +69,16 @@ body #alert:not([hidden]) ~ #toast { top: 13.7rem; }
 .cabinet a { color: #ffdc7a; text-decoration: underline; }
 .cabinet summary {cursor:pointer;color:#ffdc7a;padding:.8rem 0;}
 .cabinet details {padding-bottom:.6rem;}
+.cabinet .purchaseHistory { margin:.25rem 0 .8rem; border-block:1px solid #ffffff26; padding:0; }
+.purchaseHistory article {
+  display:grid; grid-template-columns:1fr auto; gap:.3rem .7rem; text-align:left;
+  background:#10173388; padding:.85rem; border-radius:.85rem; margin:0 0 .5rem;
+}
+.purchaseHistory article b {color:var(--gold);white-space:nowrap}
+.purchaseHistory article span {grid-column:1/-1;color:#c4d4f9;font:800 max(.95rem,14px) Nunito;}
+.cabinet .purchaseHistory button, .cabinet #login {margin:.65rem auto;}
+.cabinet #codeNotice:not(:empty) {color:#ffdc7a; margin-bottom:.6rem;}
+.cabinet #copyKey, .cabinet #signOut {display:block; margin:.65rem auto;}
 .signins { margin:1rem 0; padding:1rem; background:#10173388; border-radius:1rem; }
 .signins strong {color:var(--gold);}
 .webCheckout {text-align:left;line-height:1.4}
