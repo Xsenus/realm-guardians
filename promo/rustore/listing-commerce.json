@@ -21,7 +21,8 @@
   "requiresAccount": false,
   "ageCandidate": "6+",
   "contentMarks": "Внутриигровые покупки и реклама. Перед отправкой проверить возраст с учётом содержания игры и рекламных материалов.",
-  "privacyPolicy": null,
+  "privacyPolicy": "https://strazhi-rubezha.ru/api/rustore/privacy",
+  "purchaseTerms": "https://strazhi-rubezha.ru/api/rustore/terms",
   "supportContact": null,
-  "beforeSubmission": "Заполнить контакты и политику, сверить маркировку и платёжные решения, приложить снимки релизной версии, проверить ключ и номер сборки. Не загружать demo и test."
+  "beforeSubmission": "Указать контакт поддержки из настроек издателя, проверить обе ссылки, маркировку и платёжные решения, приложить снимки релизной версии, проверить ключ и номер сборки. Не загружать demo и test."
 }

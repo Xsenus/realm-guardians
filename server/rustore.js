@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { androidRubles, quantity } from '../src/products.js'
 import { requireThat } from './auth.js'
+import { receiptEmail } from './receipts.js'
 
 const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const root = 'https://strazhi-rubezha.ru/api/rustore/'
@@ -75,20 +76,6 @@ export function androidShop(db, config, payments) {
     return root + 'pay#' + key
   }
   return {
-    terms(res) {
-      requireThat(policy,404)
-      const {operator,contact} = config.publisher
-      res.setHeader('Content-Type','text/plain; charset=utf-8')
-      res.end([
-        'Стражи рубежа · Android · условия покупки rustore-1',
-        policy.mode === 'test' ? 'Тестовая касса. Реальных списаний нет.' : 'Разовая покупка за рубли без подписки.',
-        'Продавец — '+operator+'. По вопросам оплаты, возврата и персональных данных пишите на '+contact+'.',
-        'Состав покупки и итоговая сумма указаны перед оплатой. Проверьте сумму в браузере. Платёжные данные вводятся у оператора платежа. Игра не получает данные карты.',
-        'После подтверждения оплаты сервером нажмите «Восстановить покупки». Постоянные права и остаток резерва привязаны к коду покупок Android. Карты и ход боя хранятся локально. Перенесённые в бой монеты действуют до окончания боя.',
-        'Сохраните секретный код отдельно. С ним можно расходовать резерв. Для обращения достаточно номера платежа, суммы и даты. Не присылайте код покупок и данные карты. Возврат отменяет соответствующую покупку. Если часть монет уже использована, потребуется сверка.',
-        'Для выдачи и восстановления хранятся хеш кода, сведения о заказах и переводах в бой. Почта нужна для чека. При выборе Робокассы адрес передаётся ей, при оплате через ЮKassa он хранится в зашифрованном виде до отметки об отправке чека или отмены. Для исправления или удаления данных обратитесь к продавцу.',
-      ].join('\n\n'))
-    },
     async browserReturn(body) {
       const fields = new URLSearchParams(body)
       const id = fields.get('Shp_order')
@@ -135,6 +122,8 @@ export function androidShop(db, config, payments) {
       requireThat(data.provider === route.provider && data.test === route.test && route.accepting &&
         typeof data.sku === 'string' && Object.hasOwn(androidRubles,data.sku) && data.rubles === androidRubles[data.sku] &&
         data.terms === 'rustore-1' && data.savedCode === true,409)
+      // Reject bad contact details before creating a profile, also in test mode.
+      receiptEmail(data,'rustore-1')
       const before = await inventory(db,player)
       requireThat(!before.owned.includes(data.sku) && !(before.refundReview && quantity(data.sku)),409)
       await db.query('INSERT INTO guardians.players(player) VALUES($1) ON CONFLICT DO NOTHING',[player])
