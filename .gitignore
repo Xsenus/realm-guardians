@@ -1,4 +1,5 @@
 node_modules/
+/publication/
 release/*
 !release/TowerDefense.html
 !release/game.zip

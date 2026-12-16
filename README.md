@@ -10,7 +10,7 @@
 
 ## Что открыть
 
-**[Как опубликовать новую игру](https://github.com/Xsenus/realm-guardians/blob/main/PUBLISHING.md)** · Яндекс Игры, VK Games, Одноклассники и сайт. Внутри — требования к карточкам, размеры медиа, проверка SDK и платежей, шаблон выпуска и примеры заполнения.
+**[Как опубликовать новую игру](PUBLISHING.md)** · Яндекс Игры, VK Games, Одноклассники, сайт и RuStore. [Папки, архивы и проверка комплекта](docs/publishing/kit.md) · [Графика и видео](docs/publishing/assets.md) · [Android и РСЯ](docs/publishing/rustore.md) · [Паспорт выпуска](docs/publishing/template.md).
 
 | Где играть | Что использовать | Прогресс и покупки |
 | --- | --- | --- |
