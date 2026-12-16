@@ -1,3 +1,4 @@
+import { tr } from './locale.js'
 // Required number of different completed maps for building, level II and level III.
 export const unlocks = {
   archer:[0,0,0], cannon:[0,0,0], frost:[0,1,2], storm:[0,3,4],
@@ -17,32 +18,32 @@ export function rewardsAt(clears) {
   })
 }
 export const newStats = {
-  grove: { name:'Терн', cost:100, range:3.25, damage:21, delay:1.08, color:'#87ed67',
-    desc:'Семя опутывает цель корнями и замедляет её на 70% на 1 с' },
-  gale: { name:'Вихрь', cost:125, range:3.78, damage:33, delay:1.28, color:'#76faff',
-    desc:'Серпы ветра задевают врагов на 3 единицы пути позади цели с силой 65%' },
-  bell: { name:'Звон', cost:130, range:3.66, damage:41, delay:1.42, color:'#ffd05c',
-    desc:'Звуковая волна бьёт цель и врагов в кольце на расстоянии от 0,8 до 2,3 от неё' },
-  tide: { name:'Прилив', cost:145, range:4.1, damage:38, delay:1.2, color:'#62bbff',
-    desc:'Волна наносит двойной урон на последней трети пути к замку' },
-  wisp: { name:'Огонёк', cost:140, range:3.8, damage:26, delay:0.88, color:'#83ffce',
-    desc:'Дух летит к самому быстрому врагу. Попадание ускоряет возврат метеорита на 0,35 с' },
-  lotus: { name:'Лотос', cost:160, range:3.6, damage:36, delay:1.02, color:'#ff8ad4',
-    desc:'Лепестки наносят ещё 40% урона за каждый эффект на цели — яд, холод или метку' },
-  phoenix: { name:'Феникс', cost:185, range:4.22, damage:66, delay:1.57, color:'#ff8250',
-    desc:'Ищет раненых. Если цель погибла, вспышка наносит 120% урона в радиусе 1,9' },
-  void: { name:'Бездна', cost:205, range:4.45, damage:65, delay:1.84, color:'#cf91ff',
-    desc:'Ищет самого живучего. Сфера отнимает дополнительно 5% текущего здоровья, не больше базового урона' },
+  grove: { name:tr('Терн', 'Thorn'), cost:100, range:3.25, damage:21, delay:1.08, color:'#87ed67',
+    desc:tr('Семя опутывает цель корнями и замедляет её на 70% на 1 с', 'Roots slow the target by 70% for 1s') },
+  gale: { name:tr('Вихрь', 'Gale'), cost:125, range:3.78, damage:33, delay:1.28, color:'#76faff',
+    desc:tr('Серпы ветра задевают врагов на 3 единицы пути позади цели с силой 65%', 'Wind blades hit enemies up to 3 units behind the target for 65% damage') },
+  bell: { name:tr('Звон', 'Bell'), cost:130, range:3.66, damage:41, delay:1.42, color:'#ffd05c',
+    desc:tr('Звуковая волна бьёт цель и врагов в кольце на расстоянии от 0,8 до 2,3 от неё', 'Hits the target and enemies in a ring 0.8 to 2.3 units away') },
+  tide: { name:tr('Прилив', 'Tide'), cost:145, range:4.1, damage:38, delay:1.2, color:'#62bbff',
+    desc:tr('Волна наносит двойной урон на последней трети пути к замку', 'Deals double damage on the final third of the road') },
+  wisp: { name:tr('Огонёк', 'Wisp'), cost:140, range:3.8, damage:26, delay:0.88, color:'#83ffce',
+    desc:tr('Дух летит к самому быстрому врагу. Попадание ускоряет возврат метеорита на 0,35 с', 'Targets the fastest enemy. Each hit cuts Meteor’s cooldown by 0.35s') },
+  lotus: { name:tr('Лотос', 'Lotus'), cost:160, range:3.6, damage:36, delay:1.02, color:'#ff8ad4',
+    desc:tr('Лепестки наносят ещё 40% урона за каждый эффект на цели — яд, холод или метку', 'Deals 40% more damage for each effect on the target — poison, frost or a mark') },
+  phoenix: { name:tr('Феникс', 'Phoenix'), cost:185, range:4.22, damage:66, delay:1.57, color:'#ff8250',
+    desc:tr('Ищет раненых. Если цель погибла, вспышка наносит 120% урона в радиусе 1,9', 'Hunts wounded enemies. A killing blow deals 120% damage within 1.9 units') },
+  void: { name:tr('Бездна', 'Void'), cost:205, range:4.45, damage:65, delay:1.84, color:'#cf91ff',
+    desc:tr('Ищет самого живучего. Сфера отнимает дополнительно 5% текущего здоровья, не больше базового урона', 'Targets the healthiest enemy. Adds 5% of its current health as damage, capped at base damage') },
 }
 export const newMods = {
-  grove:[['Чаща','Корни замедляют и соседей в радиусе 1,65'],['Колючки','Тройной урон уже замедленной цели']],
-  gale:[['Шквал','След ветра тянется на 5,5 вдоль дороги'],['Смерч','Отбрасывает главную цель на 1,2. Для вожака — 0,3. Откат раз в 3 с']],
-  bell:[['Хор','Волна заполняет всё кольцо, включая центр'],['Набат','За каждого врага в кольце цель получает ещё 35% урона, до +140%']],
-  tide:[['Пена','Прилив начинается уже на середине пути'],['Цунами','В конце пути бьёт и соседей в радиусе 1,65']],
-  wisp:[['Комета','Попадание возвращает 0,8 с перезарядки'],['Погоня','Двойной урон лисам и колдунам']],
-  lotus:[['Цветение','Лепестки задевают до трёх соседних целей с силой 60%'],['Нектар','Бонус за каждый эффект растёт с 40% до 80%']],
-  phoenix:[['Пепел','Вспышка охватывает радиус 2,8'],['Возрождение','При выжившей цели соседи получают 60% урона']],
-  void:[['Горизонт','Предел дополнительного урона повышен до 200%'],['Затмение','Передаёт половину силы удара двум ближайшим врагам']],
+  grove:[[tr('Чаща', 'Thicket'),tr('Корни замедляют и соседей в радиусе 1,65', 'Roots also slow enemies within 1.65 units')],[tr('Колючки', 'Briars'),tr('Тройной урон уже замедленной цели', 'Triple damage to targets already slowed')]],
+  gale:[[tr('Шквал', 'Squall'),tr('След ветра тянется на 5,5 вдоль дороги', 'Wind blades travel 5.5 units along the road')],[tr('Смерч', 'Twister'),tr('Отбрасывает главную цель на 1,2. Для вожака — 0,3. Откат раз в 3 с', 'Pushes the target back 1.2 units, or 0.3 for bosses. Cooldown is 3s')]],
+  bell:[[tr('Хор', 'Choir'),tr('Волна заполняет всё кольцо, включая центр', 'Hits the entire area inside the ring as well')],[tr('Набат', 'Alarm'),tr('За каждого врага в кольце цель получает ещё 35% урона, до +140%', 'The target takes 35% extra damage per enemy in the ring, up to 140% extra')]],
+  tide:[[tr('Пена', 'Foam'),tr('Прилив начинается уже на середине пути', 'Double damage starts halfway down the road')],[tr('Цунами', 'Tsunami'),tr('В конце пути бьёт и соседей в радиусе 1,65', 'Near the end of the road, also hits enemies within 1.65 units')]],
+  wisp:[[tr('Комета', 'Comet'),tr('Попадание возвращает 0,8 с перезарядки', 'Each hit cuts Meteor’s cooldown by 0.8s')],[tr('Погоня', 'Pursuit'),tr('Двойной урон лисам и колдунам', 'Double damage to foxes and mages')]],
+  lotus:[[tr('Цветение', 'Blossom'),tr('Лепестки задевают до трёх соседних целей с силой 60%', 'Hits up to three nearby enemies for 60% damage')],[tr('Нектар', 'Nectar'),tr('Бонус за каждый эффект растёт с 40% до 80%', 'Raises the bonus per effect from 40% to 80%')]],
+  phoenix:[[tr('Пепел', 'Ashes'),tr('Вспышка охватывает радиус 2,8', 'Increases the blast radius to 2.8')],[tr('Возрождение', 'Rebirth'),tr('При выжившей цели соседи получают 60% урона', 'If the target survives, nearby enemies take 60% damage')]],
+  void:[[tr('Горизонт', 'Horizon'),tr('Предел дополнительного урона повышен до 200%', 'Raises the bonus damage cap to 200%')],[tr('Затмение', 'Eclipse'),tr('Передаёт половину силы удара двум ближайшим врагам', 'Hits the two nearest enemies for half damage')]],
 }
 export const flights = {grove:.34,gale:.26,bell:.31,tide:.4,wisp:.29,lotus:.43,phoenix:.49,void:.52}
 export const isNew = type => Object.hasOwn(newStats,type)

@@ -15,7 +15,7 @@ window.YaGames = {
   async init(){
     calls.push('init')
     return {
-      serverTime:()=>Date.UTC(2027,0,2),environment:{i18n:{get lang(){calls.push('lang');return 'ru'}}},
+      serverTime:()=>Date.UTC(2027,0,2),environment:{i18n:{get lang(){calls.push('lang');return new URLSearchParams(location.search).get('lang') || 'ru'}}},
       on(event, fn){ handlers[event] = fn },
       features:{
         LoadingAPI:{ ready(){calls.push(document.getElementById('boot') ? 'too early' : 'ready')} },
@@ -76,6 +76,12 @@ try {
   assert.deepEqual(await log(), ['init', 'lang', 'ready'])
   assert.ok(await page.isVisible('.pause'))
   assert.deepEqual(await readSave(), before)
+  await page.goto('http://games.test/index.html?lang=en')
+  await done()
+  assert.deepEqual(await log(), ['init', 'lang', 'ready'])
+  assert.equal(await page.title(), 'Wardens of the Frontier')
+  assert.match(await page.innerText('.pause'), /Resume/)
+  assert.deepEqual(await readSave(), before, 'switching the portal language changed the saved battle')
   await page.click('.pause .primary')
   await page.waitForFunction(() => window.calls.at(-1) === 'start')
   await page.setViewportSize({ width: 390, height: 844 })
