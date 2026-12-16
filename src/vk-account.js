@@ -23,6 +23,7 @@ function votes(n) {
 }
 
 const webKey = 'realm-web-key'
+const profileNotice = 'realm-web-notice'
 const cloud = (method, data, token, scope) => post(method, data, token, 'web', scope)
 
 export class WebAccount extends Account {
@@ -57,6 +58,11 @@ export class WebAccount extends Account {
         try { localStorage.setItem(webKey,token) } catch {}
       }
       this.options = await options
+      try {
+        const notice = sessionStorage.getItem(profileNotice)
+        sessionStorage.removeItem(profileNotice)
+        if (session && !this.result && !this.returning && ['created','restored'].includes(notice)) this.result = notice
+      } catch {}
       this.providers = this.options?.providers || []
       this.linked = session?.linked || []
       this.scope = session?.scope
@@ -94,14 +100,22 @@ export class WebAccount extends Account {
     if (!this.secure) throw Error('HTTPS required')
     localStorage.setItem('realm-storage-test', '1')
     localStorage.removeItem('realm-storage-test')
+    const notice = code ? 'restored' : 'created'
     if (code) await cloud('session', {}, code)
     else code = (await cloud('create', { profile })).token
     localStorage.setItem(webKey, code)
+    try { sessionStorage.setItem(profileNotice,notice) } catch {}
     this.active = false
     location.reload()
   }
   rank() {
     return cloud('rank', {}, this.key, this.scope)
+  }
+  async purchaseHistory() {
+    if (!this.player || !this.scope || !this.active) throw Error('Unavailable')
+    const history = await cloud('purchases',{ history:true },this.key,this.scope)
+    if (history.test !== (this.checkout && !this.live)) throw Error('Store changed')
+    return history.items
   }
   async identify(provider, profile) {
     const mode = this.player ? 'link' : 'login'

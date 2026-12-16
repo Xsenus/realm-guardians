@@ -20,9 +20,9 @@ export function webOffers(a) {
   const status = test ? 'Тестовый магазин · без списаний' :
     !a.live ? 'Оплата пока недоступна.' : !a.checkout ? 'Покупки сохраняются в облачном профиле сайта.' :
       a.accepting ? 'Разовая оплата через '+provider(a)+' · без подписки' : 'Сейчас приём новых заказов закрыт.'
-  const buy = (sku,id,price) => !a.checkout ? '' : a.owned.has(sku) ?
+  const buy = (sku,id,price) => a.owned.has(sku) ?
     '<p class="storeMode">✓ ' + (test ? 'Тестовый доступ' : 'Куплено') + '</p>' :
-    (test || a.accepting) ? '<button class="button primary" id="'+id+'">'+(test ? 'Тест покупки' : 'Купить')+' · '+price+' ₽</button>' : ''
+    a.checkout && (test || a.accepting) ? '<button class="button primary" id="'+id+'">'+(test ? 'Тест покупки' : 'Купить')+' · '+price+' ₽</button>' : ''
   return `<p class="storeMode">${status}</p>
     ${a.live && !a.checkout ? '<button id="webProfile" class="button primary">Открыть профиль</button><p>Сохраните игру в облаке или войдите по коду.</p>' : ''}
     <section class="passPreview"><div class="passArt">${icon('map')}</div><h3>Все главы навсегда</h3><strong>${passRubles} ₽</strong>

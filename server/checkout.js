@@ -5,6 +5,9 @@ import { requireThat } from './auth.js'
 import { passRubles, towerRubles } from '../src/products.js'
 
 const prices = new Map([['campaign_pass',passRubles],['tower_pass',towerRubles]])
+// The catalogue is for new checkouts. Existing orders have a price snapshot
+// constrained by the database, including previously published prices.
+const validOrder = o => prices.has(o.sku) && Number.isSafeInteger(o.rubles) && o.rubles > 0
 const returnUrl = 'https://strazhi-rubezha.ru/#web-purchase'
 const paymentId = /^[a-f0-9-]{32,40}$/i
 
@@ -34,6 +37,8 @@ export function checkoutService(pool, config, request = fetch) {
   const rk = config?.rk
   const active = rk?.mode === 'live'
   const useRK = player => active || Boolean(rk?.sandbox && player === rk.tester)
+  const testShop = player => useRK(player) ? (rk.sandbox ? rk.shop : null) :
+    (yk.enabled(player) && !yk.live ? config.shop : null)
   return {
     ...yk,
     live:active || yk.live,
@@ -45,21 +50,32 @@ export function checkoutService(pool, config, request = fetch) {
       if (useRK(player)) return startRobokassa(pool,rk,player,data,prices)
       return yk.begin(player,data)
     },
+    async history(player) {
+      const shop = testShop(player)
+      const { rows } = await pool.query(
+        "SELECT sku,rubles,status,created_at AS created, " +
+        "CASE WHEN shop LIKE 'rk:%' THEN 'robokassa' ELSE 'yookassa' END AS provider " +
+        "FROM guardians.web_orders WHERE player=$1 AND sandbox=$2 AND (NOT sandbox OR shop=$3) " +
+        "ORDER BY created_at DESC,id DESC LIMIT 20", [player,Boolean(shop),shop])
+      return { test:Boolean(shop), items:rows.filter(validOrder) }
+    },
     async access(player,refresh = false) {
       const robot = useRK(player)
-      const test = robot && rk.sandbox
-      if (!robot && !yk.live) return yk.access(player,refresh)
+      const shop = testShop(player)
+      const test = Boolean(shop)
+      if (!robot && test) return yk.access(player,refresh)
       // During migration continue verifying earlier YooKassa purchases, including refunds.
       // Test profiles have their own isolated inventory.
       if (refresh && !test && yk.live) await yk.access(player,true)
       const { rows } = await pool.query(
         "SELECT status,sku,rubles FROM guardians.web_orders WHERE player=$1 AND sandbox=$2 " +
         "AND (NOT sandbox OR shop=$3) AND status IN ('paid','pending','creating')",
-        [player,test,rk?.shop])
+        [player,test,shop])
+      const owned = rows.filter(o => o.status === 'paid' && validOrder(o)).map(o => o.sku)
+      if (!robot && !yk.live) return { checkout:false,owned }
       const status = ['pending','creating','paid'].find(s => rows.some(o => o.status === s))
       return { checkout:true, provider:robot ? 'robokassa':'yookassa', live:!test,
-        accepting:robot || yk.accepting(),status:status || 'none',
-        owned:rows.filter(o => o.status === 'paid' && prices.get(o.sku) === o.rubles).map(o => o.sku) }
+        accepting:robot || yk.accepting(),status:status || 'none',owned }
     },
   }
 }
@@ -94,7 +110,8 @@ function yookassaService(pool, config, request) {
     return payment
   }
   async function sync(order, create) {
-    requireThat(enabled(order.player) && order.shop === config.shop && order.sandbox === config.sandbox && order.rubles === prices.get(order.sku),403)
+    requireThat(enabled(order.player) && order.shop === config.shop && order.sandbox === config.sandbox && validOrder(order),403)
+    if (create) requireThat(order.rubles === prices.get(order.sku),409)
     if (!order.payment_id) {
       requireThat(create,409)
       // Never recreate an ambiguous charge beyond the provider's idempotency window.
