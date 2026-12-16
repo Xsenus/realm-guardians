@@ -68,6 +68,7 @@ def run():
     else:
         raise RuntimeError('Android did not finish booting')
     shell('wm', 'dismiss-keyguard')
+    shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     if shell('settings', 'get', 'global', 'airplane_mode_on') != '1':
         raise RuntimeError('Airplane mode was not enabled')
