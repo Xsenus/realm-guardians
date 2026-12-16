@@ -69,6 +69,9 @@ def run(phase):
     else:
         raise RuntimeError('Android did not finish booting')
     shell('wm', 'dismiss-keyguard')
+    if phase == 'play':
+        shell('wm', 'size', '720x1280')
+        shell('wm', 'density', '280')
     shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     if shell('settings', 'get', 'global', 'airplane_mode_on') != '1':
