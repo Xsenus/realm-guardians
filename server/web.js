@@ -51,7 +51,14 @@ export async function web(db, req, path, data, res, identity, payments, publishe
     if (payments.live) requireThat(req.headers['x-rg-profile'] === player.slice(4),409)
     return payments.begin(player,data)
   }
-  if (path === '/api/web/purchases') return payments.access(player,true)
+  if (path === '/api/web/purchases') {
+    if (data.history === true) {
+      requireThat(main,403)
+      requireThat(req.headers['x-rg-profile'] === player.slice(4),409)
+      return payments.history(player)
+    }
+    return payments.access(player,true)
+  }
   if (path === '/api/web/save') {
     requireThat(Number.isSafeInteger(data.revision) && data.revision >= 0)
     const { rows: [row] } = await db.query('UPDATE guardians.players SET profile=$2, revision=revision+1,' +

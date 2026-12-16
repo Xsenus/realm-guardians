@@ -1,3 +1,4 @@
+import { tr, language, gameTitle } from './locale.js'
 import { unlocks, rewardsAt, towerOrder } from './roster.js'
 import { displayTower, stopPreview } from './preview.js'
 import { holiday, seasonalCatalog } from './holiday.js'
@@ -37,15 +38,20 @@ for (const event of ['contextmenu', 'dragstart', 'selectstart']) {
 }
 
 const $ = (s) => document.querySelector(s)
+document.documentElement.lang = language
+document.title = gameTitle
+$('#boot strong').textContent = gameTitle
+$('#boot span').textContent = tr('Загрузка карты…', 'Loading map…')
 const canvas = $('#game')
+canvas.setAttribute('aria-label', tr('Игровое поле', 'Battlefield'))
 let view
 try {
   view = new View(canvas)
 } catch (error) {
   $('#boot span').textContent =
     androidGame
-      ? 'Для игры нужен WebGL 2. Обновите Android System WebView (или Chrome). Если это не поможет, устройство не поддерживает игру.'
-      : 'Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.'
+      ? 'Для игры нужен WebGL 2. Обновите Android System WebView или Chrome. Если это не поможет, устройство не поддерживает игру.'
+      : tr('Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.', 'This game requires WebGL 2. Enable hardware acceleration or try a different browser.')
   $('#boot i').remove()
   throw error
 }
@@ -67,10 +73,10 @@ const back = [
 ]
 const hotkeys = '1234567890-='
 const compact = matchMedia('(max-aspect-ratio: 6/5), (max-width: 700px)')
-const close = '<button aria-label="Закрыть" class="x">' + icon('close') + '</button>'
+const close = `<button aria-label="${tr('Закрыть', 'Close')}" class="x">` + icon('close') + '</button>'
 function card(k) {
   const i = types.indexOf(k) // Shortcuts and illustration sizes belong to the tower, not its tray slot.
-  return `<button aria-label="${stats[k].name}, ${stats[k].cost} монет" data-type="${k}" class="card${i>=12?' smallArt':''}" style="--back:${back[i]}">
+  return `<button aria-label="${stats[k].name}, ${stats[k].cost} ${tr('монет', 'coins')}" data-type="${k}" class="card${i>=12?' smallArt':''}" style="--back:${back[i]}">
   <img src="${view.icons[k]}" alt=""><kbd>${hotkeys[i] || '⇧'+(i-11)}</kbd><span class="label">${stats[k].name}</span>${cost(stats[k].cost)}</button>`
 }
 document.body.insertAdjacentHTML(
@@ -79,31 +85,31 @@ document.body.insertAdjacentHTML(
 <div id="defs">${definitions}</div><div id="shade"></div>
 <main id="hud">
   <div id="top">
-    <button class="panel" id="level" aria-label="Выбор уровня" title="Выбор уровня">${shield}<div><small></small><span></span></div>${icon('down')}</button>
+    <button class="panel" id="level" aria-label="${tr('Выбор уровня', 'Select level')}" title="${tr('Выбор уровня', 'Select level')}">${shield}<div><small></small><span></span></div>${icon('down')}</button>
     <div id="resources" class="panel">
-      <div title="Жизни замка">${heart}<span id="lives"></span></div>
-      <div><button id="marketBtn" class="row" disabled title="Монеты">${coin}<span id="gold"></span><b aria-hidden="true">+</b></button></div>
-      <div><button id="scout" class="row" aria-label="Состав волны" title="Состав волны">${swords}<span id="wave">Волна <span></span> / <b></b></span></button></div>
+      <div title="${tr('Жизни замка', 'Castle lives')}">${heart}<span id="lives"></span></div>
+      <div><button id="marketBtn" class="row" disabled title="${tr('Монеты', 'Coins')}">${coin}<span id="gold"></span><b aria-hidden="true">+</b></button></div>
+      <div><button id="scout" class="row" aria-label="${tr('Состав волны', 'Wave details')}" title="${tr('Состав волны', 'Wave details')}">${swords}<span id="wave">${tr('Волна', 'Wave')} <span></span> / <b></b></span></button></div>
     </div>
-    <button id="holiday" hidden aria-label="Новогодняя скидка 20% до 31 декабря включительно">${icon('winter')} −20% <span>до 31.12</span></button>
-    <button class="panel" id="playerBtn" aria-label="Профиль игрока">${icon('person')}<span>Профиль<small id="profileName"></small></span></button>
-    <button class="panel" id="shopBtn" hidden>${icon('bag')} Магазин</button>
+    <button id="holiday" hidden aria-label="${tr('Новогодняя скидка 20% до 31 декабря включительно', '20% off for New Year through December 31')}">${icon('winter')} −20% <span>${tr('до 31.12', 'to Dec 31')}</span></button>
+    <button class="panel" id="playerBtn" aria-label="${tr('Профиль игрока', 'Player profile')}">${icon('person')}<span>${tr('Профиль', 'Profile')}<small id="profileName"></small></span></button>
+    <button class="panel" id="shopBtn" hidden>${icon('bag')} ${tr('Магазин', 'Shop')}</button>
     <div id="controls" class="row">
-      <button id="sound" aria-label="Звук" title="Звук (M)" class="panel slot"></button>
-      <button id="speed" aria-label="Скорость" title="Скорость игры (F)" class="panel slot">1×</button>
-      <button id="pause" aria-label="Пауза" title="Пауза (Esc)" class="panel slot">${icon('pause')}</button>
+      <button id="sound" aria-label="${tr('Звук', 'Sound')}" title="${tr('Звук (M)', 'Sound (M)')}" class="panel slot"></button>
+      <button id="speed" aria-label="${tr('Скорость', 'Speed')}" title="${tr('Скорость игры (F)', 'Game speed (F)')}" class="panel slot">1×</button>
+      <button id="pause" aria-label="${tr('Пауза', 'Pause')}" title="${tr('Пауза (Esc)', 'Pause (Esc)')}" class="panel slot">${icon('pause')}</button>
     </div>
   </div>
   <div id="bottom">
-    <button id="spell" aria-label="Метеорит"><span class="panel orb">${meteor}<span id="cool"></span><kbd>Q</kbd></span><span>Метеорит</span></button>
-    <section id="shop" data-page="0" class="panel" aria-label="Башни">
-      <button id="swapPrev" class="trayArrow" aria-label="Предыдущий набор башен" aria-keyshortcuts="ArrowLeft">${icon('down')}</button>
+    <button id="spell" aria-label="${tr('Метеорит', 'Meteor')}"><span class="panel orb">${meteor}<span id="cool"></span><kbd>Q</kbd></span><span>${tr('Метеорит', 'Meteor')}</span></button>
+    <section id="shop" data-page="0" class="panel" aria-label="${tr('Башни', 'Towers')}">
+      <button id="swapPrev" class="trayArrow" aria-label="${tr('Предыдущий набор башен', 'Previous set of towers')}" aria-keyshortcuts="ArrowLeft">${icon('down')}</button>
       ${towerOrder.map(card).join('')}
-      <button id="rosterBtn" hidden>${icon('tower')}Справочник башен</button>
-      <button id="swap" class="trayArrow" aria-label="Следующий набор башен" aria-keyshortcuts="ArrowRight">${icon('down')}<span></span></button>
+      <button id="rosterBtn" hidden>${icon('tower')}${tr('Справочник башен', 'Tower guide')}</button>
+      <button id="swap" class="trayArrow" aria-label="${tr('Следующий набор башен', 'Next set of towers')}" aria-keyshortcuts="ArrowRight">${icon('down')}<span></span></button>
     </section>
-    <button class="panel" id="launch">${icon('play')}Начать волну</button>
-    <div id="progress" title="Время волны и оставшиеся враги" class="panel" hidden><span></span><span class="track"><i></i></span></div>
+    <button class="panel" id="launch">${icon('play')}${tr('Начать волну', 'Start wave')}</button>
+    <div id="progress" title="${tr('Время волны и оставшиеся враги', 'Wave time and enemies left')}" class="panel" hidden><span></span><span class="track"><i></i></span></div>
     <div id="tip" hidden></div><div id="hint" hidden></div>
   </div>
   <div id="alert" role="status" hidden></div><div id="inspect" hidden class="panel"></div><div id="toast" role="status" hidden></div>
@@ -196,7 +202,7 @@ function updateMarket() {
   $('#shopBtn').hidden = button.disabled
   $('#shopBtn').textContent = marketTitle(account)
   $('#shopBtn').insertAdjacentHTML('afterbegin', icon('bag'))
-  button.title = button.disabled ? 'Монеты' : marketTitle(account)
+  button.title = button.disabled ? tr('Монеты', 'Coins') : marketTitle(account)
   button.setAttribute('aria-label', button.title)
 }
 
@@ -242,50 +248,50 @@ async function trade(id, receipt) {
         game.gold += 60
         sync()
         persist(true)
-        message = 'К бою добавлено 60 монет.'
+        message = tr('К бою добавлено 60 монет.', 'Added 60 coins to this battle.')
       }
       if (account.owned.has('no_ads')) grant()
       else if (!(await ads.rewarded(grant)))
-        message = 'Видео не завершено или недоступно. Можно играть без бонуса.'
+        message = tr('Видео не завершено или недоступно. Можно играть без бонуса.', 'Video unavailable or not completed. You can keep playing without the bonus.')
     } else if (cash) {
       if (await account.withdraw(profile())) {
         game.gold += 100
         game.reinforcements += 100
-        message = 'Из резерва взято 100 монет.'
-      } else message = 'Перевод недоступен. Проверьте резерв.'
+        message = tr('Из резерва взято 100 монет.', 'Moved 100 coins from your reserve.')
+      } else message = tr('Перевод недоступен. Проверьте резерв.', 'Transfer unavailable. Check your reserve.')
     } else if (id === 'restore') {
       await account.refresh()
       message =
         account.available && !account.pending
-          ? 'Покупки проверены.'
-          : 'Проверка не завершена. Повторите позже.'
+          ? tr('Покупки проверены.', 'Purchases checked.')
+          : tr('Проверка не завершена. Повторите позже.', 'Could not verify purchases. Try again later.')
     } else {
       const result = await account.buy(id)
       message = {
         ok: quantity(id)
-          ? 'В резерв добавлено ' + quantity(id) + ' монет.'
+          ? tr('В резерв добавлено ', 'Reserve increased by ') + quantity(id) + tr(' монет.', ' coins.')
           : id === 'royal_treasury'
-            ? 'Казна открыта. Добавлено 100 монет.'
-            : id === 'campaign_pass' ? 'Все 100 карт открыты.'
-              : id === 'tower_pass' ? 'Все 20 башен и их улучшения открыты.' : 'Реклама в игре отключена.',
-        pending: 'Для завершения нажмите «Восстановить покупки».',
-        repriced: 'Цена изменилась. Проверьте новую стоимость перед покупкой.',
-        unavailable: 'Товар временно недоступен.',
-        cancelled: 'Оплата не подтверждена. Если деньги списались, восстановите покупки.',
-        unknown: 'Проверьте оплату кнопкой «Восстановить покупки».',
+            ? tr('Казна открыта. Добавлено 100 монет.', 'Treasury unlocked. Added 100 coins.')
+            : id === 'campaign_pass' ? tr('Все 100 карт открыты.', 'All 100 maps unlocked.')
+              : id === 'tower_pass' ? tr('Все 20 башен и их улучшения открыты.', 'All 20 towers and their upgrades unlocked.') : tr('Реклама в игре отключена.', 'In-game ads disabled.'),
+        pending: tr('Для завершения нажмите «Восстановить покупки».', 'Select Restore purchases to finish.'),
+        repriced: tr('Цена изменилась. Проверьте новую стоимость перед покупкой.', 'The price changed. Check the new price before buying.'),
+        unavailable: tr('Товар временно недоступен.', 'This item is temporarily unavailable.'),
+        cancelled: tr('Оплата не подтверждена. Если деньги списались, восстановите покупки.', 'Payment not confirmed. If you were charged, restore your purchases.'),
+        unknown: tr('Проверьте оплату кнопкой «Восстановить покупки».', 'Select Restore purchases to check the payment.'),
       }[result]
     }
   } catch (error) {
     if (account.web && error.status === 423) account.accepting = false
     message = account.web ? ({
-      400:'Проверьте почту для чека и повторите попытку.',
-      409:'Проверьте покупки или обновите игру перед новым заказом.',
-      422:'Заказ уже создан с другой почтой. Для продолжения укажите исходный адрес.',
-      423:'Магазин временно закрыт. Позже нажмите «Проверить покупки».',
-    }[error.status] || 'Проверка не завершена. Проверьте соединение и покупки перед повторной оплатой.') :
+      400:tr('Проверьте почту для чека и повторите попытку.', 'Check your receipt email address and try again.'),
+      409:tr('Проверьте покупки или обновите игру перед новым заказом.', 'Check purchases or reload the game before placing another order.'),
+      422:tr('Заказ уже создан с другой почтой. Для продолжения укажите исходный адрес.', 'This order already uses a different email address. Enter the original address to continue.'),
+      423:tr('Магазин временно закрыт. Позже нажмите «Проверить покупки».', 'The shop is temporarily closed. Check purchases later.'),
+    }[error.status] || tr('Проверка не завершена. Проверьте соединение и покупки перед повторной оплатой.', 'Verification incomplete. Check your connection and purchases before paying again.')) :
       import.meta.env.MODE === 'vk'
-      ? 'Не удалось связаться с площадкой. Попробуйте ещё раз.'
-      : 'Не удалось связаться с Яндексом. Проверьте соединение и повторите позже.'
+      ? tr('Не удалось связаться с площадкой. Попробуйте ещё раз.', 'Could not reach the platform. Try again.')
+      : tr('Не удалось связаться с Яндексом. Проверьте соединение и повторите позже.', 'Could not reach Yandex. Check your connection and try again later.')
   } finally {
     transferring = false
     marketBusy = false
@@ -335,15 +341,15 @@ function init(index, saved = null) {
   view.load(game)
   for (const enemy of game.enemies) view.event('spawn', enemy)
   persist()
-  $('#level small').textContent = 'Уровень ' + (index + 1)
+  $('#level small').textContent = tr('Уровень ', 'Level ') + (index + 1)
   $('#level span').textContent = game.level.name
   clear()
   sync()
   if (index >= 10 && !saved)
     toast(
       index >= 90
-        ? 'Вожак уничтожит замок одним прорывом!'
-        : 'Испытания · ' + game.level.traits.map((t) => rules[t][0]).join(' · '),
+        ? tr('Вожак уничтожит замок одним прорывом!', 'One boss getting through will destroy the castle!')
+        : tr('Испытания · ', 'Challenges · ') + game.level.traits.map((t) => rules[t][0]).join(' · '),
       3800,
     )
   last = performance.now()
@@ -369,9 +375,9 @@ function sync() {
   })
   $('#spell').classList.toggle('on', chosen === 'meteor')
   let text = ''
-  if (chosen === 'meteor') text = 'Укажите место удара'
+  if (chosen === 'meteor') text = tr('Укажите место удара', 'Choose a target')
   else if (chosen) text = stats[chosen].name + ' · ' + stats[chosen].desc
-  else if (pad >= 0) text = 'Выберите башню для постройки'
+  else if (pad >= 0) text = tr('Выберите башню для постройки', 'Choose a tower to build')
   visible(hint, text)
   if (text && hint.dataset.label !== text) {
     hint.dataset.label = text
@@ -387,16 +393,16 @@ function progress() {
   const countdown = ready && game.wave ? Math.ceil(game.intermission / 60) : 0
   if (launch.dataset.seconds !== String(countdown)) {
     launch.dataset.seconds = String(countdown)
-    launch.lastChild.textContent = countdown ? 'Авто · ' + countdown + ' с' : 'Начать волну'
-    launch.title = countdown ? 'Начать следующую волну досрочно' : 'Первая волна запускается вручную'
+    launch.lastChild.textContent = countdown ? tr('Авто · ', 'Auto · ') + countdown + tr(' с', 's') : tr('Начать волну', 'Start wave')
+    launch.title = countdown ? tr('Начать следующую волну досрочно', 'Start the next wave early') : tr('Первая волна запускается вручную', 'Start the first wave manually')
   }
   const alert = $('#alert'), e = game.event
   const active = game.weather
   const warn = game.phase === 'wave' && e && game.waveFrames < e.end && game.waveFrames >= e.start - 180
   visible(alert, warn)
   if (warn) {
-    const text = e.name + (active ? ' · ' + e.description + ' · ' : ' через ') +
-      Math.ceil(((active ? e.end : e.start) - game.waveFrames) / 60) + ' с'
+    const text = e.name + (active ? ' · ' + e.description + ' · ' : tr(' через ', ' in ')) +
+      Math.ceil(((active ? e.end : e.start) - game.waveFrames) / 60) + tr(' с', 's')
     if (alert.textContent !== text) alert.textContent = text
   }
   const cd = Math.ceil(game.cooldown)
@@ -409,7 +415,7 @@ function progress() {
   const alive = game.enemies.length + game.queue.length
   const elapsed = Math.floor(game.waveFrames / 60)
   const clock = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0')
-  const label = clock + '　·　Врагов ' + alive
+  const label = clock + tr('　·　Врагов ', '　·　Enemies ') + alive
   if ($('#progress span').textContent !== label) {
     $('#progress span').textContent = label
     $('.track i').style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
@@ -430,10 +436,10 @@ function onEvent(key, o) {
     $('#lives').parentElement.animate([{ transform: 'scale(1.25)', color: '#ff8275' }, {}], { duration: 410 })
     $('#shade').animate([{ boxShadow: 'inset 0 0 7vw #ff2e28a6' }, {}], { duration: 330 })
   }
-  if (key === 'spawn' && o.type === 'boss') toast('Вожак вышел из портала!', 2000)
+  if (key === 'spawn' && o.type === 'boss') toast(tr('Вожак вышел из портала!', 'A boss has emerged from the portal!'), 2000)
   if (key === 'wave') {
     if (chosen === 'meteor') clear()
-    toast('Волна отбита!  +45 монет', 2650)
+    toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
   }
   if (key === 'win' || key === 'lose') finish(key === 'win')
 }
@@ -458,7 +464,7 @@ function updatePrices() {
     b.classList.toggle('locked',locked)
     const need = unlocks[k][0]
     b.querySelector('.cost').innerHTML = locked ? icon('lock') + need : (game.sale ? '<s>' + stats[k].cost + '</s>' : '') + coin + n
-    b.setAttribute('aria-label', stats[k].name + (locked ? ', пройти карт: ' + need + '. Предпросмотр' : ', ' + n + ' монет'))
+    b.setAttribute('aria-label', stats[k].name + (locked ? tr(', пройти карт: ', ', maps required: ') + need + tr('. Предпросмотр', '. Preview') : ', ' + n + tr(' монет', ' coins')))
   }
 }
 for (const name of ['pointerdown', 'click', 'keydown', 'focus', 'pageshow'])
@@ -481,7 +487,7 @@ function checkSeason() {
   if (mode === 'promo') endEvent()
   if (mode === 'market') drawMarket($('#offers'), account, game, '', trade)
   persist()
-  toast(active ? 'Новогодняя скидка −20%' : 'Новогодняя акция завершена', 3400)
+  toast(active ? tr('Новогодняя скидка −20%', 'New Year discount −20%') : tr('Новогодняя акция завершена', 'The New Year event has ended'), 3400)
 }
 let promoReturn = false
 function endEvent() {
@@ -495,12 +501,12 @@ function eventDetails() {
   const saleShop = seasonalCatalog(account.catalog)
   show(
     'promo',
-    'Новогодний дозор',
-    'Стражи рубежа · Событие',
-    '<div class="snowcase"><b>−20%</b><span>до 31 декабря включительно</span></div><p>Стройте и улучшайте любые башни за 80% обычной цены. Скидка уже учтена на всех 100 картах.</p>' +
-      (saleShop ? '<p>На все шесть товаров в магазине тоже действует скидка 20%.</p>' : '') +
-      '<p>Акция закончится 1 января 2027 года в 00:00 по Москве. Башни в текущем бою сохранятся.</p>',
-    [['К обороне', 'play', endEvent, true], ...(saleShop ? [[marketTitle(account), 'bag', openMarket]] : [])],
+    tr('Новогодний дозор', 'New Year Watch'),
+    tr('Стражи рубежа · Событие', 'Wardens of the Frontier · Event'),
+    `<div class="snowcase"><b>−20%</b><span>${tr('до 31 декабря включительно', 'through December 31')}</span></div><p>${tr('Стройте и улучшайте любые башни за 80% обычной цены. Скидка уже учтена на всех 100 картах.', 'Build and upgrade any tower for 80% of the usual cost. The discount is already applied on all 100 maps.')}</p>` +
+      (saleShop ? `<p>${tr('На все шесть товаров в магазине тоже действует скидка 20%.', 'All six shop items are also 20% off.')}</p>` : '') +
+      `<p>${tr('Акция закончится 1 января 2027 года в 00:00 по Москве. Башни в текущем бою сохранятся.', 'The event ends at midnight on January 1, 2027, Moscow time. You keep your towers in the current battle.')}</p>`,
+    [[tr('К обороне', 'Defend'), 'play', endEvent, true], ...(saleShop ? [[marketTitle(account), 'bag', openMarket]] : [])],
   )
 }
 $('#holiday').onclick = eventDetails
@@ -514,9 +520,9 @@ function setGroup(group) {
   $('#rosterBtn').hidden = size!==6 || current!==pages-1
   $('#shop').dataset.page = String(current)
   $('#swap span').textContent = current + 1 + '/' + pages
-  const page = '. Набор ' + (current + 1) + ' из ' + pages
-  $('#swapPrev').setAttribute('aria-label','Предыдущий набор башен' + page)
-  $('#swap').setAttribute('aria-label','Следующий набор башен' + page)
+  const page = tr('. Набор ', '. Set ') + (current + 1) + tr(' из ', ' of ') + pages
+  $('#swapPrev').setAttribute('aria-label',tr('Предыдущий набор башен', 'Previous set of towers') + page)
+  $('#swap').setAttribute('aria-label',tr('Следующий набор башен', 'Next set of towers') + page)
   document.querySelectorAll('.card').forEach((b, i) => (b.hidden = Math.floor(i / size) !== current))
 }
 function revealTower(type) {
@@ -546,7 +552,7 @@ function choose(type) {
   }
   if (chosen === type) return clear()
   if (game.gold < game.price(type)) {
-    toast('Не хватает монет: нужно ещё ' + (game.price(type) - game.gold))
+    toast(tr('Не хватает монет: нужно ещё ', 'You need more coins. Short by ') + (game.price(type) - game.gold))
     return
   }
   sound('click')
@@ -569,7 +575,7 @@ function select(id) {
     info()
     sound('click')
   } else if (chosen) {
-    if (!game.build(id, chosen)) toast('Не хватает монет')
+    if (!game.build(id, chosen)) toast(tr('Не хватает монет', 'Not enough coins'))
     clear()
   } else {
     sound('click')
@@ -594,18 +600,18 @@ function info(reposition = false) {
     inspect.dataset.type = k
     const desc = t.mod
       ? {
-          frost: t.mod === 2 ? 'Замедляет врагов на 70%' : t.desc,
-          storm: t.mod === 1 ? 'Молния поражает до пяти целей' : t.desc,
-          venom: t.mod === 2 ? 'Яд наносит 150% урона в секунду в течение 3 с' : t.desc,
-          rune: t.mod === 2 ? 'Метка на 4 с усиливает урон по цели на 85%' : t.desc,
+          frost: t.mod === 2 ? tr('Замедляет врагов на 70%', 'Slows enemies by 70%') : t.desc,
+          storm: t.mod === 1 ? tr('Молния поражает до пяти целей', 'Lightning hits up to five targets') : t.desc,
+          venom: t.mod === 2 ? tr('Яд наносит 150% урона в секунду в течение 3 с', 'Poison deals 150% damage per second for 3s') : t.desc,
+          rune: t.mod === 2 ? tr('Метка на 4 с усиливает урон по цели на 85%', 'Marks a target for 4s, increasing damage taken by 85%') : t.desc,
         }[k] || t.desc
       : t.desc
-    const hit = k === 'solar' && t.mod === 1 ? (t.damage * 1.2).toLocaleString('ru') : t.damage
-    inspect.innerHTML = `${close}<h3 style="color:${t.color}">${t.name}</h3><small>УРОВЕНЬ ${t.lvl} / 3</small>
-      <p>${desc}</p><p>Урон ${hit}${price ? ' → ' + next.damage : ''} · Радиус ${t.range.toFixed(1)}</p>
-      ${price ? `<button id="upgrade" class="button primary" ${locked || game.gold < price ? 'disabled' : ''}>${locked ? icon('lock')+' Карт: '+game.clears+' / '+unlocks[k][t.lvl] : 'Улучшить '+cost(price)}</button>` : ''}
-      ${t.mod ? `<p class="talent"><b>${mods[k][t.mod - 1][0]}</b> · ${mods[k][t.mod - 1][1]}</p>` : t.lvl === 3 ? `<small>ВЫБЕРИТЕ ОДИН БОНУС</small>${mods[k].map(([name, text], i) => `<button class="talent" data-mod="${i + 1}"><b>${name}</b>${text}</button>`).join('')}` : ''}
-      <button id="sell" class="button">Продать ${cost(sellPrice(t))}</button>`
+    const hit = k === 'solar' && t.mod === 1 ? (t.damage * 1.2).toLocaleString(language) : t.damage
+    inspect.innerHTML = `${close}<h3 style="color:${t.color}">${t.name}</h3><small>${tr('УРОВЕНЬ', 'LEVEL')} ${t.lvl} / 3</small>
+      <p>${desc}</p><p>${tr('Урон', 'Damage')} ${hit}${price ? ' → ' + next.damage : ''} · ${tr('Радиус', 'Range')} ${t.range.toFixed(1)}</p>
+      ${price ? `<button id="upgrade" class="button primary" ${locked || game.gold < price ? 'disabled' : ''}>${locked ? icon('lock')+tr(' Карт: ', ' Maps: ')+game.clears+' / '+unlocks[k][t.lvl] : tr('Улучшить ', 'Upgrade ')+cost(price)}</button>` : ''}
+      ${t.mod ? `<p class="talent"><b>${mods[k][t.mod - 1][0]}</b> · ${mods[k][t.mod - 1][1]}</p>` : t.lvl === 3 ? `<small>${tr('ВЫБЕРИТЕ ОДИН БОНУС', 'CHOOSE ONE BONUS')}</small>${mods[k].map(([name, text], i) => `<button class="talent" data-mod="${i + 1}"><b>${name}</b>${text}</button>`).join('')}` : ''}
+      <button id="sell" class="button">${tr('Продать', 'Sell')} ${cost(sellPrice(t))}</button>`
     inspect.querySelector('.x').onclick = clear
     if (price)
       $('#upgrade').onclick = () => {
@@ -676,7 +682,7 @@ function tooltip(el, text) {
   el.onpointerenter = (e) => {
     if (e.pointerType !== 'mouse' || mode || chosen || pad >= 0) return
     const k = el.dataset.type
-    tip.innerHTML = k && !game.rank(k) ? stats[k].name+' · Пройдено карт: '+game.clears+' / '+unlocks[k][0]+' · Нажмите для просмотра' : text
+    tip.innerHTML = k && !game.rank(k) ? stats[k].name+tr(' · Пройдено карт: ', ' · Maps cleared: ')+game.clears+' / '+unlocks[k][0]+tr(' · Нажмите для просмотра', ' · Tap to preview') : text
     tip.hidden = false
   }
   el.onpointerleave = () => (tip.hidden = true)
@@ -736,18 +742,18 @@ document.querySelectorAll('.card').forEach((b) => {
   }
   tooltip(
     b,
-    `<strong>${s.name}</strong> · ${s.desc}<br>Урон ${s.damage} · Радиус ${s.range.toFixed(1)} · Раз в ${s.delay} с`,
+    `<strong>${s.name}</strong> · ${s.desc}<br>${tr('Урон', 'Damage')} ${s.damage} · ${tr('Радиус', 'Range')} ${s.range.toFixed(1)} · ${tr('Раз в', 'Every')} ${s.delay} ${tr('с', 's')}`,
   )
 })
-tooltip($('#spell'), '<strong>Метеорит</strong> · Удар по области<br>Выберите точку на дороге')
+tooltip($('#spell'), `<strong>${tr('Метеорит', 'Meteor')}</strong> · ${tr('Удар по области', 'Area damage')}<br>${tr('Выберите точку на дороге', 'Choose a spot on the road')}`)
 $('#spell').onclick = () => {
   if (chosen === 'meteor') return clear()
   if (game.phase !== 'wave') {
-    toast('Метеорит доступен во время волны')
+    toast(tr('Метеорит доступен во время волны', 'Meteor is only available during a wave'))
     return
   }
   if (game.cooldown) {
-    toast('Перезарядка: ' + Math.ceil(game.cooldown) + ' с')
+    toast(tr('Перезарядка: ', 'Cooldown: ') + Math.ceil(game.cooldown) + tr(' с', 's'))
     return
   }
   clear()
@@ -784,24 +790,24 @@ $('#pause').onclick = () => {
 }
 
 const intel = {
-  goblin: ['Гоблин', 'Идёт в строю. Пушка накрывает сразу нескольких.'],
-  runner: ['Лис', 'Быстро бежит. Ледяная башня его замедлит.'],
-  guard: ['Латник', 'Медленный и живучий. Нужен долгий обстрел.'],
-  mage: ['Колдун', 'Быстро движется. Перекройте выход ударом по площади.'],
-  boss: ['Вожак', 'Огромный запас здоровья. Замедление действует меньше секунды.'],
+  goblin: [tr('Гоблин', 'Goblin'), tr('Идёт в строю. Пушка накрывает сразу нескольких.', 'Marches in formation. A cannon can hit several at once.')],
+  runner: [tr('Лис', 'Fox'), tr('Быстро бежит. Ледяная башня его замедлит.', 'Runs fast. Slow it down with Frost.')],
+  guard: [tr('Латник', 'Guard'), tr('Медленный и живучий. Нужен долгий обстрел.', 'Slow and tough. Focus your fire on it.')],
+  mage: [tr('Колдун', 'Mage'), tr('Быстро движется. Перекройте выход ударом по площади.', 'Moves fast. Cover the exit with area damage.')],
+  boss: [tr('Вожак', 'Boss'), tr('Огромный запас здоровья. Замедление действует меньше секунды.', 'Very high health. Slows last less than a second.')],
 }
 function conditions() {
   const n = game.wave + Number(game.phase === 'ready')
   const e = forecast(game.level, n)
-  const warning = e ? '<div><b>' + e.name + ' · ' + e.start / 60 + '–' + e.end / 60 + ' с</b> · ' + e.description + '</div>' : ''
+  const warning = e ? '<div><b>' + e.name + ' · ' + e.start / 60 + '–' + e.end / 60 + ` ${tr('с', 's')}</b> · ` + e.description + '</div>' : ''
   if (!game.level.traits.length && !e) return ''
   return (
     '<div class="conditions">' + warning +
-    (game.level.index >= 90 ? '<b>Любой прорыв вожака уничтожит замок.</b>' : '') +
+    (game.level.index >= 90 ? `<b>${tr('Любой прорыв вожака уничтожит замок.', 'A single boss reaching the castle will destroy it.')}</b>` : '') +
     game.level.traits
       .map(
         (k) =>
-          `<div><b>${rules[k][0]}</b> · ${k === 'siege' && game.level.index >= 90 ? 'Вожак отнимает 20 жизней, остальные враги — на одну больше обычного' : rules[k][1]}</div>`,
+          `<div><b>${rules[k][0]}</b> · ${k === 'siege' && game.level.index >= 90 ? tr('Вожак отнимает 20 жизней, остальные враги — на одну больше обычного', 'Bosses cost 20 lives. Other enemies cost one extra life') : rules[k][1]}</div>`,
       )
       .join('') +
     '</div>'
@@ -817,18 +823,18 @@ function viewWave() {
   const list = counts
     .map(([k, a]) => {
       const [name, desc] = intel[k]
-      return `<div class="unit"><img alt="" src="${view.portraitOf(k)}"><div><span>${name} × ${a}</span> · ${health(k, game.level.index, n)} ОЗ<small>${desc}</small></div><div class="row">${heart}−${k === 'boss' && game.level.index >= 90 ? 20 : game.traits.has('siege') ? (k === 'boss' ? 10 : units[k][3] + 1) : units[k][3]}</div></div>`
+      return `<div class="unit"><img alt="" src="${view.portraitOf(k)}"><div><span>${name} × ${a}</span> · ${health(k, game.level.index, n)} ${tr('ОЗ', 'HP')}<small>${desc}</small></div><div class="row">${heart}−${k === 'boss' && game.level.index >= 90 ? 20 : game.traits.has('siege') ? (k === 'boss' ? 10 : units[k][3] + 1) : units[k][3]}</div></div>`
     })
     .join('')
   const ready = game.phase === 'ready'
   show(
     'scout',
-    'Волна ' + n + ' из ' + game.level.waves,
+    tr('Волна ', 'Wave ') + n + tr(' из ', ' of ') + game.level.waves,
     game.level.name,
-    '<p>Врагов в волне · ' + enemies.length + '. Справа указаны потери жизней при прорыве.</p>' + list + conditions(),
+    `<p>${tr('Врагов в волне ·', 'Enemies in this wave ·')} ` + enemies.length + `. ${tr('Справа указаны потери жизней при прорыве.', 'The number on the right shows how many lives each enemy costs if it gets through.')}</p>` + list + conditions(),
     [
       [
-        ready ? 'Начать волну' : 'Продолжить',
+        ready ? tr('Начать волну', 'Start wave') : tr('Продолжить', 'Resume'),
         'play',
         () => {
           dismiss()
@@ -840,7 +846,7 @@ function viewWave() {
   )
 }
 $('#scout').onclick = viewWave
-tooltip($('#launch'), 'Нажмите на счётчик волны, чтобы изучить врагов')
+tooltip($('#launch'), tr('Нажмите на счётчик волны, чтобы изучить врагов', 'Tap the wave counter to scout enemies'))
 function dismiss() {
   stopPreview()
   inMainMenu = false
@@ -857,7 +863,7 @@ function backModal() {
   if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
   if (mode === 'promo') return endEvent()
   if (mode === 'market' && account.retryDebit) {
-    toast('Сохранение приостановлено. Проверьте перевод в магазине.', 5500)
+    toast(tr('Сохранение приостановлено. Проверьте перевод в магазине.', 'Saving paused. Check your transfer in the shop.'), 5500)
   }
   if (mode === 'confirm') return previous()
   if (inMainMenu) return mainMenu()
@@ -905,7 +911,7 @@ function show(key, title, sub, body, actions, closable = true) {
 modal.onclick = (e) => {
   if (e.target === modal) backModal()
 }
-const mapButton = ['Выбрать уровень', 'map', campaign]
+const mapButton = [tr('Выбрать уровень', 'Select level'), 'map', campaign]
 let previous
 function loadLevel(index) {
   if (!unlocked(index)) return
@@ -919,12 +925,12 @@ function loadLevel(index) {
   previous = mode === 'campaign' ? () => campaign(page) : pause
   show(
     'confirm',
-    'Начать заново?',
+    tr('Начать заново?', 'Restart?'),
     levels[index].name,
-    '<p>Текущий бой и его монеты будут потеряны. Звёзды за пройденные уровни сохранятся.</p>',
+    `<p>${tr('Текущий бой и его монеты будут потеряны. Звёзды за пройденные уровни сохранятся.', 'You will lose the current battle and its coins. Stars earned on completed maps are safe.')}</p>`,
     [
-      ['Начать', 'play', () => init(index), true],
-      ['Отмена', 'close', previous],
+      [tr('Начать', 'Start'), 'play', () => init(index), true],
+      [tr('Отмена', 'Cancel'), 'close', previous],
     ],
   )
 }
@@ -933,47 +939,47 @@ function mainMenu() {
   const { level, wave } = game
   const resume = wave > 0 || game.towers.length !== level.built.length || game.bonusWave === 0
   const { completed, total } = summary(records, stars)
-  const position = wave ? 'Волна ' + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
-    ' из ' + level.waves : 'Карта ' + (level.index + 1)
-  const label = resume ? 'Продолжить бой' : completed ? 'Продолжить' : 'Играть'
-  show('home', 'Стражи <em>рубежа</em>',
-    `${shield} <span>Карты ${completed} / 100</span> ${star} <span>${total} / 300</span>`,
+  const position = wave ? tr('Волна ', 'Wave ') + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
+    tr(' из ', ' of ') + level.waves : tr('Карта ', 'Map ') + (level.index + 1)
+  const label = resume ? tr('Продолжить бой', 'Resume battle') : completed ? tr('Продолжить', 'Continue') : tr('Играть', 'Play')
+  show('home', `${tr('Стражи', 'Wardens of')} <em>${tr('рубежа', 'the Frontier')}</em>`,
+    `${shield} <span>${tr('Карты', 'Maps')} ${completed} / 100</span> ${star} <span>${total} / 300</span>`,
     '<div class="homeSave" id="homeSave"></div>', [
       [`<span>${label}<small>${position} · ${level.name}</small></span>`, 'play', dismiss, true],
-      ['Кампания', 'map', campaign],
-      ['Башни', 'tower', atlas],
-      ['Профиль', 'person', openProfile],
+      [tr('Кампания', 'Campaign'), 'map', campaign],
+      [tr('Башни', 'Towers'), 'tower', atlas],
+      [tr('Профиль', 'Profile'), 'person', openProfile],
       hasMarket(account) ? [marketTitle(account), 'bag', openMarket] :
-        ['Статистика', 'chart', () => campaign(game.level.chapter, true)],
-      ['Звук', 'sound', mixer],
-      ['Как играть', 'help', help],
+        [tr('Статистика', 'Stats'), 'chart', () => campaign(game.level.chapter, true)],
+      [tr('Звук', 'Sound'), 'sound', mixer],
+      [tr('Как играть', 'How to play'), 'help', help],
     ], false)
   badge(account)
 }
 
 function pause() {
   if (inMainMenu) return mainMenu()
-  show('pause', 'Пауза', game.level.name, '', [
-    ['Продолжить', 'play', dismiss, true],
-    ...(hasMainMenu() ? [['Главное меню', 'home', mainMenu]] : []),
-    ['Заново', 'restart', () => loadLevel(game.level.index)],
+  show('pause', tr('Пауза', 'Paused'), game.level.name, '', [
+    [tr('Продолжить', 'Resume'), 'play', dismiss, true],
+    ...(hasMainMenu() ? [[tr('Главное меню', 'Main menu'), 'home', mainMenu]] : []),
+    [tr('Заново', 'Restart'), 'restart', () => loadLevel(game.level.index)],
     mapButton,
     ...(hasMarket(account) ? [[marketTitle(account), 'bag', openMarket]] : []),
-    ['Статистика', 'chart', () => campaign(game.level.chapter, true)],
-    ['Башни', 'tower', atlas],
-    ['Звук и музыка', 'sound', mixer],
-    ['Как играть', 'help', help],
+    [tr('Статистика', 'Stats'), 'chart', () => campaign(game.level.chapter, true)],
+    [tr('Башни', 'Towers'), 'tower', atlas],
+    [tr('Звук и музыка', 'Audio settings'), 'sound', mixer],
+    [tr('Как играть', 'How to play'), 'help', help],
   ])
 }
 function mixer() {
   const channels = [
-    ['music', 'Музыка'],
-    ['effects', 'Звуки боя и меню'],
+    ['music', tr('Музыка', 'Music')],
+    ['effects', tr('Звуки боя и меню', 'Battle and menu sounds')],
   ]
   show(
     'mixer',
-    'Звук и музыка',
-    'Настройки',
+    tr('Звук и музыка', 'Audio settings'),
+    tr('Настройки', 'Settings'),
     channels
       .map(
         ([name, label]) =>
@@ -989,22 +995,22 @@ function mixer() {
           mixLevels[name] +
           '"></label>',
       )
-      .join('') + '<button class="button" id="skipTrack" title="Следующая мелодия">' + icon('music') + '<span></span></button><p>Клавиша M включает и выключает звук.</p>',
+      .join('') + `<button class="button" id="skipTrack" title="${tr('Следующая мелодия', 'Next track')}">` + icon('music') + `<span></span></button><p>${tr('Клавиша M включает и выключает звук.', 'Press M to toggle sound.')}</p>`,
     [
       [
-        muted ? 'Включить звук' : 'Выключить звук',
+        muted ? tr('Включить звук', 'Unmute') : tr('Выключить звук', 'Mute'),
         muted ? 'muted' : 'sound',
         () => {
           $('#sound').click()
           mixer()
         },
       ],
-      ['Готово', 'play', pause, true],
+      [tr('Готово', 'Done'), 'play', pause, true],
     ],
   )
-  $('#skipTrack span').textContent = soundtrack(game) + ' · Следующая'
+  $('#skipTrack span').textContent = soundtrack(game) + tr(' · Следующая', ' · Next')
   $('#skipTrack').onclick = () => {
-    $('#skipTrack span').textContent = soundtrack(game, true) + ' · Следующая'
+    $('#skipTrack span').textContent = soundtrack(game, true) + tr(' · Следующая', ' · Next')
   }
   for (const [name] of channels) {
     const el = $('#' + name)
@@ -1018,21 +1024,21 @@ function mixer() {
 function help() {
   show(
     'help',
-    'Как играть',
-    'Стражи рубежа',
+    tr('Как играть', 'How to play'),
+    gameTitle,
     `
-    <p><b>Защитите замок.</b> Враги идут из фиолетового портала. Каждый прорыв отнимает жизни. На картах 91–100 вожак разрушит замок с первой попытки.</p>
-    <p><b>Поставьте башню.</b> Нажмите на + и выберите башню. Она стреляет сама. Нажмите на неё ещё раз, чтобы улучшить или продать за 70% цены.</p>
-    <p><b>Запустите первую волну.</b> Следующие начнутся сами через 7 секунд. «Авто» пропускает ожидание. Меню останавливает таймер.</p>
-    <p><b>Разведка.</b> Нажмите на счётчик волн, чтобы узнать о врагах и событиях. Отключённые башни восстановятся сами.</p>
-    <p><b>Метеорит</b> падает с задержкой. Цельтесь на шаг вперёд. Перезарядка занимает 24 секунды боя, при затмении — 32.</p>
-    <p><b>Победа</b> открывает следующую карту. Сохраните 20 жизней для трёх звёзд или хотя бы 10 для двух.</p>
-    <p><b>Новые башни и улучшения.</b> Открытые башни стоят первыми. Листайте наборы стрелками или проведите по ним вбок. Число у замка показывает, сколько карт нужно пройти. Нажмите на закрытую башню для просмотра. На третьем уровне выберите одну из двух специализаций.</p>
-    <p>1–9, 0, −, =, Shift + 1–8 · Башни &nbsp; Q · Метеорит<br>Пробел · Начать волну / Пауза<br>F · Скорость &nbsp; M · Звук</p>
-    ${hasMainMenu() ? '<p id="gameSupport">Вернуться в главное меню можно через паузу.</p>' : ''}`,
-    [['Назад', 'play', pause, true]],
+    <p><b>${tr('Защитите замок.', 'Defend the castle.')}</b> ${tr('Враги идут из фиолетового портала. Каждый прорыв отнимает жизни. На картах 91–100 вожак разрушит замок с первой попытки.', 'Enemies emerge from the purple portal. Each one that gets through costs lives. On maps 91–100, a single boss can destroy the castle.')}</p>
+    <p><b>${tr('Поставьте башню.', 'Build a tower.')}</b> ${tr('Нажмите на + и выберите башню. Она стреляет сама. Нажмите на неё ещё раз, чтобы улучшить или продать за 70% цены.', 'Tap a + and pick a tower. It fires automatically. Tap it again to upgrade it or sell it for 70% of its cost.')}</p>
+    <p><b>${tr('Запустите первую волну.', 'Start the first wave.')}</b> ${tr('Следующие начнутся сами через 7 секунд. «Авто» пропускает ожидание. Меню останавливает таймер.', 'Each new wave begins after 7 seconds. Tap Auto to skip the wait. Opening a menu stops the timer.')}</p>
+    <p><b>${tr('Разведка.', 'Scout ahead.')}</b> ${tr('Нажмите на счётчик волн, чтобы узнать о врагах и событиях. Отключённые башни восстановятся сами.', 'Tap the wave counter to see enemies and events. Disabled towers recover automatically.')}</p>
+    <p><b>${tr('Метеорит', 'Meteor')}</b> ${tr('падает с задержкой. Цельтесь на шаг вперёд. Перезарядка занимает 24 секунды боя, при затмении — 32.', 'takes time to land. Aim ahead of the group. It recharges in 24 seconds of battle, or 32 during an eclipse.')}</p>
+    <p><b>${tr('Победа', 'Victory')}</b> ${tr('открывает следующую карту. Сохраните 20 жизней для трёх звёзд или хотя бы 10 для двух.', 'unlocks the next map. Keep all 20 lives for three stars, or at least 10 for two.')}</p>
+    <p><b>${tr('Новые башни и улучшения.', 'Unlock towers and upgrades.')}</b> ${tr('Открытые башни стоят первыми. Листайте наборы стрелками или проведите по ним вбок. Число у замка показывает, сколько карт нужно пройти. Нажмите на закрытую башню для просмотра. На третьем уровне выберите одну из двух специализаций.', 'Unlocked towers come first. Swipe the tray or use the arrows to browse. Each lock shows how many maps you must clear. Tap a locked tower to preview it. At level three, choose one of two specializations.')}</p>
+    <p>1–9, 0, −, =, Shift + 1–8 · ${tr('Башни &nbsp; Q · Метеорит', 'Towers &nbsp; Q · Meteor')}<br>${tr('Пробел · Начать волну / Пауза', 'Space · Start wave / Pause')}<br>F · ${tr('Скорость &nbsp; M · Звук', 'Speed &nbsp; M · Sound')}</p>
+    ${hasMainMenu() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
+    [[tr('Назад', 'Back'), 'play', pause, true]],
   )
-  if (hasMainMenu() && account.contact) $('#gameSupport').append(' Поддержка игры · ' + account.contact)
+  if (hasMainMenu() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
 }
 function starRow(n) {
   return (
@@ -1097,16 +1103,16 @@ function campaign(part = game.level.chapter, statsTab = false) {
   const cards = levels.slice(page * 10, page * 10 + 10)
   const next = frontier(stars)
   const nav = `<div class="booknav">
-   <button data-turn="-1" aria-label="Предыдущая глава" ${page ? '' : 'disabled'}>${icon('down')}</button>
-   <button id="chapter" aria-expanded="false">Глава ${page + 1} · ${chapters[page]} ${icon('down')}</button>
-   <button data-turn="1" aria-label="Следующая глава" ${page < 9 ? '' : 'disabled'}>${icon('down')}</button></div>
+   <button data-turn="-1" aria-label="${tr('Предыдущая глава', 'Previous chapter')}" ${page ? '' : 'disabled'}>${icon('down')}</button>
+   <button id="chapter" aria-expanded="false">${tr('Глава', 'Chapter')} ${page + 1} · ${chapters[page]} ${icon('down')}</button>
+   <button data-turn="1" aria-label="${tr('Следующая глава', 'Next chapter')}" ${page < 9 ? '' : 'disabled'}>${icon('down')}</button></div>
    <div id="chapters" hidden>${chapters.map((title, i) => `<button data-chapter="${i}" class="${i === page ? 'active' : ''}">${i + 1}. ${title}</button>`).join('')}</div>`
-  const tabs = `<div class="booktabs"><button id="mapTab" class="${!statsTab ? 'active' : ''}">${icon('map')} Карты</button><button id="statsTab" class="${statsTab ? 'active' : ''}">${icon('chart')} Статистика</button></div>`
+  const tabs = `<div class="booktabs"><button id="mapTab" class="${!statsTab ? 'active' : ''}">${icon('map')} ${tr('Карты', 'Maps')}</button><button id="statsTab" class="${statsTab ? 'active' : ''}">${icon('chart')} ${tr('Статистика', 'Stats')}</button></div>`
   const list = statsTab ? '' : cards
     .map((l) => {
       const i = l.index
       const open = unlocked(i)
-      return `<button data-lvl="${i}" ${open ? '' : 'disabled'} aria-label="${i + 1}. ${l.name}${open ? '' : ', закрыто'}" class="${i === game.level.index ? 'current' : ''} ${next === i && !stars[i] ? 'next' : ''}">
+      return `<button data-lvl="${i}" ${open ? '' : 'disabled'} aria-label="${i + 1}. ${l.name}${open ? '' : tr(', закрыто', ', locked')}" class="${i === game.level.index ? 'current' : ''} ${next === i && !stars[i] ? 'next' : ''}">
     ${miniMap(l)}<small>${i + 1}</small>${open ? '' : icon('lock')}<span>${l.name}</span>${starRow(stars[i] || 0)}</button>`
     })
     .join('')
@@ -1117,21 +1123,21 @@ function campaign(part = game.level.chapter, statsTab = false) {
     })
     .join('') : ''
   const metrics = [
-    ['Победы', info.wins],
-    ['Поражения', info.defeats],
-    ['Без бонусов', info.clean],
-    ['Враги', info.kills],
-    ['Постройки', info.builds],
-    ['Метеориты', info.casts],
+    [tr('Победы', 'Wins'), info.wins],
+    [tr('Поражения', 'Losses'), info.defeats],
+    [tr('Без бонусов', 'No bonuses'), info.clean],
+    [tr('Враги', 'Enemies'), info.kills],
+    [tr('Постройки', 'Towers built'), info.builds],
+    [tr('Метеориты', 'Meteors'), info.casts],
   ]
   const statsBody = `<div class="metrics">${metrics.map(([k, n]) => `<div><strong>${n}</strong>${k}</div>`).join('')}</div>
-     <div class="ledgertable"><table><thead><tr><th>Карта</th><th>${star}</th><th>В/П</th><th>Волна</th><th>Враги</th><th>${heart}</th><th>Время</th></tr></thead><tbody>${rows}</tbody></table></div>
-     <p>В/П — победы и поражения. Для каждой карты показаны лучшая волна, максимум жизней при победе и лучшее время.</p>`
-  const footer = `<div class="bookfoot">${info.completed === 100 ? 'Все карты пройдены!' : `<button id="frontier">К уровню ${next + 1} · ${levels[next].name}</button>`}</div>`
+     <div class="ledgertable"><table><thead><tr><th>${tr('Карта', 'Map')}</th><th>${star}</th><th>${tr('В/П', 'W/L')}</th><th>${tr('Волна', 'Wave')}</th><th>${tr('Враги', 'Enemies')}</th><th>${heart}</th><th>${tr('Время', 'Time')}</th></tr></thead><tbody>${rows}</tbody></table></div>
+     <p>${tr('В/П — победы и поражения. Для каждой карты показаны лучшая волна, максимум жизней при победе и лучшее время.', 'W/L means wins and losses. Each map shows the highest wave reached, the most lives left in a win and your fastest time.')}</p>`
+  const footer = `<div class="bookfoot">${info.completed === 100 ? tr('Все карты пройдены!', 'All maps cleared!') : `<button id="frontier">${tr('К уровню', 'Go to level')} ${next + 1} · ${levels[next].name}</button>`}</div>`
   show(
     'campaign',
-    'Кампания',
-    `Карты ${info.completed}/100 · Звёзды ${info.total}/300`,
+    tr('Кампания', 'Campaign'),
+    `${tr('Карты', 'Maps')} ${info.completed}/100 · ${tr('Звёзды', 'Stars')} ${info.total}/300`,
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
     [],
   )
@@ -1163,6 +1169,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
   )
 }
 function mapGoal(n) {
+  if (language === 'en') return n + (n === 1 ? ' map' : ' maps')
   const noun=n%100>=11 && n%100<=14 ? 'карт' : n%10===1 ? 'карту' : n%10>=2 && n%10<=4 ? 'карты' : 'карт'
   return n+' '+noun
 }
@@ -1176,13 +1183,13 @@ function atlas(restoreScroll=false) {
     return `<article>
       <div class="miniature" aria-hidden="true"><img alt="" src="${view.icons[k]}"><span>${icon('play')} 3D</span></div>
       <div><h3>${s.name} ${cost(game.price(k))}</h3><p>${s.desc}</p>
-      <small class="access">${rank===0?icon('lock')+' Пройдите '+mapGoal(unlocks[k][0]):rank===3?'Все уровни доступны':'Уровень '+stages[rank-1]+' · '+stages[rank]+' за '+mapGoal(unlocks[k][rank])}</small>
+      <small class="access">${rank===0?icon('lock')+tr(' Пройдите ', ' Clear ')+mapGoal(unlocks[k][0]):rank===3?tr('Все уровни доступны', 'All levels unlocked'):tr('Уровень ', 'Level ')+stages[rank-1]+' · '+stages[rank]+tr(' за ', ' after ')+mapGoal(unlocks[k][rank])}</small>
       <small>${mods[k].map(([name])=>name).join(' / ')}</small></div>
-      <button data-preview="${k}" aria-label="Смотреть в бою · ${s.name}"></button></article>`
+      <button data-preview="${k}" aria-label="${tr('Смотреть в бою ·', 'See in action ·')} ${s.name}"></button></article>`
   }).join('')
-  show('atlas','Башни','Открыто '+opened+' из '+types.length,
-    `<p>Пройдено карт · ${game.clears} из 100. Выберите башню, чтобы увидеть её в бою.</p><section>${cards}</section>`,
-    [['Назад', 'play', pause, true]])
+  show('atlas',tr('Башни', 'Towers'),tr('Открыто ', 'Unlocked ')+opened+tr(' из ', ' of ')+types.length,
+    `<p>${tr('Пройдено карт ·', 'Maps cleared ·')} ${game.clears} ${tr('из 100. Выберите башню, чтобы увидеть её в бою.', 'of 100. Pick a tower to see it in action.')}</p><section>${cards}</section>`,
+    [[tr('Назад', 'Back'), 'play', pause, true]])
   const sheet=dialog.querySelector('.sheet')
   sheet.scrollTop=atlasScroll
   for(const b of sheet.querySelectorAll('[data-preview]')) b.onclick=()=>{
@@ -1195,19 +1202,20 @@ function preview(type,stage=1,direct=false){
   directPreview=direct
   const rank=game.rank(type), s=stats[type]
   const buttons=[...stages,...mods[type].map(([name])=>name)]
-  show('preview',s.name,'Башни · '+(towerOrder.indexOf(type)+1)+' / '+towerOrder.length,
+  show('preview',s.name,tr('Башни · ', 'Towers · ')+(towerOrder.indexOf(type)+1)+' / '+towerOrder.length,
     `<div class="theatre" style="--glow:${s.color}"></div>
     <div class="ranks">${buttons.map((label,i)=>`<button data-stage="${i+1}">${label}</button>`).join('')}</div>
     <div class="stageInfo"></div>
-    <div class="browse"><button aria-label="Предыдущая башня">‹</button>
-    <button class="button" id="allTowers">${icon('tower')}Все башни</button>
-    <button aria-label="Следующая башня">›</button></div>`,[])
+    <div class="browse"><button aria-label="${tr('Предыдущая башня', 'Previous tower')}">‹</button>
+    <button class="button" id="allTowers">${icon('tower')}${tr('Все башни', 'All towers')}</button>
+    <button aria-label="${tr('Следующая башня', 'Next tower')}">›</button></div>`,[])
   const tabs=dialog.querySelectorAll('[data-stage]')
   const select=n=>{
     const lvl=Math.min(n,3), mod=n-lvl, spec=mods[type][mod-1]
     const t=towerStats(type,lvl,mod)
-    const state=rank>=lvl ? 'Доступно' : icon('lock')+' '+game.clears+' из '+unlocks[type][lvl-1]+' карт'
-    dialog.querySelector('.stageInfo').innerHTML=`<div class="stageStats"><span>${state}</span><span>Урон <b>${t.damage}</b></span><span>Радиус <b>${t.range.toFixed(1).replace('.',',')}</b></span></div>
+    const goal=unlocks[type][lvl-1]
+    const state=rank>=lvl ? tr('Доступно', 'Available') : icon('lock')+' '+tr('Пройдено карт', 'Maps cleared')+' · '+game.clears+' / '+goal
+    dialog.querySelector('.stageInfo').innerHTML=`<div class="stageStats"><span>${state}</span><span>${tr('Урон', 'Damage')} <b>${t.damage}</b></span><span>${tr('Радиус', 'Range')} <b>${t.range.toFixed(1).replace('.',tr(',', '.'))}</b></span></div>
       <p>${spec ? '<b>'+spec[0]+'</b> · '+spec[1] : s.desc}</p>`
     for (const b of tabs) b.setAttribute('aria-pressed',String(+b.dataset.stage===n))
     displayTower(dialog.querySelector('.theatre'),type,lvl,mod)
@@ -1242,22 +1250,22 @@ function finish(won) {
     if (game.clears > before && !game.allTowers) game.unlockMessage = rewardsAt(game.clears)
       .map(({type,rank})=>stats[type].name+' '+['','I','II','III'][rank]).join(' · ')
   }
-  const actions = [['Повторить', 'restart', () => init(i), !won], mapButton]
-  if (hasMainMenu()) actions.push(['Главное меню', 'home', () => {
+  const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i), !won], mapButton]
+  if (hasMainMenu()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
     init(won ? frontier(stars) : i)
     mainMenu()
   }])
-  if (won && i < levels.length - 1) actions.unshift(['Следующий уровень', 'play', () => init(i + 1), true])
+  if (won && i < levels.length - 1) actions.unshift([tr('Следующий уровень', 'Next level'), 'play', () => init(i + 1), true])
   show(
     won ? 'won' : 'lost',
-    won ? 'Победа!' : 'Замок пал',
+    won ? tr('Победа!', 'Victory!') : tr('Замок пал', 'Castle lost'),
     game.level.name,
     (won ? starRow(n) : '') +
-      (game.unlockMessage ? '<p class="reward">Открыто · '+game.unlockMessage+'</p>' : '') +
-      `<p>Волна ${game.wave} из ${game.level.waves} · Врагов побеждено: ${game.kills}<br>Жизни замка: ${game.lives} / 20 · ${duration(game.frames)}</p>` +
-      (game.newBest ? '<p><b>Лучшее время на карте!</b></p>' : '') +
-      (won && i < 99 ? `<p>Дальше · ${i + 2}. ${levels[i + 1].name}</p>` : '') +
-      (won && levels.every((_, j) => stars[j]) ? '<p><b>Вся кампания пройдена!</b></p>' : ''),
+      (game.unlockMessage ? `<p class="reward">${tr('Открыто ·', 'Unlocked ·')} `+game.unlockMessage+'</p>' : '') +
+      `<p>${tr('Волна', 'Wave')} ${game.wave} ${tr('из', 'of')} ${game.level.waves} · ${tr('Врагов побеждено:', 'Enemies defeated:')} ${game.kills}<br>${tr('Жизни замка:', 'Castle lives:')} ${game.lives} / 20 · ${duration(game.frames)}</p>` +
+      (game.newBest ? `<p><b>${tr('Лучшее время на карте!', 'Your best time on this map!')}</b></p>` : '') +
+      (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
+      (won && levels.every((_, j) => stars[j]) ? `<p><b>${tr('Вся кампания пройдена!', 'Campaign complete!')}</b></p>` : ''),
     actions.map(([label, svg, action, primary]) => [label, svg, () => leaveResult(action), primary]),
     false,
   )
@@ -1407,7 +1415,7 @@ function loop(now) {
   }
   scoreFrame(game, mode)
   if (mode === 'mixer') {
-    const label = soundtrack(game) + ' · Следующая'
+    const label = soundtrack(game) + tr(' · Следующая', ' · Next')
     if ($('#skipTrack span').textContent !== label) $('#skipTrack span').textContent = label
   }
   platform.gameplay(!mode)

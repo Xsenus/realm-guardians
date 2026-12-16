@@ -1,3 +1,4 @@
+import { yandexSDK } from './locale.js'
 // Start connecting while the renderer is being constructed. Other builds never load Bridge.
 const vk = import.meta.env.MODE === 'vk' ? import('./vk.js').then((m) => m.connectVK()) : null
 
@@ -61,17 +62,10 @@ export async function initPlatform(onSuspended) {
     connection.onVisibility((hidden) => block('sdk', hidden))
   }
 
-  if (import.meta.env.MODE === 'yandex' || import.meta.env.MODE === 'yandex-ads') {
-    try {
-      sdk = await YaGames.init()
-      const lang = sdk.environment.i18n.lang
-      document.documentElement.lang = ['ru'].includes(lang) ? lang : 'ru'
-      sdk.on('game_api_pause', () => block('sdk', true))
-      sdk.on('game_api_resume', () => block('sdk', false))
-    } catch (error) {
-      // Users should still be able to play if the host is temporarily unavailable.
-      console.warn('Яндекс Игры: SDK недоступен', error)
-    }
+  if (yandexSDK) {
+    sdk = yandexSDK
+    sdk.on?.('game_api_pause', () => block('sdk', true))
+    sdk.on?.('game_api_resume', () => block('sdk', false))
   }
 
   return {

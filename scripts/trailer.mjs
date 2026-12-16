@@ -1,5 +1,4 @@
 // record() is stringified into src/main.js by the isolated Vite plugin below.
-import {showcase} from './showcase.mjs'
 import {run} from './strategy.mjs'
 import plans from './plans.mjs'
 import {snapshot} from '../src/save.js'
@@ -15,6 +14,8 @@ import { join, extname } from 'node:path'
 import { execFileSync } from 'node:child_process'
 
 const vertical = process.argv.includes('--vertical')
+const english = process.argv.includes('--english')
+const destination = english ? 'promo/en' : 'promo'
 const fps = 30
 const shots = [
   { map: 1, wave: 4, start: 7, seconds: 6, order: ['3f', '4c', '6a', '5', '2'], build: [0, 'storm'] },
@@ -28,7 +29,7 @@ if(vertical){
 }
 for (const scene of shots.slice(1)) {
   run(scene.map-1,plans[scene.map-1],true,(g,w)=>{
-    if (w===scene.wave){showcase(g); scene.checkpoint=snapshot(g)}
+    if (w===scene.wave) scene.checkpoint=snapshot(g)
   })
 }
 const duration = shots.reduce((s, t) => s + t.seconds, 0)
@@ -133,6 +134,10 @@ await build({
       name: 'tape',
       enforce: 'pre',
       transform(code, id) {
+        // Select English in the isolated recorder without adding URL overrides to the game.
+        if (english && id.endsWith('/src/locale.js')) {
+          return code.replace(/^export const language = .*$/m, "export const language = 'en'")
+        }
         if (id.endsWith('/src/main.js')) {
           // Keep the web build's normal async startup and await it before recording.
           return code.replace(/boot\(\)\s*$/, 'window.bootReady=boot()') + '\n;(' + record.toString() + ')();'
@@ -200,6 +205,10 @@ try {
   await page.evaluate(() =>
     document.fonts.ready.then(() => Promise.all(Array.from(document.images, (i) => i.decode()))),
   )
+  if (english) {
+    await page.waitForSelector('html[lang=en]', {state: 'attached'})
+    await mkdir(destination, { recursive: true })
+  }
   let total = 0
   for (const scene of shots) {
     await page.evaluate((s) => window.tape.prepare(s), scene)
@@ -211,6 +220,10 @@ try {
       if (errors.length) throw errors[0]
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
       await writeFile(join(work, String(total).padStart(4, '0') + '.png'), Buffer.from(data, 'base64'))
+      if (english && i === 60) {
+        const shot = (vertical ? 'mobile-' : 'desktop-') + (shots.indexOf(scene) + 1)
+        await page.screenshot({path: join(destination, shot + '.jpg'), quality: 96})
+      }
       if (i === 7 || i % 30 === 0)
         console.log('Map', scene.map, 'frame', total, 'elapsed', (Date.now() - start) / 1000)
     }
@@ -236,7 +249,7 @@ try {
   await browser.close()
 }
 if (!preview) {
-  await mkdir('promo', { recursive: true })
+  await mkdir(destination, { recursive: true })
   execFileSync('ffmpeg', [
     '-hide_banner',
     '-loglevel',
@@ -278,7 +291,7 @@ if (!preview) {
     'volume=5dB,afade=t=out:st=' + (duration - 0.38) + ':d=0.38',
     '-movflags',
     '+faststart',
-    vertical ? 'promo/vertical.mp4' : 'promo/trailer.mp4',
+    join(destination, vertical ? 'vertical.mp4' : 'trailer.mp4'),
   ])
   await rm(work, { force: true, recursive: true })
 }

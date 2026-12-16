@@ -87,7 +87,7 @@ export async function robokassaResult(pool, config, body, prices) {
     'SELECT player,sku,rubles,status FROM guardians.web_orders WHERE id=$1 AND shop=$2 AND sandbox=$3 AND payment_id=$4',
     [id,config.shop,config.sandbox,'rk:'+inv])
   requireThat(row && (!config.sandbox || row.player === config.tester) &&
-    row.rubles === prices.get(row.sku) && row.rubles === Number(sum),409)
+    prices.has(row.sku) && row.rubles === Number(sum),409)
   // Only ResultURL can grant access. Never claim receipt delivery here.
   // A late retry must not resurrect a refunded payment or change its timestamps.
   if (row.status === 'pending') {

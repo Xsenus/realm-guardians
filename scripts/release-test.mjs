@@ -15,7 +15,7 @@ try {
     [
       '-c',
       String.raw`
-import hashlib, io, json, sys, zipfile
+import hashlib, io, json, re, sys, zipfile
 if not __debug__: raise RuntimeError('Release checks require assertions')
 from pathlib import Path
 def check(name):
@@ -44,6 +44,14 @@ for name in project.namelist():
     assert project.read(name)==Path(name).read_bytes(), name
 for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml', 'scripts/browser.mjs'):
     assert required in project.namelist()
+guide = project.read('PUBLISHING.md').decode()
+chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
+assert 'docs/publishing/template.md' in chapters
+assert 'docs/publishing/accounts.md' in chapters
+for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py',
+                 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.jar'):
+    assert required in project.namelist(), required
+assert chapters <= set(project.namelist()), chapters - set(project.namelist())
 for z in [kit, project, deploy, assets]:
     for f in z.infolist():
         assert f.date_time == (1980,1,1,0,0,0)

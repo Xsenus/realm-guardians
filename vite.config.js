@@ -25,7 +25,10 @@ export default ({ mode }) => ({
         }
         if (mode === 'vk') return html.replace('<head>', '<head>\n    <meta name="referrer" content="no-referrer">')
         if (!mode.startsWith('yandex')) return html
-        return html.replace('<head>', '<head>\n    <script src="/sdk.js"></script>')
+        return html
+          .replace('<html lang="ru">', '<html>')
+          .replace('<title>Стражи рубежа</title>', '<title>…</title>')
+          .replace('<head>', '<head>\n    <script src="/sdk.js"></script>')
       },
       generateBundle() {
         if (mode === 'yandex' || mode === 'vk') {

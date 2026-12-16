@@ -1,3 +1,4 @@
+import { tr, language } from './locale.js'
 import { summary } from './progress.js'
 import { icon, shield } from './icons'
 
@@ -20,26 +21,26 @@ export function identity(account, read, remote) {
 }
 
 function saveLabel(a, short) {
-  if (a.retryDebit) return 'Проверка перевода'
-  if (a.conflict) return short ? 'Конфликт' : 'Есть более новая сессия. Обновите страницу для сверки прогресса.'
-  const clock = (time) => new Date(time).toLocaleTimeString('ru-RU')
+  if (a.retryDebit) return tr('Проверка перевода', 'Checking transfer')
+  if (a.conflict) return short ? tr('Конфликт', 'Conflict') : tr('Есть более новая сессия. Обновите страницу для сверки прогресса.', 'A newer session exists. Reload to check your progress.')
+  const clock = (time) => new Date(time).toLocaleTimeString(language)
   if (a.player && !a.syncError) {
-    if (!a.syncedAt) return 'Синхронизация…'
-    if (a.saving || a.queued) return short ? 'Сохранение…' : 'Последняя синхронизация в ' + clock(a.syncedAt) + '. Сохраняем изменения…'
-    return short ? 'В облаке' : 'Облако · последнее сохранение в ' + clock(a.syncedAt) +
-      (a.localError ? ' · локальная копия недоступна' : ' · есть копия в браузере')
+    if (!a.syncedAt) return tr('Синхронизация…', 'Syncing…')
+    if (a.saving || a.queued) return short ? tr('Сохранение…', 'Saving…') : tr('Последняя синхронизация в ', 'Last sync at ') + clock(a.syncedAt) + tr('. Сохраняем изменения…', '. Saving changes…')
+    return short ? tr('В облаке', 'In cloud') : tr('Облако · последнее сохранение в ', 'Cloud · last saved at ') + clock(a.syncedAt) +
+      (a.localError ? tr(' · локальная копия недоступна', ' · local copy unavailable') : tr(' · есть копия в браузере', ' · also saved in this browser'))
   }
-  if (a.localError || !a.localAt) return 'Не сохранено'
+  if (a.localError || !a.localAt) return tr('Не сохранено', 'Not saved')
   if (import.meta.env.MODE === 'android') {
     return short ? 'На устройстве' : 'Сохранено на устройстве · ' + clock(a.localAt) +
       '\nУдаление приложения или очистка его данных удалит сохранение.'
   }
-  return short ? 'В браузере' : (a.syncError || a.key ? 'Облако недоступно. ' : '') +
-    'Сохранено в браузере · ' + clock(a.localAt) + '\nОчистка данных сайта удалит эту копию.'
+  return short ? tr('В браузере', 'In browser') : (a.syncError || a.key ? tr('Облако недоступно. ', 'Cloud unavailable. ') : '') +
+    tr('Сохранено в браузере · ', 'Saved in this browser · ') + clock(a.localAt) + tr('\nОчистка данных сайта удалит эту копию.', '\nClearing site data will erase this copy.')
 }
 
 export function badge(a) {
-  const name = a.nickname || (a.player ? 'Страж' : 'Гость')
+  const name = a.nickname || (a.player ? tr('Страж', 'Warden') : tr('Гость', 'Guest'))
   const label = name + ' · ' + saveLabel(a, true)
   if ($('#profileName').textContent !== label) $('#profileName').textContent = label
   const home = $('#homeSave')
@@ -52,35 +53,38 @@ export function badge(a) {
 export function cabinet({ a, stars, records, show, save, profile, stats, shop, hasShop }) {
   const info = summary(records, stars)
   const rating = info.total * 100
-  const tiers = ['Новобранец', 'Дозорный', 'Рыцарь', 'Капитан', 'Маршал', 'Легенда']
+  const tiers = [tr('Новобранец', 'Recruit'), tr('Дозорный', 'Scout'), tr('Рыцарь', 'Knight'), tr('Капитан', 'Captain'), tr('Маршал', 'Marshal'), tr('Легенда', 'Legend')]
   const thresholds = [0, 500, 3000, 9000, 18000, 30000]
   const tier = thresholds.findLastIndex(t => rating >= t)
-  const provider = a.player ? a.web ? 'Облачный профиль' : a.network || 'Яндекс Игры' : 'Гость'
+  const provider = a.player ? a.web ? tr('Облачный профиль', 'Cloud profile') : a.network || tr('Яндекс Игры', 'Yandex Games') : tr('Гость', 'Guest')
   const testing = a.sandbox || (a.checkout && !a.live)
   const cloudControls = a.web && a.secure ? a.key
-    ? a.key === 'session' ? '<button id="signOut" class="button">Выйти в гостевой профиль</button>'
-      : '<p>Для входа с другого устройства сохраните личный код. Любой, у кого есть код, получит доступ к профилю, привязкам и покупкам. Никому его не отправляйте.</p>' +
-      '<button id="copyKey" class="button">Скопировать код входа</button><button id="signOut" class="button">Выйти в гостевой профиль</button>'
-    : (a.providers?.length ? '<p>Также можно сохранить игру без соцсетей и входить по личному коду.</p>' :
-      '<p>Облачное сохранение даёт код для игры на другом устройстве.</p>') +
-      '<button id="enableCloud" class="button primary">Сохранить в облаке</button>' +
-      '<details><summary>У меня уже есть код входа</summary><p>Откроется другой профиль. Гостевой прогресс останется в браузере.</p>' +
-      '<input id="loginCode" type="password" autocomplete="off" placeholder="Личный код" maxlength="32" aria-label="Личный код">' +
-      '<button id="login" class="button">Войти по коду</button></details>' : ''
-  show('cabinet', 'Профиль игрока', provider + ' · ID ' + a.label,
+    ? a.key === 'session' ? `<button id="signOut" class="button">${tr('Выйти в гостевой профиль', 'Switch to a guest profile')}</button>`
+      : `<p>${tr('Для входа с другого устройства сохраните личный код. Любой, у кого есть код, получит доступ к профилю, привязкам и покупкам. Никому его не отправляйте.', 'Save your personal code to sign in on another device. Anyone with it can access your profile, linked accounts and purchases. Keep it private.')}</p>` +
+      `<button id="copyKey" class="button">${tr('Скопировать код входа', 'Copy sign-in code')}</button><button id="signOut" class="button">${tr('Выйти в гостевой профиль', 'Switch to a guest profile')}</button>`
+    : (a.providers?.length ? `<p>${tr('Также можно сохранить игру без соцсетей и входить по личному коду.', 'You can also save without social networks and sign in with a personal code.')}</p>` :
+      `<p>${tr('Облачное сохранение даёт код для игры на другом устройстве.', 'Cloud saves give you a code to play on another device.')}</p>`) +
+      `<button id="enableCloud" class="button primary">${tr('Создать облачный профиль', 'Create cloud profile')}</button>` +
+      `<details><summary>${tr('У меня уже есть код входа', 'I have a sign-in code')}</summary><p>${tr('Откроется другой профиль. Гостевой прогресс останется в браузере.', 'Another profile will open. Your guest progress stays in this browser.')}</p>` +
+      `<form id="restoreCode" autocomplete="off"><input id="loginCode" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="${tr('32 символа', '32 characters')}" aria-label="${tr('Личный код', 'Personal code')}">` +
+      `<button id="login" class="button" type="submit">${tr('Войти по коду', 'Sign in with code')}</button><div id="codeNotice" role="status"></div></form></details>` : ''
+  show('cabinet', tr('Профиль игрока', 'Player profile'), provider + ' · ID ' + a.label,
     '<div class="profileSummary"><div class="identity">' + shield + '<div><strong>' + tiers[tier] + '</strong>' +
-    '<form id="rename"><input id="nick" maxlength="18" autocomplete="off" aria-label="Имя игрока" placeholder="Ваше имя">' +
-    '<button type="submit" aria-label="Сохранить имя">Сохранить</button></form></div></div>' +
-    '<div class="medals"><div><b>' + rating + '</b>Рейтинг</div><div><b>' + info.total +
-    ' / 300</b>Звёзды</div><div><b>' + info.completed + ' / 100</b>Карты</div></div>' +
-    '<p>Звезда даёт 100 очков.' +
-    (tier < 5 ? ' До звания «' + tiers[tier + 1] + '» осталось ' + (thresholds[tier + 1] - rating) + ' очков.' : '') + '</p>' +
+    `<form id="rename"><input id="nick" maxlength="18" autocomplete="off" aria-label="${tr('Имя игрока', 'Player name')}" placeholder="${tr('Ваше имя', 'Your name')}">` +
+    `<button type="submit" aria-label="${tr('Сохранить имя', 'Save name')}">${tr('Сохранить', 'Save')}</button></form></div></div>` +
+    '<div class="medals"><div><b>' + rating + `</b>${tr('Рейтинг', 'Rating')}</div><div><b>` + info.total +
+    ` / 300</b>${tr('Звёзды', 'Stars')}</div><div><b>` + info.completed + ` / 100</b>${tr('Карты', 'Maps')}</div></div>` +
+    `<p>${tr('Звезда даёт 100 очков.', 'Each star is worth 100 points.')}` +
+    (tier < 5 ? tr(
+      ' До звания «' + tiers[tier + 1] + '» осталось ' + (thresholds[tier + 1] - rating) + ' очков.',
+      ' Earn ' + (thresholds[tier + 1] - rating) + ' more points to reach ' + tiers[tier + 1] + '.',
+    ) : '') + '</p>' +
     '<div id="place"></div></div><div class="profileAccount"><div class="save-box"><div id="saveState"></div><div id="feedback" role="status"></div></div>' +
-    (a.owned.has('tower_pass') ? (testing ? '<p>Тестовый доступ ко всем башням и улучшениям</p>' : '<p>Все башни и улучшения открыты</p>') : '') +
-    (a.owned.has('campaign_pass') ? (testing ? '<p>Тестовый доступ ко всем главам</p>' : '<p>Все главы открыты навсегда</p>') : '') +
-    (hasShop ? '<button id="profileShop" class="button">' + icon('bag') + 'Магазин' + (a.web && !a.reserve ? '' : ' · резерв ' + a.reserve) + '</button>' : '') +
+    (a.owned.has('tower_pass') ? (testing ? `<p>${tr('Тестовый доступ ко всем башням и улучшениям', 'Test access to all towers and upgrades')}</p>` : `<p>${tr('Все башни и улучшения открыты', 'All towers and upgrades unlocked')}</p>`) : '') +
+    (a.owned.has('campaign_pass') ? (testing ? `<p>${tr('Тестовый доступ ко всем главам', 'Test access to all chapters')}</p>` : `<p>${tr('Все главы открыты навсегда', 'All chapters permanently unlocked')}</p>`) : '') +
+    (hasShop ? '<button id="profileShop" class="button">' + icon('bag') + tr('Магазин', 'Shop') + (a.web && !a.reserve ? '' : tr(' · резерв ', ' · reserve ') + a.reserve) + '</button>' : '') +
     (a.web ? '<div id="connections"></div>' : '') + cloudControls + (import.meta.env.MODE === 'vk' && a.web && location.hostname === 'strazhi-rubezha.ru' && !a.key
-      ? '<a class="recover" href="https://strazhi-rubezha.online/recover" target="_blank" rel="noopener noreferrer">Открыть старый профиль с .online</a>' : '') + '</div>', [['Мои результаты', 'chart', stats]])
+      ? `<a class="recover" href="https://strazhi-rubezha.online/recover" target="_blank" rel="noopener noreferrer">${tr('Открыть старый профиль с .online', 'Open your old .online profile')}</a>` : '') + '</div>', [[tr('Мои результаты', 'My results'), 'chart', stats]])
   badge(a)
   const feedback = $('#feedback')
   let noticeTimer
@@ -98,35 +102,35 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
     event.preventDefault()
     const nickname = name.value.trim()
     if (!allowed.test(nickname)) {
-      notify('Введите имя из букв, цифр, пробела или дефиса.')
+      notify(tr('Введите имя из букв, цифр, пробела или дефиса.', 'Use letters, digits, spaces, underscores or hyphens.'))
       return
     }
     a.nickname = nickname
     try { localStorage.setItem(nickKey(a), JSON.stringify(nickname)) } catch {}
     save(true)
     badge(a)
-    notify('Имя изменено')
+    notify(tr('Имя изменено', 'Name updated'))
   }
   if (!a.web || !a.secure) return
   a.loginControls?.($('#connections'), a, save, profile, feedback)
   if (a.player) {
     const place = $('#place')
-    place.textContent = 'Проверяем место в рейтинге…'
+    place.textContent = tr('Проверяем место в рейтинге…', 'Checking rank…')
     a.sequence.then(() => a.rank()).then(rank => {
-      place.textContent = rank.place ? 'Ваше место среди облачных профилей · ' + rank.place + ' из ' + rank.total :
-        'Первая звезда откроет место в общем рейтинге'
-    }).catch(() => { place.textContent = 'Общий рейтинг пока недоступен' })
+      place.textContent = rank.place ? tr('Ваше место среди облачных профилей · ', 'Your cloud rank · ') + rank.place + tr(' из ', ' of ') + rank.total :
+        tr('Первая звезда откроет место в общем рейтинге', 'Earn your first star to join the rankings')
+    }).catch(() => { place.textContent = tr('Общий рейтинг пока недоступен', 'Rankings are temporarily unavailable') })
   }
   if (a.key) {
     if (a.key !== 'session') $('#copyKey').onclick = async () => {
       try {
         await navigator.clipboard.writeText(a.key)
-        notify('Личный код скопирован. Сохраните его в надёжном месте.')
+        notify(tr('Личный код скопирован. Сохраните его в надёжном месте.', 'Sign-in code copied. Keep it somewhere safe.'))
       } catch {
         const input = document.createElement('input')
         input.readOnly = true
         input.value = a.key
-        input.setAttribute('aria-label', 'Код для самостоятельного копирования')
+        input.setAttribute('aria-label', tr('Код для самостоятельного копирования', 'Sign-in code for manual copying'))
         feedback.replaceChildren(input)
         input.select()
       }
@@ -134,30 +138,37 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
     $('#signOut').onclick = async () => {
       if ($('#signOut').dataset.ready !== 'yes') {
         $('#signOut').dataset.ready = 'yes'
-        $('#signOut').textContent = a.key === 'session' ? 'Подтвердить выход' : 'Код сохранён, выйти'
+        $('#signOut').textContent = a.key === 'session' ? tr('Подтвердить выход', 'Confirm sign-out') : tr('Код сохранён, выйти', 'Code saved, sign out')
         return
       }
       save(true)
       await a.sequence
-      if (a.syncError || !a.player) feedback.textContent = 'Дождитесь синхронизации перед выходом.'
-      else await a.signOut().catch(() => { feedback.textContent = 'Не удалось завершить сессию. Повторите выход.' })
+      if (a.syncError || !a.player) feedback.textContent = tr('Дождитесь синхронизации перед выходом.', 'Wait for sync to finish before signing out.')
+      else await a.signOut().catch(() => { feedback.textContent = tr('Не удалось завершить сессию. Повторите выход.', 'Could not end this session. Try signing out again.') })
     }
   } else {
     const connect = async (code) => {
+      if ($('#login').disabled) return
+      const notice = code === null ? feedback : $('#codeNotice')
       if (code !== null && !/^[a-zA-Z0-9_-]{32}$/.test(code)) {
-        feedback.textContent = 'Проверьте код из 32 символов.'
+        notice.textContent = tr('Нужен личный код из 32 символов. ID игрока для входа не подходит.', 'Enter your 32-character sign-in code. Your player ID cannot be used here.')
+        $('#loginCode').focus()
         return
       }
       $('#enableCloud').disabled = $('#login').disabled = true
-      feedback.textContent = 'Соединение с облаком…'
+      notice.textContent = tr('Соединение с облаком…', 'Connecting to the cloud…')
       try {
         await a.connect(profile(), code)
-      } catch {
-        feedback.textContent = 'Подключение не удалось. Проверьте связь, код и разрешение сохранять данные сайта.'
+      } catch (error) {
+        notice.textContent = error.status === 401 ? tr('Код не найден. Скопируйте его в исходном профиле.', 'Code not found. Copy it from the original profile.') :
+          tr('Подключение не удалось. Проверьте связь и разрешение сохранять данные сайта.', 'Connection failed. Check your connection and site storage permissions.')
         if (feedback.isConnected) $('#enableCloud').disabled = $('#login').disabled = false
       }
     }
     $('#enableCloud').onclick = () => connect(null)
-    $('#login').onclick = () => connect($('#loginCode').value.trim())
+    $('#restoreCode').onsubmit = e => {
+      e.preventDefault()
+      connect($('#loginCode').value.trim())
+    }
   }
 }

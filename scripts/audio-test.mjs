@@ -8,14 +8,14 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const js = readFileSync('src/audio.js', 'utf8')
-  await p.route('**/*', (route) =>
-    route.fulfill(
-      route.request().url().endsWith('/')
-        ? { contentType: 'text/html', body: '<!doctype html><title>Audio</title>' }
-        : { contentType: 'text/javascript', body: route.request().url().endsWith('/music.js') ? readFileSync('src/music.js','utf8') : js },
-    ),
-  )
+  const modules = new Map(['audio', 'music', 'locale'].map(name =>
+    ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
+  await p.route('**/*', route => {
+    const {pathname} = new URL(route.request().url())
+    if (pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><title>Audio</title>'})
+    if (!modules.has(pathname)) return route.abort()
+    return route.fulfill({contentType: 'text/javascript', body: modules.get(pathname)})
+  })
   await p.goto('https://score.test/')
   const result = await p.evaluate(async (types) => {
     const sampleRate = 44100

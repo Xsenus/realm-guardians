@@ -1,6 +1,6 @@
 {
   "name": "realm-guardians",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "Стражи рубежа. Игра в жанре Tower Defense на Three.js",
   "scripts": {
     "test": "node --test --test-reporter=dot test/*.test.js",
@@ -13,7 +13,7 @@
     "start:vk": "node server/start.js",
     "offline": "vite build && node scripts/bundle.mjs",
     "yandex": "vite build --mode yandex && python3 scripts/yandex.py && vite build --mode yandex-ads && python3 scripts/yandex.py --ads-only",
-    "test:yandex": "node scripts/sdk-test.mjs && node scripts/money-test.mjs",
+    "test:yandex": "node scripts/sdk-test.mjs && node scripts/money-test.mjs && node scripts/language-test.mjs",
     "package": "npm run offline && npm run yandex && npm run vk && npm run guide && python3 scripts/package.py",
     "guide": "node scripts/guide.mjs && node scripts/guide-test.mjs",
     "test:campaign": "node scripts/campaign-test.mjs",

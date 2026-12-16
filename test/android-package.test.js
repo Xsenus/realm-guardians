@@ -7,6 +7,16 @@ const config = JSON.parse(read('capacitor.config.json'))
 const native = read('android/app/src/main/AndroidManifest.xml')
 const build = read('android/app/build.gradle')
 
+test('RuStore listing matches the current Android version and app identity', () => {
+  const listing = JSON.parse(read('promo/rustore/listing.json'))
+  assert.equal(listing.versionName, JSON.parse(read('package.json')).version)
+  assert.equal(listing.packageName, config.appId)
+  assert.equal(listing.versionCode, Number(build.match(/\bversionCode\s+(\d+)/)[1]))
+  const sdk = read('android/variables.gradle')
+  assert.equal(listing.minimumAndroidApi, Number(sdk.match(/minSdkVersion\s*=\s*(\d+)/)[1]))
+  assert.equal(listing.targetAndroidApi, Number(sdk.match(/targetSdkVersion\s*=\s*(\d+)/)[1]))
+})
+
 test('Android ships its own local origin and no remote start URL', () => {
   assert.equal(config.webDir, 'build/android')
   assert.deepEqual(config.server, { hostname: 'localhost', androidScheme: 'https', cleartext: false })

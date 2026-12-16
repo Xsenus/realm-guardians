@@ -20,7 +20,7 @@ export async function testWeb(pool) {
   const payment = paymentConfig({RG_YK_TEST_SHOP:shop, RG_YK_TEST_KEY:'test_example_only', RG_YK_TEST_PROFILE:'a'.repeat(64)})
   assert.throws(() => paymentConfig({RG_YK_TEST_SHOP:shop,RG_YK_TEST_KEY:'live_example_only',RG_YK_TEST_PROFILE:'a'.repeat(64)}))
   const providerOrders = new Map()
-  let challenge, charge, invalidApp = false
+  let challenge, charge, invalidApp = false, vkSubject = 222
   async function request(url,options) {
     assert.equal(options.redirect,'error')
     if (url === 'https://login.yandex.ru/info?format=json') {
@@ -31,7 +31,7 @@ export async function testWeb(pool) {
       const body = options.body
       assert.equal(createHash('sha256').update(body.get('code_verifier')).digest('base64url'),challenge)
       if (url.includes('vk.ru')) assert.equal(body.get('device_id'),'local-only')
-      return Response.json({ access_token:'local-only', user_id:222, state:body.get('state') })
+      return Response.json({ access_token:'local-only', user_id:vkSubject, state:body.get('state') })
     }
     assert.ok(url.startsWith('https://api.yookassa.ru/v3/payments'))
     if (options.method === 'POST') {
@@ -138,6 +138,22 @@ export async function testWeb(pool) {
     assert.equal(restored.profile.rating,600)
     assert.equal(restored.scope,session.scope)
     assert.deepEqual(restored.owned,['campaign_pass'])
+    await post('purchases',{history:true},again,409,{'X-RG-Profile':other.scope})
+    const otherOrders = await post('purchases',{history:true},'',200,{Authorization:'Bearer '+token,'X-RG-Profile':other.scope})
+    assert.deepEqual(otherOrders.items,[])
+    // Two different VK ID subjects must never inherit each other's orders,
+    // even with identical guest data or a different sign-in button.
+    vkSubject = 333
+    await enter('ok',again,'conflict')
+    const byCode = await enter('vk','','success',{Authorization:'Bearer '+token,'X-RG-Profile':other.scope})
+    const byOK = await enter('ok')
+    for (const cookie of [byCode,byOK]) {
+      const isolated = await post('session',{},cookie)
+      assert.equal(isolated.scope,other.scope)
+      assert.deepEqual(isolated.owned,[])
+    }
+    vkSubject = 222
+    assert.deepEqual((await post('session',{},again)).owned,['campaign_pass'])
     assert.deepEqual((await post('session',{},'',200,{Authorization:'Bearer ' + token})).owned,[])
     console.log('Web OAuth fixtures: PKCE, consent, conflicts, recovery, VK ID/OK, Yandex, replay, logout OK')
     browser = await launchBrowser(['--enable-unsafe-swiftshader'])
@@ -163,6 +179,14 @@ export async function testWeb(pool) {
     await page.waitForSelector('#signOut')
     assert.equal(await page.inputValue('#nick'),'Лилия')
     assert.equal(await page.locator('#copyKey').count(),0)
+    await click(page,'.purchaseHistory summary')
+    await page.waitForSelector('.purchaseHistory article')
+    assert.match(await page.textContent('.purchaseHistory'),/тестовых покупок.*Все главы.*999 ₽.*Оплачено/)
+    await page.locator('.purchaseHistory').scrollIntoViewIfNeeded()
+    await page.screenshot({path:'test-results/web-history.png'})
+    await click(page,'.purchaseHistory button')
+    await page.waitForSelector('.purchaseHistory article')
+    assert.equal(await page.locator('.purchaseHistory article').count(),1)
     await click(page,'#profileShop')
     await page.waitForSelector('#webRestore')
     assert.equal(await page.locator('#webBuy').count(),0)

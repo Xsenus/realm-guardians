@@ -87,15 +87,22 @@ CREATE TABLE IF NOT EXISTS guardians.web_orders (
 CREATE UNIQUE INDEX IF NOT EXISTS web_pass_once ON guardians.web_orders(player,sku,sandbox)
     WHERE status IN ('creating','pending','paid');
 
--- Web bundle prices. Replace both single-product checks atomically.
+-- Web price history. Only the schema owner extends this list, before
+-- publishing a new price. Keep former pairs for paid orders and refunds.
+CREATE TABLE IF NOT EXISTS guardians.web_prices (
+    sku text NOT NULL CHECK (sku IN ('campaign_pass','tower_pass')),
+    rubles integer NOT NULL CHECK (rubles > 0),
+    PRIMARY KEY (sku,rubles)
+);
+INSERT INTO guardians.web_prices(sku,rubles) VALUES
+    ('campaign_pass',999), ('tower_pass',599)
+    ON CONFLICT DO NOTHING;
 ALTER TABLE guardians.web_orders
     DROP CONSTRAINT IF EXISTS web_orders_sku_check,
     DROP CONSTRAINT IF EXISTS web_orders_rubles_check,
     DROP CONSTRAINT IF EXISTS web_orders_product_check,
-    ADD CONSTRAINT web_orders_product_check CHECK (
-        (sku = 'campaign_pass' AND rubles = 999) OR
-        (sku = 'tower_pass' AND rubles = 599)
-    );
+    ADD CONSTRAINT web_orders_product_check FOREIGN KEY (sku,rubles)
+        REFERENCES guardians.web_prices(sku,rubles);
 
 -- Receipt delivery for website purchases. No payment instrument data is stored.
 ALTER TABLE guardians.web_orders

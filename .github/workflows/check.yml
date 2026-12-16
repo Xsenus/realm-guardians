@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, feature/android-rustore]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -80,6 +80,17 @@ jobs:
       - name: Build Android APK and unsigned AAB
         working-directory: android
         run: bash ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease
+      - name: Verify APK and package RuStore review kit
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify --verbose "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -E '^(package:|sdkVersion:|targetSdkVersion:|uses-permission:|launchable-activity:)' "$RUNNER_TEMP/badging"
+          if grep -q 'android.permission.INTERNET' "$RUNNER_TEMP/badging"; then exit 1; fi
+          python3 scripts/package-rustore.py
       - name: Preserve build artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -87,5 +98,27 @@ jobs:
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/bundle/release/app-release.aab
+            release/Realm-Guardians-RuStore-*.zip
           if-no-files-found: error
+          retention-days: 14
+      - name: Launch the installed APK offline on Android 15
+        timeout-minutes: 10
+        run: |
+          sdk="$ANDROID_HOME"
+          export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager --sdk_root="$sdk" "$image" emulator
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          echo no | avdmanager create avd --name guardians-ci --package "$image" --device pixel_2
+          mkdir -p test-results/android
+          emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader_indirect -camera-back none -camera-front none > "$RUNNER_TEMP/avd.log" 2>&1 &
+          trap 'adb -s emulator-5580 emu kill || true' EXIT
+          timeout 180 adb -s emulator-5580 wait-for-device || { tail -50 "$RUNNER_TEMP/avd.log"; exit 1; }
+          python3 scripts/android-device.py
+      - name: Save emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: android-screens
+          path: test-results/android/*.png
           retention-days: 14
