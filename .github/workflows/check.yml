@@ -98,7 +98,7 @@ jobs:
       - name: Verify APK and package RuStore review kit
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
           tools="$ANDROID_HOME/build-tools/36.0.0"
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           "$tools/apksigner" verify --verbose "$apk"
@@ -129,11 +129,18 @@ jobs:
           echo no | avdmanager create avd --name guardians-ci --package "$image" --device pixel_2
           emulator -list-avds | grep -Fx guardians-ci
           adb start-server
-          trap 'adb -s emulator-5580 emu kill || true' EXIT
+          # Render through Mesa directly. The ANGLE/Vulkan translation in
+          # headless emulators can repeat 254px tiles of WebView content.
+          export DISPLAY=:98 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
+          Xvfb "$DISPLAY" -screen 0 1920x1080x24 -nolisten tcp > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          display_pid=$!
+          trap 'adb -s emulator-5580 emu kill || true; kill "$display_pid" || true' EXIT
+          for i in {1..10}; do glxinfo -B >/dev/null 2>&1 && break; sleep 1; done
+          glxinfo -B
           # Cold boot the same data partition between sessions, without carrying
           # over WebView processes, GPU contexts or emulator snapshots.
           for phase in play restore; do
-            for gpu in swangle swiftshader; do
+            for gpu in host swiftshader; do
               # A runner may re-create the KVM device between cold boots.
               if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
               opts=(-gpu "$gpu" -feature -Vulkan)
@@ -156,6 +163,7 @@ jobs:
               echo "::warning::Emulator process exited. Retrying $phase with SwiftShader."
             done
           done
+          kill "$display_pid"
           trap - EXIT
       - name: Save emulator screenshots
         if: always()
