@@ -46,7 +46,7 @@ def check_menu(png):
         raise RuntimeError('Repeated rows in Android menu artwork')
 
 
-def wait_for(label, name, tap=False):
+def wait_for(label, name, tap=False, package=PACKAGE):
     # Wait for actual text in WebView accessibility nodes. Tap the target
     # bounds as reported by Android, regardless of density or window insets.
     deadline = time.monotonic() + 55
@@ -62,7 +62,7 @@ def wait_for(label, name, tap=False):
         tree = ET.fromstring(xml[xml.index('<hierarchy'):xml.index('</hierarchy>')+12])
         labels = []
         for node in tree.iter('node'):
-            if node.get('package') != PACKAGE:
+            if node.get('package') != package:
                 continue
             text = node.get('text') or node.get('content-desc') or ''
             if text:
@@ -100,6 +100,12 @@ def run(phase):
             adb('install', '-r', APK)
             shell('am', 'start', '-W', '-n', component)
             wait_for('Продолжить бой', '06-restored')
+            shell('am', 'force-stop', PACKAGE)
+            demo = PACKAGE + '.demo'
+            adb('install', '-r', os.path.join(os.environ['RUNNER_TEMP'], 'Guardians-demo.apk'))
+            shell('am', 'start', '-W', '-n', demo + '/' + PACKAGE + '.MainActivity')
+            wait_for('Магазин', '07-demo', True, demo)
+            wait_for('Тестовый магазин', '08-shop', package=demo)
             return
         adb('install', APK)
         shell('am', 'start', '-W', '-n', component)

@@ -228,14 +228,20 @@ async function trade(id, receipt) {
   if (id === 'maps') return campaign()
   if (account.web && id === 'webProfile') return $('#playerBtn').click()
   marketBusy = true
-  if (id === 'resync' || (id === 'restore' && !account.player)) return location.reload()
+  if (id === 'resync' || (id === 'restore' && !account.player && !account.android)) return location.reload()
   const reward = id === 'reward'
   const cash = id === 'withdraw'
   let message = ''
   transferring = cash
   if (!reward) platform.block('payment', true)
   try {
-    if (account.web && (id === 'webBuy' || id === 'towerBuy' || id === 'webRestore')) {
+    if (account.android && id === 'adsConsent') {
+      account.write('ads-1',!account.consent)
+      account.consent = !account.consent
+      message = account.consent ? 'Реклама разрешена.' : 'Показы отключены на этом устройстве.'
+    } else if (account.android && id === 'recover') {
+      message = await account.refresh(true,receipt.code) ? 'Покупки восстановлены.' : 'Проверьте код покупок и подключение к сети.'
+    } else if (account.web && (id === 'webBuy' || id === 'towerBuy' || id === 'webRestore')) {
       persist(true)
       await account.sequence
       if (account.syncError || account.conflict) throw Error('Save failed')
@@ -266,7 +272,7 @@ async function trade(id, receipt) {
           ? tr('Покупки проверены.', 'Purchases checked.')
           : tr('Проверка не завершена. Повторите позже.', 'Could not verify purchases. Try again later.')
     } else {
-      const result = await account.buy(id)
+      const result = await account.buy(id,receipt)
       message = {
         ok: quantity(id)
           ? tr('В резерв добавлено ', 'Reserve increased by ') + quantity(id) + tr(' монет.', ' coins.')
@@ -283,7 +289,11 @@ async function trade(id, receipt) {
     }
   } catch (error) {
     if (account.web && error.status === 423) account.accepting = false
-    message = account.web ? ({
+    message = account.android ? ({
+      400:'Проверьте адрес для чека.', 403:'Профиль магазина недоступен. Проверьте режим кассы.',
+      409:'Проверьте заказ и цену через «Восстановить покупки».',422:'Укажите исходный адрес для чека.',
+      423:'Касса временно закрыта.',
+    }[error.status] || 'Нет ответа магазина. Проверьте покупки перед повторной оплатой.') : account.web ? ({
       400:tr('Проверьте почту для чека и повторите попытку.', 'Check your receipt email address and try again.'),
       409:tr('Проверьте покупки или обновите игру перед новым заказом.', 'Check purchases or reload the game before placing another order.'),
       422:tr('Заказ уже создан с другой почтой. Для продолжения укажите исходный адрес.', 'This order already uses a different email address. Enter the original address to continue.'),
@@ -1327,7 +1337,7 @@ async function boot() {
   }
   const sdk = platform.sdk
   ads = createAds(sdk?.adv, platform.block)
-  account = import.meta.env.MODE === 'vk' ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
+  account = import.meta.env.MODE === 'vk' || (androidGame && sdk?.createAccount) ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
   if (sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED, () => {
       account.active = false

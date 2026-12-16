@@ -143,7 +143,7 @@ for link in links:
 
 # Keep source exports usable outside a Git checkout. Only include source
 # modules one level deep and the explicit documentation/release artifacts.
-backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
+backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
            'release/TowerDefense.html', 'release/game.zip', 'release/game-ads-only.zip',
@@ -170,6 +170,9 @@ entries.extend([
     'android/gradle/wrapper/gradle-wrapper.jar', 'android/app/.gitignore',
     'android/app/build.gradle', 'android/app/capacitor.build.gradle', 'android/app/proguard-rules.pro',
     'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/store/AndroidManifest.xml',
+    'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',
+    'android/app/src/offline/java/ru/xsenus/realmguardians/StoreBridge.java',
     'android/app/src/main/java/ru/xsenus/realmguardians/MainActivity.java',
     'android/app/src/main/res/drawable/realm_icon.xml', 'android/app/src/main/res/layout/activity_main.xml',
     'android/app/src/main/res/values/strings.xml', 'android/app/src/main/res/values/styles.xml',

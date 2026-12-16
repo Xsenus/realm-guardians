@@ -1,6 +1,15 @@
 apply plugin: 'com.android.application'
 
 def gameVersion = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json')).version
+def channel = providers.gradleProperty('rgChannel').getOrElse('offline')
+if (!(channel in ['offline', 'demo', 'test', 'store'])) throw new GradleException('Unknown rgChannel')
+def online = channel != 'offline'
+def store = channel == 'store'
+def rewarded = store ? System.getenv('RG_REWARDED_UNIT') : 'demo-rewarded-yandex'
+def interstitial = store ? System.getenv('RG_INTERSTITIAL_UNIT') : 'demo-interstitial-yandex'
+if (store && (rewarded == interstitial || ![rewarded, interstitial].every { it ==~ /R-M-[0-9]+-[0-9]+/ })) {
+    throw new GradleException('Set two separate Android ad units before building the store edition')
+}
 def releaseKey = providers.environmentVariable('RG_ANDROID_KEYSTORE').orNull
 def releaseStorePassword = providers.environmentVariable('RG_ANDROID_STORE_PASSWORD').orNull
 def releaseAlias = providers.environmentVariable('RG_ANDROID_KEY_ALIAS').orNull
@@ -13,11 +22,23 @@ if ([releaseKey, releaseStorePassword, releaseAlias, releaseKeyPassword].any { i
 android {
     namespace = "ru.xsenus.realmguardians"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures { buildConfig = true }
+    sourceSets {
+        main {
+            java.srcDir(online ? 'src/store/java' : 'src/offline/java')
+            if (online) manifest.srcFile 'src/store/AndroidManifest.xml'
+        }
+    }
     defaultConfig {
         applicationId "ru.xsenus.realmguardians"
+        if (online && !store) applicationIdSuffix ".$channel"
+        buildConfigField 'String', 'RG_CHANNEL', '"'+channel+'"'
+        buildConfigField 'String', 'RG_REWARD', '"'+rewarded+'"'
+        buildConfigField 'String', 'RG_INTERSTITIAL', '"'+interstitial+'"'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 20500
+        if (online) versionCode 20501
         versionName gameVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -52,6 +73,7 @@ repositories {
 }
 
 dependencies {
+    if (online) implementation 'com.yandex.android:mobileads:8.8.0'
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
@@ -64,3 +86,14 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+tasks.named('preBuild').configure {
+    doFirst {
+        if (store && (!releaseKey || gradle.taskGraph.allTasks.any { it.project == project && it.name.toLowerCase().contains('debug') })) {
+            throw new GradleException('The store edition requires a signed release')
+        }
+        if (file('src/main/assets/public/products/no_ads.png').exists() != online) {
+            throw new GradleException('Rebuild web assets with the corresponding android:sync script')
+        }
+    }
+}

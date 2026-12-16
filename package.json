@@ -32,6 +32,8 @@
     "verify:release": "npm run package && npm run test:release && npm run test:smoke && npm run test:offline && npm run test:campaign && npm run test:yandex && npm run test:vk && npm run test:season && npm run test:audio && npm run test:interface",
     "android:web": "vite build --mode android",
     "android:sync": "npm run android:web && cap sync android",
+    "android:shop": "node scripts/android-shop-build.mjs && cap sync android",
+    "test:android:shop": "node scripts/android-store-smoke.mjs",
     "test:android": "node --test test/android-package.test.js",
     "test:android:smoke": "node scripts/android-smoke.mjs"
   },

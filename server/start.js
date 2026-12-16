@@ -1,5 +1,6 @@
 import { identityConfig } from './identity.js'
 import { paymentConfig } from './checkout.js'
+import { androidConfig } from './rustore.js'
 import pg from 'pg'
 import { configuration, requireThat } from './auth.js'
 import { gameServer } from './http.js'
@@ -10,6 +11,7 @@ async function start() {
   config.providers = process.env.RG_PUBLIC_LOGIN === 'yes' ? identityConfig(process.env) : {}
   config.publisher = publicDetails(process.env, Object.keys(config.providers).length > 0)
   config.payment = paymentConfig(process.env)
+  config.android = androidConfig(process.env,config)
   const { PGUSER, PGDATABASE, PGHOST, PGPORT, PORT = '8080' } = process.env
   requireThat(PGUSER && PGUSER !== 'postgres' && PGDATABASE && PGHOST && PGPORT)
   const pool = new pg.Pool({ max: 12, connectionTimeoutMillis: 3000, statement_timeout: 4000 })

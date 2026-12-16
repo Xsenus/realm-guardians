@@ -38,7 +38,7 @@ export function canWatch(account) {
 
 export function hasMarket(account) {
   return (
-    account.web || canWatch(account) ||
+    account.android || account.web || canWatch(account) ||
     account.reserve > 0 ||
     account.catalog.length > 0 ||
     (account.commerce && account.sdk && (!account.available || account.pending))
@@ -46,7 +46,7 @@ export function hasMarket(account) {
 }
 
 export function marketTitle(account) {
-  return account.web || account.catalog.length || account.reserve || account.pending ? tr('Магазин', 'Shop') : tr('Бонусы', 'Bonuses')
+  return account.android || account.web || account.catalog.length || account.reserve || account.pending ? tr('Магазин', 'Shop') : tr('Бонусы', 'Bonuses')
 }
 
 export function drawMarket(element, account, game, message, action) {
@@ -74,7 +74,7 @@ export function drawMarket(element, account, game, message, action) {
       const { id } = product
       const [name, description] = details[id]
       const owned = account.owned.has(id)
-      const pending = (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending
+      const pending = !account.android && (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending
       return `<article class="product ${owned ? 'purchased' : ''}">
       ${id === 'campaign_pass' || id === 'tower_pass'
         ? '<div class="passArt">' + icon(id === 'tower_pass' ? 'tower' : 'map') + '</div>'
@@ -93,7 +93,8 @@ export function drawMarket(element, account, game, message, action) {
   const retry = account.commerce && (products || !account.available || account.pending || account.reserve)
   const notice =
     message ||
-    (account.commerce && !account.player
+    (account.android && !account.available ? 'Для загрузки цен и восстановления покупок нужен интернет. Кампания работает без сети.' :
+    account.commerce && !account.android && !account.player
       ? tr('Облако недоступно. Для проверки покупок перезагрузите игру.', 'Cloud unavailable. Reload to check purchases.')
       : account.pending
         ? tr('Завершите выдачу кнопкой «Восстановить покупки».', 'Select Restore purchases to claim your items.')
@@ -116,7 +117,7 @@ export function drawMarket(element, account, game, message, action) {
     ${account.reserve ? `<small class="reserve-note">${tr('Переведённые монеты действуют до конца боя. Остаток резерва сохраняется.', 'Transferred coins last until the end of the battle. The rest stay in your reserve.')}</small>` : ''}
     <div class="notice" role="status"></div>
     ${products ? '<div class="offers-list">' + products + '</div>' : ''}
-    ${retry ? `<button id="restore">${account.player ? tr('Восстановить покупки', 'Restore purchases') : tr('Перезагрузить игру', 'Reload game')}</button>` : ''}
+    ${retry ? `<button id="restore">${account.player || account.android ? tr('Восстановить покупки', 'Restore purchases') : tr('Перезагрузить игру', 'Reload game')}</button>` : ''}
   `
   element.querySelector('.notice').textContent = notice
   if (import.meta.env.MODE === 'vk' && account.sandbox)
@@ -128,7 +129,7 @@ export function drawMarket(element, account, game, message, action) {
     if (!button) continue
     try {
       const label = product.priceValue + ' ' + product.priceCurrencyCode
-      if (import.meta.env.MODE === 'vk') button.querySelector('img').remove()
+      if (import.meta.env.MODE === 'vk' || account.android) button.querySelector('img').remove()
       else {
         const symbol = product.getPriceCurrencyImage('small')
         if (!symbol) throw new Error('Missing currency icon')
@@ -148,4 +149,5 @@ export function drawMarket(element, account, game, message, action) {
       action(button.dataset.buy || button.id)
     }
   }
+  if (account.android) account.decorate(element, details, action, () => drawMarket(element,account,game,'',action))
 }

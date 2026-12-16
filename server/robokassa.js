@@ -21,9 +21,12 @@ export function robokassaConfig(env) {
 }
 
 const hash = parts => createHash('sha256').update(parts.join(':'),'utf8').digest('hex')
-const names = {
+export const names = {
   tower_pass:'Стражи рубежа. Доступ ко всем башням и улучшениям',
   campaign_pass:'Стражи рубежа. Доступ ко всем главам',
+  no_ads:'Стражи рубежа. Отключение рекламы',
+  royal_treasury:'Стражи рубежа. Королевская казна',
+  ...Object.fromEntries([100,500,1500,4000].map(n => ['reserve_'+n,'Стражи рубежа. Резерв '+n+' монет'])),
 }
 
 function form(config, row, email) {
@@ -41,10 +44,10 @@ function form(config, row, email) {
 }
 
 export async function startRobokassa(pool, config, player, data, prices) {
-  requireThat(config.mode === 'live' || (config.sandbox && player === config.tester),403)
+  requireThat(config.mode === 'live' || (config.sandbox && (player === config.tester || player === config.androidTester)),403)
   requireThat(data.test === config.sandbox && prices.has(data.sku) && data.rubles === prices.get(data.sku),409)
   const email = receiptEmail(data,'web-rk-1')
-  const id = randomUUID()
+  const id = player.startsWith('rustore:') ? data.requestId : randomUUID()
   const payment = 'rk:'+randomInt(10000000000000,100000000000000)
   // web_pass_once is global across processors. Reuse an unpaid invoice even if
   // a second tab submitted concurrently. Never reuse an old YooKassa invoice.
@@ -86,7 +89,7 @@ export async function robokassaResult(pool, config, body, prices) {
   const { rows:[row] } = await pool.query(
     'SELECT player,sku,rubles,status FROM guardians.web_orders WHERE id=$1 AND shop=$2 AND sandbox=$3 AND payment_id=$4',
     [id,config.shop,config.sandbox,'rk:'+inv])
-  requireThat(row && (!config.sandbox || row.player === config.tester) &&
+  requireThat(row && (!config.sandbox || row.player === config.tester || row.player === config.androidTester) &&
     prices.has(row.sku) && row.rubles === Number(sum),409)
   // Only ResultURL can grant access. Never claim receipt delivery here.
   // A late retry must not resurrect a refunded payment or change its timestamps.

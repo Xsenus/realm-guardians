@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { receiptConfig, receiptQueue, sealReceipt } from './receipts.js'
-import { robokassaConfig, robokassaResult, startRobokassa } from './robokassa.js'
+import { robokassaConfig, robokassaResult, startRobokassa, names } from './robokassa.js'
 import { requireThat } from './auth.js'
-import { passRubles, towerRubles } from '../src/products.js'
+import { passRubles, towerRubles, androidRubles, quantity } from '../src/products.js'
 
 const prices = new Map([['campaign_pass',passRubles],['tower_pass',towerRubles]])
+const androidPrices = new Map(Object.entries(androidRubles))
+const catalogue = player => player.startsWith('rustore:') ? androidPrices : prices
 // The catalogue is for new checkouts. Existing orders have a price snapshot
 // constrained by the database, including previously published prices.
-const validOrder = o => prices.has(o.sku) && Number.isSafeInteger(o.rubles) && o.rubles > 0
+const validOrder = o => androidPrices.has(o.sku) && Number.isSafeInteger(o.rubles) && o.rubles > 0
 const returnUrl = 'https://strazhi-rubezha.ru/#web-purchase'
 const paymentId = /^[a-f0-9-]{32,40}$/i
 
@@ -36,7 +38,7 @@ export function checkoutService(pool, config, request = fetch) {
   const yk = yookassaService(pool, config, request)
   const rk = config?.rk
   const active = rk?.mode === 'live'
-  const useRK = player => active || Boolean(rk?.sandbox && player === rk.tester)
+  const useRK = player => active || Boolean(rk?.sandbox && (player === rk.tester || player === rk.androidTester))
   const testShop = player => useRK(player) ? (rk.sandbox ? rk.shop : null) :
     (yk.enabled(player) && !yk.live ? config.shop : null)
   return {
@@ -45,9 +47,14 @@ export function checkoutService(pool, config, request = fetch) {
     provider:active ? 'robokassa' : 'yookassa',
     accepting:() => active || yk.accepting(),
     enabled:player => useRK(player) || yk.enabled(player),
-    result:body => robokassaResult(pool,rk,body,prices),
+    result:body => robokassaResult(pool,rk,body,androidPrices),
+    route(player) {
+      if (useRK(player)) return {provider:'robokassa', test:rk.sandbox, accepting:true}
+      if (yk.enabled(player)) return {provider:'yookassa', test:!yk.live, accepting:!yk.live || yk.accepting()}
+      return null
+    },
     begin(player,data) {
-      if (useRK(player)) return startRobokassa(pool,rk,player,data,prices)
+      if (useRK(player)) return startRobokassa(pool,rk,player,data,catalogue(player))
       return yk.begin(player,data)
     },
     async history(player) {
@@ -82,7 +89,7 @@ export function checkoutService(pool, config, request = fetch) {
 
 function yookassaService(pool, config, request) {
   const live = config?.sandbox === false
-  const enabled = player => Boolean(config?.shop && (live || config.tester === player))
+  const enabled = player => Boolean(config?.shop && (live || config.tester === player || config.androidTester === player))
   const accepting = () => live && (config.sales === 'always' || Date.now() - config.owner.lastSeen < 30000)
   async function call(id, order) {
     requireThat(config && (!id || paymentId.test(id)),403)
@@ -95,8 +102,8 @@ function yookassaService(pool, config, request) {
       options.method = 'POST'
       options.body = JSON.stringify({
         amount:{ value:price,currency:'RUB' }, capture:true,
-        confirmation:{ type:'redirect',return_url:returnUrl },
-        description:'Стражи рубежа · ' + (order.sku === 'tower_pass' ? 'Все башни и их улучшения' : 'Все главы навсегда'),
+        confirmation:{ type:'redirect',return_url:order.player.startsWith('rustore:') ? 'https://strazhi-rubezha.ru/api/rustore/return' : returnUrl },
+        description: names[order.sku],
         metadata:{ order_id:order.id,sku:order.sku },
       })
     }
@@ -111,7 +118,7 @@ function yookassaService(pool, config, request) {
   }
   async function sync(order, create) {
     requireThat(enabled(order.player) && order.shop === config.shop && order.sandbox === config.sandbox && validOrder(order),403)
-    if (create) requireThat(order.rubles === prices.get(order.sku),409)
+    if (create) requireThat(order.rubles === catalogue(order.player).get(order.sku),409)
     if (!order.payment_id) {
       requireThat(create,409)
       // Never recreate an ambiguous charge beyond the provider's idempotency window.
@@ -143,9 +150,16 @@ function yookassaService(pool, config, request) {
 
   const current = async (player,sku) => (await pool.query(
     "SELECT * FROM guardians.web_orders WHERE player=$1 AND shop=$2 AND sandbox=$4 AND sku=$3 " +
-    "AND status IN ('paid','pending','creating')", [player,config.shop,sku,config.sandbox])).rows[0]
+    "AND (status IN ('pending','creating') OR (status='paid' AND NOT $5))", [player,config.shop,sku,config.sandbox,!!quantity(sku)])).rows[0]
   return {
     enabled, live, accepting,
+    async reconcileAndroid(player) {
+      if (!enabled(player)) return
+      const result = await pool.query("SELECT * FROM guardians.web_orders WHERE player=$1 AND shop=$2 AND sandbox=$3 " +
+        "AND status IN ('pending','paid') AND payment_id IS NOT NULL ORDER BY (status='pending') DESC, updated_at ASC LIMIT 4",
+      [player,config.shop,config.sandbox])
+      await Promise.all(result.rows.map(row => sync(row,false)))
+    },
     receipts(auth,data) { return receiptQueue(pool,config?.owner,live ? config : null,auth,data) },
     async access(player, refresh = false) {
       if (!enabled(player)) return { checkout:false,owned:[] }
@@ -159,9 +173,10 @@ function yookassaService(pool, config, request) {
     },
     async begin(player, data) {
       requireThat(enabled(player),403)
-      requireThat(prices.has(data.sku) && data.rubles === prices.get(data.sku) && data.test === config.sandbox,409)
+      const list = catalogue(player)
+      requireThat(list.has(data.sku) && data.rubles === list.get(data.sku) && data.test === config.sandbox,409)
       requireThat(!live || accepting(),423)
-      const id = randomUUID()
+      const id = player.startsWith('rustore:') ? data.requestId : randomUUID()
       const contact = live ? sealReceipt(config.owner,config,data,id) : null
       const inserted = await pool.query("INSERT INTO guardians.web_orders(id,shop,sandbox,player,sku,rubles,receipt_box,receipt_tag) " +
         "SELECT $1,$2,$3,$4,$5,$6,$7,$8 WHERE EXISTS (SELECT 1 FROM guardians.players WHERE player=$4) " +
@@ -169,7 +184,7 @@ function yookassaService(pool, config, request) {
         [id,config.shop,config.sandbox,player,data.sku,data.rubles,contact?.box,contact?.tag])
       const row = inserted.rows[0] || await current(player,data.sku)
       requireThat(row && row.status !== 'paid',409)
-      if (live && row.id !== id)
+      if (live && !inserted.rowCount)
         requireThat(row.receipt_tag === sealReceipt(config.owner,config,data,row.id).tag,422)
       return sync(row,true)
     },

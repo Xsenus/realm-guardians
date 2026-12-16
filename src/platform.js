@@ -39,6 +39,13 @@ export async function initPlatform(onSuspended) {
   let bindAndroidBack
   if (import.meta.env.MODE === 'android') {
     const { Capacitor } = await import('@capacitor/core')
+    if (import.meta.env.RG_ANDROID_SHOP) {
+      try {
+        await import('./android-market.css')
+        sdk = await (await import('./android-shop.js')).connectShop()
+      }
+      catch { /* A missing native bridge must not prevent local play. */ }
+    }
     if (Capacitor.getPlatform() === 'android') {
       const { App } = await import('@capacitor/app')
       // WebView не на всех устройствах отправляет visibilitychange до сворачивания.
