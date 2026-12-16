@@ -1,3 +1,4 @@
+import { tr } from './locale.js'
 const INTERVAL = 90_000
 const OPEN_TIMEOUT = 12_000
 
@@ -60,7 +61,7 @@ export function createAds(adv, block) {
         try {
           block('ad', false)
         } catch (error) {
-          console.warn('Ошибка при возобновлении игры', error)
+          console.warn(tr('Ошибка при возобновлении игры', 'Could not resume the game'), error)
         }
         updateBanner()
         resolve(granted)
@@ -87,7 +88,7 @@ export function createAds(adv, block) {
             grant()
             granted = true
           } catch (error) {
-            console.error('Не удалось начислить награду', error)
+            console.error(tr('Не удалось начислить награду', 'Could not grant the reward'), error)
           }
         }
       }

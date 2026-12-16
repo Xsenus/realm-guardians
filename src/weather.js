@@ -1,3 +1,4 @@
+import { tr } from './locale.js'
 // Each route has a sequence of hazards and a distinct reinforcement order.
 // The first signal always comes before the effect. No wall clock or RNG in combat.
 const routes = [
@@ -13,15 +14,15 @@ const routes = [
   'ahsm bids hdfs ibim rahb habs sbmf mrih abhs bismha',
 ]
 const effects = {
-  f: ['Туман', 'Радиус башен −20%'],
-  b: ['Обвал', 'Поломка башни до конца обвала'],
-  h: ['Попутный ветер', 'Скорость врагов +25%'],
-  d: ['Песчаная буря', 'Перезарядка башен медленнее на 30%'],
-  i: ['Метель', 'Крайние башни обледенели'],
-  r: ['Цветение', 'Враги лечатся на 2% в секунду'],
-  a: ['Пеплопад', 'Урон башен −25%'],
-  s: ['Гроза', 'Молния отключает две башни'],
-  m: ['Безлунье', 'Враги не поддаются замедлению'],
+  f: [tr('Туман', 'Fog'), tr('Радиус башен −20%', 'Tower range −20%')],
+  b: [tr('Обвал', 'Rockslide'), tr('Поломка башни до конца обвала', 'A tower is disabled until the rocks clear')],
+  h: [tr('Попутный ветер', 'Tailwind'), tr('Скорость врагов +25%', 'Enemy speed +25%')],
+  d: [tr('Песчаная буря', 'Sandstorm'), tr('Перезарядка башен медленнее на 30%', 'Towers reload 30% more slowly')],
+  i: [tr('Метель', 'Blizzard'), tr('Крайние башни обледенели', 'Outer towers are frozen')],
+  r: [tr('Цветение', 'Bloom'), tr('Враги лечатся на 2% в секунду', 'Enemies heal 2% per second')],
+  a: [tr('Пеплопад', 'Ashfall'), tr('Урон башен −25%', 'Tower damage −25%')],
+  s: [tr('Гроза', 'Thunderstorm'), tr('Молния отключает две башни', 'Lightning disables two towers')],
+  m: [tr('Безлунье', 'Moonless Night'), tr('Враги не поддаются замедлению', 'Enemies are immune to slows')],
 }
 export function forecast(level, wave) {
   const i = level.index, pos = i % 10

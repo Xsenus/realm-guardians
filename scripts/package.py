@@ -106,6 +106,8 @@ def product_cards():
 
 video('trailer.mp4', True)
 video('vertical.mp4', False)
+video('en/trailer.mp4', True)
+video('en/vertical.mp4', False)
 values = {
     'TAGS': escape(', '.join(meta['suggestedTags'])),
     'AGE': ''.join('<li>'+escape(s)+'</li>' for s in meta['ageReview']),
@@ -116,6 +118,8 @@ values = {
     'HERO': image('hero.png',1560,520),
     'DESKTOP': ''.join(image(f'screenshots/desktop-{i}.jpg',1920,1080) for i in range(1,4)),
     'MOBILE': ''.join(image(f'screenshots/mobile-{i}.jpg',1080,1920) for i in range(1,4)),
+    'EN_DESKTOP': ''.join(image(f'en/desktop-{i}.jpg',1280,720) for i in range(1,4)),
+    'EN_MOBILE': ''.join(image(f'en/mobile-{i}.jpg',720,1280) for i in range(1,4)),
 }
 for key, value in values.items():
     web = web.replace('%%'+key+'%%', value)
@@ -146,6 +150,9 @@ entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/
            'docs/TECHNICAL.md', 'docs/previews/score.mp3', 'docs/VK.md', 'docs/ROBOKASSA.md', 'scripts/test-vk-local.ps1',
            'release/vk-game.zip', *backend]
 entries.extend('docs/' + name for name in docs)
+entries.append('PUBLISHING.md')
+entries.extend(f'docs/publishing/{name}.md' for name in
+               ('assets', 'example', 'ok', 'template', 'vk', 'web', 'yandex'))
 for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
                 'test/*.test.js', 'test/test_*.py']:
     entries.extend(p.relative_to(root).as_posix() for p in root.glob(pattern)

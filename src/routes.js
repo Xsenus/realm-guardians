@@ -1,7 +1,8 @@
+import { tr } from './locale.js'
 // The same arc-length coordinates drive the dirt road, targeting and movement.
 export const original = [
   [
-    'Изумрудный лес',
+    tr('Изумрудный лес', 'Emerald Forest'),
     0,
     [
       [-10.1, 1.45],
@@ -29,7 +30,7 @@ export const original = [
     ],
   ],
   [
-    'Янтарная долина',
+    tr('Янтарная долина', 'Amber Valley'),
     1,
     [
       [-10, -2.3],
@@ -56,7 +57,7 @@ export const original = [
     [[1, 'archer']],
   ],
   [
-    'Синий перевал',
+    tr('Синий перевал', 'Blue Pass'),
     2,
     [
       [-10, 3.3],
@@ -83,7 +84,7 @@ export const original = [
     [[3, 'frost']],
   ],
   [
-    'Цветущий сад',
+    tr('Цветущий сад', 'Blooming Garden'),
     3,
     [
       [-10, -2.7],
@@ -112,7 +113,7 @@ export const original = [
     [[4, 'cannon']],
   ],
   [
-    'Сумрачный бор',
+    tr('Сумрачный бор', 'Twilight Pines'),
     4,
     [
       [-10, 1],
@@ -139,7 +140,7 @@ export const original = [
     [[2, 'storm']],
   ],
   [
-    'Золотая река',
+    tr('Золотая река', 'Golden River'),
     1,
     [
       [-10, -3.5],
@@ -166,7 +167,7 @@ export const original = [
     [[1, 'archer']],
   ],
   [
-    'Ледяная гряда',
+    tr('Ледяная гряда', 'Frost Ridge'),
     2,
     [
       [-10, 2.7],
@@ -195,7 +196,7 @@ export const original = [
     [[6, 'frost']],
   ],
   [
-    'Алые холмы',
+    tr('Алые холмы', 'Scarlet Hills'),
     3,
     [
       [-10, -1],
@@ -224,7 +225,7 @@ export const original = [
     [[4, 'cannon']],
   ],
   [
-    'Каменный лабиринт',
+    tr('Каменный лабиринт', 'Stone Maze'),
     0,
     [
       [-10, 3.1],
@@ -253,7 +254,7 @@ export const original = [
     [[3, 'storm']],
   ],
   [
-    'Дозор сумерек',
+    tr('Дозор сумерек', 'Dusk Watch'),
     4,
     [
       [-10, -2],
