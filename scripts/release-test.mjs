@@ -48,6 +48,8 @@ guide = project.read('PUBLISHING.md').decode()
 chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
 assert 'docs/publishing/template.md' in chapters
 assert 'docs/publishing/accounts.md' in chapters
+assert {'docs/publishing/kit.md', 'docs/publishing/rustore.md'} <= chapters
+assert {'docs/publishing/inventory.tsv', 'scripts/publication.py'} <= set(project.namelist())
 for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py',
                  'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
                  'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',

@@ -19,7 +19,7 @@
   "paymentFlow": "Браузер устройства, касса сайта продавца, рубли",
   "paymentSolutionsToVerify": ["ЮKassa", "Робокасса"],
   "requiresAccount": false,
-  "ageCandidate": "6+",
+  "ageCandidate": "12+",
   "contentMarks": "Внутриигровые покупки и реклама. Перед отправкой проверить возраст с учётом содержания игры и рекламных материалов.",
   "privacyPolicy": "https://strazhi-rubezha.ru/api/rustore/privacy",
   "purchaseTerms": "https://strazhi-rubezha.ru/api/rustore/terms",

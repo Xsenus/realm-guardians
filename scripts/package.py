@@ -152,7 +152,8 @@ entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/
 entries.extend('docs/' + name for name in docs)
 entries.append('PUBLISHING.md')
 entries.extend(f'docs/publishing/{name}.md' for name in
-               ('accounts', 'assets', 'example', 'ok', 'template', 'vk', 'web', 'yandex'))
+               ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'yandex'))
+entries.append('docs/publishing/inventory.tsv')
 for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
                 'test/*.test.js', 'test/test_*.py']:
     entries.extend(p.relative_to(root).as_posix() for p in root.glob(pattern)
