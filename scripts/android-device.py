@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import subprocess
+import argparse
 import time
 import xml.etree.ElementTree as ET
 import re
@@ -58,7 +59,7 @@ def wait_for(label, name, tap=False):
     raise RuntimeError(f'Missing {label}. Visible game text: {labels[:20]}')
 
 
-def run():
+def run(phase):
     if os.getenv('GITHUB_ACTIONS') != 'true' or adb('emu', 'avd', 'name').splitlines()[0] != b'guardians-ci':
         raise RuntimeError('Use the isolated guardians-ci emulator in Actions')
     for _ in range(90):
@@ -72,9 +73,16 @@ def run():
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     if shell('settings', 'get', 'global', 'airplane_mode_on') != '1':
         raise RuntimeError('Airplane mode was not enabled')
-    adb('install', APK)
     component = PACKAGE + '/.MainActivity'
     try:
+        if phase == 'restore':
+            if not shell('pm', 'path', PACKAGE).startswith('package:'):
+                raise RuntimeError('Previous installation not found after cold boot')
+            adb('install', '-r', APK)
+            shell('am', 'start', '-W', '-n', component)
+            wait_for('Продолжить бой', '06-restored')
+            return
+        adb('install', APK)
         shell('am', 'start', '-W', '-n', component)
         wait_for('Играть', '01-menu', tap=True)
         wait_for('Начать волну', '02-ready', tap=True)
@@ -85,13 +93,16 @@ def run():
         shell('input', 'keyevent', 'KEYCODE_BACK')
         wait_for('Продолжить бой', '05-home')
         shell('am', 'force-stop', PACKAGE)
-        adb('install', '-r', APK)
-        shell('am', 'start', '-W', '-n', component)
-        wait_for('Продолжить бой', '06-restored')
+        shell('sync')
     except Exception:
-        capture('error')
+        try:
+            capture('error')
+        except subprocess.SubprocessError:
+            pass
         raise
 
 
 if __name__ == '__main__':
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument('phase', choices=('play', 'restore'))
+    run(parser.parse_args().phase)

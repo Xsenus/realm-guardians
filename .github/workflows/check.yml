@@ -130,15 +130,22 @@ jobs:
           echo no | avdmanager create avd --name guardians-ci --package "$image" --device pixel_2
           emulator -list-avds | grep -Fx guardians-ci
           adb start-server
-          emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back none -camera-front none > "$RUNNER_TEMP/avd.log" 2>&1 &
-          pid=$!
           trap 'adb -s emulator-5580 emu kill || true' EXIT
-          for i in {1..60}; do
-            kill -0 "$pid" || { tail -50 "$RUNNER_TEMP/avd.log"; exit 1; }
-            timeout 3 adb -s emulator-5580 wait-for-device && break
+          # Cold boot the same data partition between sessions, without carrying
+          # over WebView processes, GPU contexts or emulator snapshots.
+          for phase in play restore; do
+            log="$RUNNER_TEMP/avd-$phase.log"
+            emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio -gpu swiftshader -camera-back none -camera-front none > "$log" 2>&1 &
+            pid=$!
+            for i in {1..60}; do
+              kill -0 "$pid" || { tail -50 "$log"; exit 1; }
+              timeout 3 adb -s emulator-5580 wait-for-device && break
+            done
+            python3 scripts/android-device.py "$phase" || { tail -50 "$log"; exit 1; }
+            adb -s emulator-5580 emu kill
+            wait "$pid" || true
           done
-          adb -s emulator-5580 get-state || { tail -50 "$RUNNER_TEMP/avd.log"; exit 1; }
-          python3 scripts/android-device.py
+          trap - EXIT
       - name: Save emulator screenshots
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
