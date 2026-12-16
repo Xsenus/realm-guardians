@@ -122,6 +122,7 @@ jobs:
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           cp "$apk" "$RUNNER_TEMP/offline.apk"
           npm run android:shop
+          CHROMIUM=bundled npm run test:android:shop
           build_demo() { (cd android && bash ./gradlew --no-daemon --max-workers=2 -PrgChannel=demo :app:assembleDebug); }
           if ! build_demo 2>&1 | tee "$RUNNER_TEMP/demo.log"; then
             grep -q 'Received status code 429' "$RUNNER_TEMP/demo.log" || exit 1

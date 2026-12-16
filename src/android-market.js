@@ -25,7 +25,12 @@ export function decorate(element, details, action, redraw) {
   tools.className = 'androidTools'
   element.append(tools)
   const privacy = () => shop.bridge.browser({url:'https://yandex.ru/legal/confidential/'}).catch(() => {})
-  const terms = () => shop.bridge.browser({url:'https://strazhi-rubezha.ru/shop'}).catch(() => {})
+  const terms = () => shop.bridge.browser({url:'https://strazhi-rubezha.ru/api/rustore/terms'}).catch(() => {
+    mode.textContent = 'Не удалось открыть браузер. Условия доступны по адресу strazhi-rubezha.ru/api/rustore/terms'
+  })
+  const refresh = element.querySelector('#restore')
+  if (refresh && !shop.available && !shop.info) refresh.textContent = 'Загрузить цены и проверить покупки'
+  if (refresh && shop.pending) element.querySelector('.notice').after(refresh)
   if (!shop.owned.has('no_ads')) {
     const settings = document.createElement('details')
     settings.innerHTML = '<summary>Настройки рекламы</summary><p>РСЯ показывает неперсонализированную рекламу за бонус и после боя. При запросе рекламы Яндекс получает технические данные устройства и сети. Разрешение можно отозвать здесь в любой момент.</p>'

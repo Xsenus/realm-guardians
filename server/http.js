@@ -83,6 +83,7 @@ export function gameServer(pool, config) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     try {
       if (req.method === 'GET' && path === '/api/rustore/pay') return android.page(res)
+      if (req.method === 'GET' && path === '/api/rustore/terms') return android.terms(res)
       if (req.method === 'GET' && path === '/api/rustore/return') {
         res.setHeader('Content-Type','text/plain; charset=utf-8')
         return res.end('Вернитесь в «Стражи рубежа» и нажмите «Восстановить покупки». Игра проверит оплату на сервере.')
@@ -105,7 +106,8 @@ export function gameServer(pool, config) {
         }
         // The browser is not a payment authority. Drop all return fields
         // (including signatures) and let the game refresh its own session.
-        res.writeHead(303,{ Location:action === 'success' ? '/#web-purchase' : '/#web-cancel' })
+          res.writeHead(303,{ Location:await android.browserReturn(body) ? '/api/rustore/return' :
+            action === 'success' ? '/#web-purchase' : '/#web-cancel' })
         return res.end()
       }
       if (req.method === 'GET' && ['/api/web/oauth/yandex','/api/web/oauth/vk'].includes(path))

@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import pg from 'pg'
 import { configuration } from '../server/auth.js'
 import { testWeb } from './web-integration.mjs'
+import { testAndroid } from './rustore-test.mjs'
 import { gameServer } from '../server/http.js'
 import { launchBrowser } from './browser.mjs'
 import { click, mockBridge, ready } from './vk-fixture.mjs'
@@ -285,6 +286,7 @@ async function run() {
   assert.ok((await notify(vkChange(stale,bound.response))).error.critical)
   assert.equal((await session('vk','222')).state.reserve,0)
   await checkOK(session)
+  await testAndroid(pool)
   await testWeb(pool)
   await browserTest()
   // Simulate the eventual mode switch using only the loopback server, random

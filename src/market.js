@@ -50,11 +50,16 @@ export function marketTitle(account) {
 }
 
 export function drawMarket(element, account, game, message, action) {
+  const catalogue = account.android ? { ...details, no_ads:[
+    'Без рекламы в игре', 'Навсегда отключает показы. Бонус перед волной доступен без просмотра ролика.',
+  ] } : details
   if (account.retryDebit) {
     element.innerHTML = `<p>${tr('Сервер не подтвердил перевод. Сохранение временно приостановлено. Повторите тот же перевод или перезагрузите игру для проверки баланса.', 'The server has not confirmed the transfer. Saving is paused. Retry the same transfer or reload to check your balance.')}</p>
       <div class="market-actions"><button id="withdraw" class="button primary">${tr('Повторить перевод', 'Retry transfer')}</button>
       <button id="resync" class="button">${tr('Перезагрузить игру', 'Reload game')}</button></div>`
     element.querySelector('#withdraw').onclick = () => action('withdraw')
+    if (account.android) element.querySelector('p').textContent =
+      'Проверяем перевод из резерва. Когда появится сеть, повторите перевод. Сервер спишет монеты только один раз. Можно продолжать играть.'
     element.querySelector('#resync').onclick = () => action('resync')
     return
   }
@@ -72,7 +77,7 @@ export function drawMarket(element, account, game, message, action) {
   const products = account.catalog
     .map((product) => {
       const { id } = product
-      const [name, description] = details[id]
+      const [name, description] = catalogue[id]
       const owned = account.owned.has(id)
       const pending = !account.android && (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending
       return `<article class="product ${owned ? 'purchased' : ''}">
@@ -149,5 +154,5 @@ export function drawMarket(element, account, game, message, action) {
       action(button.dataset.buy || button.id)
     }
   }
-  if (account.android) account.decorate(element, details, action, () => drawMarket(element,account,game,'',action))
+  if (account.android) account.decorate(element, catalogue, action, () => drawMarket(element,account,game,'',action))
 }

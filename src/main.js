@@ -162,7 +162,7 @@ function profile() {
 }
 
 function persist(urgent = false) {
-  if (!game || !account?.active || transferring || account.retryDebit) return
+  if (!game || !account?.active || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
   if (import.meta.env.MODE === 'vk' && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
@@ -872,7 +872,7 @@ function backModal() {
   if (mode === 'home') return
   if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
   if (mode === 'promo') return endEvent()
-  if (mode === 'market' && account.retryDebit) {
+  if (mode === 'market' && account.retryDebit && !account.android) {
     toast(tr('Сохранение приостановлено. Проверьте перевод в магазине.', 'Saving paused. Check your transfer in the shop.'), 5500)
   }
   if (mode === 'confirm') return previous()

@@ -160,7 +160,7 @@ for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scrip
 # Only list the native source files needed to rebuild. Never export local.properties,
 # copied WebView assets, Gradle caches, Android Studio files, build output or signing keys.
 entries.extend([
-    'capacitor.config.json', 'docs/RUSTORE.md',
+    'capacitor.config.json', 'docs/RUSTORE.md', 'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
     'promo/rustore/START.md', 'promo/rustore/listing.json', 'promo/rustore/review.md',
     'promo/rustore/icon.png', 'promo/rustore/screenshots/01-menu.jpg',
     'promo/rustore/screenshots/02-battle.jpg', 'promo/rustore/screenshots/03-campaign.jpg',
@@ -184,6 +184,7 @@ deploy = {name: project[name] for name in ['package.json', 'package-lock.json', 
 deploy.update({'build/vk/' + k: v for k, v in build_files('build/vk', products=True).items()})
 deploy['README.md'] = project['docs/VK.md']
 deploy['ROBOKASSA.md'] = project['docs/ROBOKASSA.md']
+deploy['RUSTORE-MONETIZATION.md'] = project['docs/RUSTORE-MONETIZATION.md']
 card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'howToPlay', 'keywords')}
 card['genre'] = 'Стратегии'
 card['platforms'] = ['Web', 'Mobile']

@@ -49,6 +49,9 @@ chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
 assert 'docs/publishing/template.md' in chapters
 assert 'docs/publishing/accounts.md' in chapters
 for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py',
+                 'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
+                 'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',
+                 'android/app/src/offline/java/ru/xsenus/realmguardians/StoreBridge.java',
                  'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.jar'):
     assert required in project.namelist(), required
 assert chapters <= set(project.namelist()), chapters - set(project.namelist())

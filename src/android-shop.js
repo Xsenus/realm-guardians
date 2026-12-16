@@ -74,7 +74,8 @@ export class AndroidShop extends Account {
     const response = await this.request({
       url:prefix+action, headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+code },
       data:{ ...fields, channel:this.sandbox ? 'test':'live' },
-      connectTimeout:4000, readTimeout:9000, disableRedirects:true,
+      connectTimeout:action === 'state' && !fields.restore ? 1700 : 4000,
+      readTimeout:action === 'state' && !fields.restore ? 2000 : 9000, disableRedirects:true,
     })
     if (response.status !== 200 || !response.data || typeof response.data !== 'object')
       throw Object.assign(Error('Check the order'),{ status:response.status })
@@ -159,7 +160,7 @@ export class AndroidShop extends Account {
     } finally { this.busy = false }
   }
   async withdraw({battle}) {
-    if (!battle || this.busy || !this.available || (!this.retryDebit && this.reserve < 100)) return false
+    if (!battle || this.busy || (!this.retryDebit && (!this.available || this.reserve < 100))) return false
     const id = this.retryDebit || crypto.randomUUID()
     this.write('transfer',id)
     this.retryDebit = id

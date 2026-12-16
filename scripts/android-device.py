@@ -104,8 +104,13 @@ def run(phase):
             demo = PACKAGE + '.demo'
             adb('install', '-r', os.path.join(os.environ['RUNNER_TEMP'], 'Guardians-demo.apk'))
             shell('am', 'start', '-W', '-n', demo + '/' + PACKAGE + '.MainActivity')
-            wait_for('Магазин', '07-demo', True, demo)
+            # The HUD also has a Shop button underneath the startup overlay.
+            wait_for('Играть', '07-demo', package=demo)
+            wait_for('Магазин', '07-menu', True, demo)
             wait_for('Тестовый магазин', '08-shop', package=demo)
+            wait_for('Купить · Все главы', '09-price', True, demo)
+            wait_for('Получить без списания', '10-confirm', True, demo)
+            wait_for('Все 100 карт открыты', '11-unlocked', package=demo)
             return
         adb('install', APK)
         shell('am', 'start', '-W', '-n', component)

@@ -49,7 +49,7 @@ export async function startRobokassa(pool, config, player, data, prices) {
   const email = receiptEmail(data,'web-rk-1')
   const id = player.startsWith('rustore:') ? data.requestId : randomUUID()
   const payment = 'rk:'+randomInt(10000000000000,100000000000000)
-  // web_pass_once is global across processors. Reuse an unpaid invoice even if
+  // shop_active_sku is global across processors. Reuse an unpaid invoice even if
   // a second tab submitted concurrently. Never reuse an old YooKassa invoice.
   const insert = await pool.query(
     "INSERT INTO guardians.web_orders (id,shop,sandbox,player,sku,rubles,payment_id,status) " +

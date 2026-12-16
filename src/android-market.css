@@ -10,3 +10,9 @@
 .androidTools .button,.androidOrder .button { width:100%; min-height:42px; }
 .androidTools summary { cursor:pointer; }
 .androidTools,.androidOrder { overflow-wrap:anywhere; }
+#offers #reward:disabled { background:#263653; color:#d1dbed; opacity:1; box-shadow:none; }
+.androidTools input[readonly], .androidOrder input[readonly] { user-select:text; -webkit-user-select:text; }
+.androidTools input { display:block; }
+.androidOrder label { display:flex; gap:10px; align-items:flex-start; }
+.androidOrder input[type=checkbox] { flex-shrink:0; }
+.androidOrder h3 { color:#fff0bc; font-size:20px; }
