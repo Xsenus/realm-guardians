@@ -36,6 +36,26 @@ export async function initPlatform(onSuspended) {
   document.addEventListener('visibilitychange', visibility)
   visibility()
 
+  let bindAndroidBack
+  if (import.meta.env.MODE === 'android') {
+    const { Capacitor } = await import('@capacitor/core')
+    if (Capacitor.getPlatform() === 'android') {
+      const { App } = await import('@capacitor/app')
+      // WebView не на всех устройствах отправляет visibilitychange до сворачивания.
+      let stateChanged = false
+      await App.addListener('appStateChange', ({ isActive }) => {
+        stateChanged = true
+        block('android', !isActive)
+      })
+      const { isActive } = await App.getState()
+      if (!stateChanged) block('android', !isActive)
+      bindAndroidBack = (onBack) => App.addListener('backButton', () => onBack(() => App.exitApp()))
+    } else {
+      // Android-сборку также проверяем в обычном Chromium без нативного моста.
+      bindAndroidBack = async () => {}
+    }
+  }
+
   if (vk) {
     const connection = await vk
     sdk = connection.sdk
@@ -50,6 +70,7 @@ export async function initPlatform(onSuspended) {
 
   return {
     sdk,
+    bindAndroidBack,
     block,
     ready() {
       if (ready) return

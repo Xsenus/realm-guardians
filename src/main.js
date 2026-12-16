@@ -28,7 +28,8 @@ let fromPause = false
 // A menu can be several screens deep (profile → statistics → map).
 // Only entering the battlefield ends this navigation session.
 let inMainMenu = false
-const socialGame = () => import.meta.env.MODE === 'vk' && !account.web
+const androidGame = import.meta.env.MODE === 'android'
+const hasMainMenu = () => androidGame || (import.meta.env.MODE === 'vk' && !account.web)
 let changingLevel = false
 let transferring = false
 const saveKey = 'realm-battle-v1'
@@ -48,7 +49,9 @@ try {
   view = new View(canvas)
 } catch (error) {
   $('#boot span').textContent =
-    tr('Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.', 'This game requires WebGL 2. Enable hardware acceleration or try a different browser.')
+    androidGame
+      ? 'Для игры нужен WebGL 2. Обновите Android System WebView или Chrome. Если это не поможет, устройство не поддерживает игру.'
+      : tr('Для игры нужен WebGL 2. Включите аппаратное ускорение или откройте игру в другом браузере.', 'This game requires WebGL 2. Enable hardware acceleration or try a different browser.')
   $('#boot i').remove()
   throw error
 }
@@ -958,7 +961,7 @@ function pause() {
   if (inMainMenu) return mainMenu()
   show('pause', tr('Пауза', 'Paused'), game.level.name, '', [
     [tr('Продолжить', 'Resume'), 'play', dismiss, true],
-    ...(socialGame() ? [[tr('Главное меню', 'Main menu'), 'home', mainMenu]] : []),
+    ...(hasMainMenu() ? [[tr('Главное меню', 'Main menu'), 'home', mainMenu]] : []),
     [tr('Заново', 'Restart'), 'restart', () => loadLevel(game.level.index)],
     mapButton,
     ...(hasMarket(account) ? [[marketTitle(account), 'bag', openMarket]] : []),
@@ -1032,10 +1035,10 @@ function help() {
     <p><b>${tr('Победа', 'Victory')}</b> ${tr('открывает следующую карту. Сохраните 20 жизней для трёх звёзд или хотя бы 10 для двух.', 'unlocks the next map. Keep all 20 lives for three stars, or at least 10 for two.')}</p>
     <p><b>${tr('Новые башни и улучшения.', 'Unlock towers and upgrades.')}</b> ${tr('Открытые башни стоят первыми. Листайте наборы стрелками или проведите по ним вбок. Число у замка показывает, сколько карт нужно пройти. Нажмите на закрытую башню для просмотра. На третьем уровне выберите одну из двух специализаций.', 'Unlocked towers come first. Swipe the tray or use the arrows to browse. Each lock shows how many maps you must clear. Tap a locked tower to preview it. At level three, choose one of two specializations.')}</p>
     <p>1–9, 0, −, =, Shift + 1–8 · ${tr('Башни &nbsp; Q · Метеорит', 'Towers &nbsp; Q · Meteor')}<br>${tr('Пробел · Начать волну / Пауза', 'Space · Start wave / Pause')}<br>F · ${tr('Скорость &nbsp; M · Звук', 'Speed &nbsp; M · Sound')}</p>
-    ${socialGame() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
+    ${hasMainMenu() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
-  if (socialGame() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
+  if (hasMainMenu() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
 }
 function starRow(n) {
   return (
@@ -1248,7 +1251,7 @@ function finish(won) {
       .map(({type,rank})=>stats[type].name+' '+['','I','II','III'][rank]).join(' · ')
   }
   const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i), !won], mapButton]
-  if (socialGame()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
+  if (hasMainMenu()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
     init(won ? frontier(stars) : i)
     mainMenu()
   }])
@@ -1296,12 +1299,32 @@ window.addEventListener('keydown', (e) => {
 let last = performance.now()
 let checkpoint = last
 async function boot() {
+  if (androidGame) await import('./vk.css')
   platform = await initPlatform((paused) => {
     suspended = paused
     setSound(!muted && !suspended)
     if (paused) persist(true)
     last = performance.now()
   })
+  if (androidGame) {
+    await platform.bindAndroidBack((exit) => {
+      if (!game || suspended || marketBusy || changingLevel) return
+      if (mode === 'home') {
+        persist(true)
+        void exit()
+      } else if (mode === 'pause') {
+        persist(true)
+        mainMenu()
+      } else if (mode) {
+        backModal()
+      } else if (chosen || pad >= 0 || focus) {
+        clear()
+      } else {
+        persist(true)
+        pause()
+      }
+    })
+  }
   const sdk = platform.sdk
   ads = createAds(sdk?.adv, platform.block)
   account = import.meta.env.MODE === 'vk' ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
@@ -1348,7 +1371,7 @@ async function boot() {
   await document.fonts.ready
   view.input = { chosen, pad, focus, hover, aim }
   view.draw(0)
-  if (socialGame()) mainMenu()
+  if (hasMainMenu()) mainMenu()
   else if (saved?.wave) pause()
   const ref = platform.sdk?.environment?.referrer
   if (game.sale && ref?.type === 'promo' && ref.intent === 'new_year_2026') {

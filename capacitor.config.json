@@ -1,0 +1,14 @@
+{
+  "appId": "ru.xsenus.realmguardians",
+  "appName": "Стражи рубежа",
+  "webDir": "build/android",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "hostname": "localhost",
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

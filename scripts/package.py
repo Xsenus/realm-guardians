@@ -157,6 +157,23 @@ for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scrip
                 'test/*.test.js', 'test/test_*.py']:
     entries.extend(p.relative_to(root).as_posix() for p in root.glob(pattern)
                    if re.fullmatch(r'[a-zA-Z0-9_-]+(?:\.test)?\.[a-z]+', p.name))
+# Only list the native source files needed to rebuild. Never export local.properties,
+# copied WebView assets, Gradle caches, Android Studio files, build output or signing keys.
+entries.extend([
+    'capacitor.config.json', 'docs/RUSTORE.md',
+    'promo/rustore/START.md', 'promo/rustore/listing.json', 'promo/rustore/review.md',
+    'promo/rustore/icon.png', 'promo/rustore/screenshots/01-menu.jpg',
+    'promo/rustore/screenshots/02-battle.jpg', 'promo/rustore/screenshots/03-campaign.jpg',
+    'android/.gitignore', 'android/build.gradle', 'android/variables.gradle',
+    'android/settings.gradle', 'android/capacitor.settings.gradle', 'android/gradle.properties',
+    'android/gradlew', 'android/gradlew.bat', 'android/gradle/wrapper/gradle-wrapper.properties',
+    'android/gradle/wrapper/gradle-wrapper.jar', 'android/app/.gitignore',
+    'android/app/build.gradle', 'android/app/capacitor.build.gradle', 'android/app/proguard-rules.pro',
+    'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/main/java/ru/xsenus/realmguardians/MainActivity.java',
+    'android/app/src/main/res/drawable/realm_icon.xml', 'android/app/src/main/res/layout/activity_main.xml',
+    'android/app/src/main/res/values/strings.xml', 'android/app/src/main/res/values/styles.xml',
+])
 project = {name: read_file(name) for name in entries}
 project.update(media)
 project.update({'dist/' + k: v for k, v in build_files('dist').items()})
