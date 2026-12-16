@@ -123,7 +123,6 @@ jobs:
           export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager --sdk_root="$sdk" "$image" emulator > "$RUNNER_TEMP/sdk-install.log" || { tail -c 1600 "$RUNNER_TEMP/sdk-install.log"; exit 1; }
-          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
           # Recent command-line tools may default to a different AVD root than the emulator.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME" test-results/android
@@ -134,9 +133,10 @@ jobs:
           # Cold boot the same data partition between sessions, without carrying
           # over WebView processes, GPU contexts or emulator snapshots.
           for phase in play restore; do
-            for gpu in swiftshader lavapipe; do
+            for gpu in lavapipe swangle; do
+              # A runner may re-create the KVM device between cold boots.
+              if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
               opts=(-gpu "$gpu")
-              if [[ "$gpu" == swiftshader ]]; then opts+=(-feature -Vulkan); fi
               if [[ "$phase" == play ]]; then opts+=(-wipe-data); fi
               log="$RUNNER_TEMP/avd-$phase-$gpu.log"
               emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio "${opts[@]}" -camera-back none -camera-front none > "$log" 2>&1 &
@@ -150,10 +150,10 @@ jobs:
                 wait "$pid" || true
                 break
               fi
-              tail -50 "$log"
+              grep -E 'ERROR|WARNING|FATAL|PANIC|acceleration status|Graphics Adapter' "$log" | tail -30 || true
               # Never retry a failed assertion or an app crash on a running device.
-              if kill -0 "$pid" || [[ "$gpu" == lavapipe ]]; then exit 1; fi
-              echo "::warning::Emulator process exited. Retrying $phase with Mesa."
+              if kill -0 "$pid" || [[ "$gpu" == swangle ]]; then exit 1; fi
+              echo "::warning::Emulator process exited. Retrying $phase with ANGLE and SwiftShader."
             done
           done
           trap - EXIT
