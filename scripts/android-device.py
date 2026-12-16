@@ -3,6 +3,7 @@ from pathlib import Path
 import os
 import subprocess
 import argparse
+import struct
 import time
 import xml.etree.ElementTree as ET
 import re
@@ -25,6 +26,24 @@ def capture(name):
     if not png.startswith(b'\x89PNG'):
         raise RuntimeError('Could not capture Android display')
     (OUT / (name + '.png')).write_bytes(png)
+    if name in ('01-menu', '05-home', '06-restored'):
+        check_menu(png)
+
+
+def check_menu(png):
+    # A broken renderer can duplicate a whole stripe of the artwork even
+    # while the accessibility tree and tap targets remain correct.
+    width, height = struct.unpack('>II', png[16:24])
+    pixels = subprocess.check_output([
+        'ffmpeg', '-v', 'error', '-i', 'pipe:0', '-pix_fmt', 'rgb24',
+        '-f', 'rawvideo', '-'
+    ], input=png, timeout=20)
+    if width <= height or len(pixels) != width * height * 3:
+        raise RuntimeError('Expected a landscape Android screenshot')
+    rows = [pixels[(y * width + width * 6 // 10) * 3:(y * width + width * 9 // 10) * 3]
+            for y in range(height // 10, height * 9 // 10)]
+    if len(rows) - len(set(rows)) > height // 10:
+        raise RuntimeError('Repeated rows in Android menu artwork')
 
 
 def wait_for(label, name, tap=False):
@@ -69,9 +88,6 @@ def run(phase):
     else:
         raise RuntimeError('Android did not finish booting')
     shell('wm', 'dismiss-keyguard')
-    if phase == 'play':
-        shell('wm', 'size', '720x1280')
-        shell('wm', 'density', '280')
     shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')
     if shell('settings', 'get', 'global', 'airplane_mode_on') != '1':

@@ -133,10 +133,10 @@ jobs:
           # Cold boot the same data partition between sessions, without carrying
           # over WebView processes, GPU contexts or emulator snapshots.
           for phase in play restore; do
-            for gpu in lavapipe swangle; do
+            for gpu in swangle swiftshader; do
               # A runner may re-create the KVM device between cold boots.
               if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
-              opts=(-gpu "$gpu")
+              opts=(-gpu "$gpu" -feature -Vulkan)
               if [[ "$phase" == play ]]; then opts+=(-wipe-data); fi
               log="$RUNNER_TEMP/avd-$phase-$gpu.log"
               emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio "${opts[@]}" -camera-back none -camera-front none > "$log" 2>&1 &
@@ -152,8 +152,8 @@ jobs:
               fi
               grep -E 'ERROR|WARNING|FATAL|PANIC|acceleration status|Graphics Adapter' "$log" | tail -30 || true
               # Never retry a failed assertion or an app crash on a running device.
-              if kill -0 "$pid" || [[ "$gpu" == swangle ]]; then exit 1; fi
-              echo "::warning::Emulator process exited. Retrying $phase with ANGLE and SwiftShader."
+              if kill -0 "$pid" || [[ "$gpu" == swiftshader ]]; then exit 1; fi
+              echo "::warning::Emulator process exited. Retrying $phase with SwiftShader."
             done
           done
           trap - EXIT
