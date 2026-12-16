@@ -24,17 +24,19 @@ export function decorate(element, details, action, redraw) {
   const tools = document.createElement('div')
   tools.className = 'androidTools'
   element.append(tools)
-  const privacy = () => shop.bridge.browser({url:'https://yandex.ru/legal/confidential/'}).catch(() => {})
-  const terms = () => shop.bridge.browser({url:'https://strazhi-rubezha.ru/api/rustore/terms'}).catch(() => {
-    mode.textContent = 'Не удалось открыть браузер. Условия доступны по адресу strazhi-rubezha.ru/api/rustore/terms'
-  })
+  const documentButton = (label,url) => button(label,() => shop.bridge.browser({url}).catch(() => {
+    mode.textContent = 'Не удалось открыть браузер. Адрес документа — '+url
+  }))
+  const policy = () => documentButton('Политика конфиденциальности','https://strazhi-rubezha.ru/api/rustore/privacy')
+  const terms = () => documentButton('Условия покупки и возврата','https://strazhi-rubezha.ru/api/rustore/terms')
+  tools.append(policy())
   const refresh = element.querySelector('#restore')
   if (refresh && !shop.available && !shop.info) refresh.textContent = 'Загрузить цены и проверить покупки'
   if (refresh && shop.pending) element.querySelector('.notice').after(refresh)
   if (!shop.owned.has('no_ads')) {
     const settings = document.createElement('details')
     settings.innerHTML = '<summary>Настройки рекламы</summary><p>РСЯ показывает неперсонализированную рекламу за бонус и после боя. При запросе рекламы Яндекс получает технические данные устройства и сети. Разрешение можно отозвать здесь в любой момент.</p>'
-    settings.append(button('Политика Яндекса',privacy),button(shop.consent ? 'Запретить рекламу' : 'Разрешить рекламу',()=>action('adsConsent')))
+    settings.append(documentButton('Политика Яндекса','https://yandex.ru/legal/confidential/'),button(shop.consent ? 'Запретить рекламу' : 'Разрешить рекламу',()=>action('adsConsent')))
     tools.append(settings)
     const reward = element.querySelector('#reward')
     if (reward && !shop.consent && !reward.disabled) {
@@ -66,7 +68,7 @@ export function decorate(element, details, action, redraw) {
       }))
       input.oninput = () => input.setCustomValidity('')
     }
-    tools.append(profile,button('Условия и реквизиты продавца',terms))
+    tools.append(profile,terms())
   }
   for (const item of shop.catalog) {
     const id = item.id
@@ -84,21 +86,27 @@ export function decorate(element, details, action, redraw) {
         (shop.sandbox ? 'Тест · ' : '') + 'Разовый платёж '+item.priceValue+' ₽ через '+(shop.info.provider === 'robokassa' ? 'Робокассу' : 'ЮKassa')
       if (!shop.demo) {
         const cashier = panel.querySelector('.cashier')
-        cashier.innerHTML = '<p></p><input type="email" placeholder="Почта для чека" maxlength="254" required><input type="text" readonly aria-label="Код покупок"><label><input type="checkbox" required> Сохранил код покупок, принимаю условия и согласен на обработку адреса для чека.</label>'
+        cashier.innerHTML = '<p></p><input type="email" placeholder="Почта для чека" aria-label="Почта для чека" maxlength="254" required>' +
+          '<small>Почта нужна для отправки чека. Для рассылок её не используем.</small>' +
+          '<input type="text" readonly aria-label="Код покупок">' +
+          '<label><input type="checkbox" name="savedCode" required> Сохранил код покупок отдельно от устройства</label>'
         cashier.querySelector('p').textContent = 'Продавец и поддержка · '+shop.info.publisher.operator+' · '+shop.info.publisher.contact+
           '. Для возврата напишите продавцу. После оплаты вернитесь в игру и нажмите «Восстановить покупки».'
         const key = cashier.querySelector('[readonly]')
         key.value = shop.code
         key.onclick = () => key.select()
-        cashier.append(button('Условия покупки и возврата',terms))
+        cashier.append(policy(),terms())
+        const accept = document.createElement('label')
+        accept.innerHTML = '<input type="checkbox" name="terms" required> Принимаю условия покупки и возврата'
+        cashier.append(accept)
       }
       const confirm = button(shop.demo ? 'Получить без списания' : 'Перейти к оплате',null,true)
       confirm.type = 'submit'
       panel.onsubmit = event => {
         event.preventDefault()
         confirm.disabled = true
-        action(id,{ confirmed:true, rubles:item.priceValue, email:panel.querySelector('[type=email]')?.value.trim(),
-          savedCode:panel.querySelector('[type=checkbox]')?.checked })
+        action(id,{ confirmed:shop.demo || panel.elements.terms.checked, rubles:item.priceValue,
+          email:panel.querySelector('[type=email]')?.value.trim(), savedCode:panel.elements.savedCode?.checked })
       }
       panel.append(confirm,button('Отмена',() => { redraw(); top() }))
       element.replaceChildren(panel)

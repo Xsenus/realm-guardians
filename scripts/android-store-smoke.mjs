@@ -11,6 +11,79 @@ const errors = []
 page.on('pageerror', error => errors.push(error.message))
 await mkdir('test-results/android-shop',{recursive:true})
 const capture = name => page.screenshot({path:'test-results/android-shop/'+name+'.png'})
+
+async function checkStoreForm() {
+  const store = await browser.newPage({viewport:{width:568,height:320},hasTouch:true,isMobile:true})
+  store.on('pageerror',error=>errors.push(error.message))
+  await serveBuild(store,origin,'build/android',errors)
+  await store.addInitScript(prices => {
+    window.opened = []
+    window.ordered = false
+    window.granted = false
+    window.Capacitor = {
+      PluginHeaders:[
+        {name:'RuStoreGame',methods:['channel','browser','show'].map(name=>({name,rtype:'promise'}))},
+        {name:'CapacitorHttp',methods:[{name:'post',rtype:'promise'}]},
+      ],
+      nativePromise:async (plugin,method,params) => {
+        if (plugin==='RuStoreGame' && method==='channel') return {channel:'store'}
+        if (plugin==='RuStoreGame' && method==='browser') {
+          window.opened.push(params.url)
+          return {}
+        }
+        if (plugin==='CapacitorHttp' && method==='post' && params.data.channel==='live') {
+          const base = 'https://strazhi-rubezha.ru/api/rustore/'
+          if (params.url===base+'state') return {status:200,data:{
+            publisher:{operator:'Example',contact:'help@example.org'},provider:'yookassa',
+            prices,accepting:true,test:false,known:window.ordered,reserve:0,
+            owned:window.granted?['no_ads']:[],pending:window.ordered && !window.granted?['no_ads']:[],
+          }}
+          const {sku,rubles,email,savedCode,terms} = params.data
+          if (params.url===base+'checkout' && sku==='no_ads' && rubles===prices.no_ads &&
+              email==='qa@example.org' && savedCode===true && terms==='rustore-1') {
+            window.ordered = true
+            return {status:200,data:{status:'pending',url:'https://yookassa.ru/mock'}}
+          }
+        }
+        window.opened.push('unexpected')
+        throw Error('Unexpected native call')
+      },
+    }
+  },androidRubles)
+  await store.goto(origin+'/index.html')
+  await store.locator('.home [data-action]').filter({hasText:'Магазин'}).tap({timeout:45000})
+  await store.getByRole('button',{name:'Загрузить цены и проверить покупки'}).tap()
+  await store.locator('[data-buy="no_ads"]').waitFor()
+  assert.equal(await store.locator('[data-buy]').count(),8)
+  await store.locator('[data-buy="no_ads"]').tap()
+  const form = store.locator('.androidOrder')
+  const privacy = store.getByRole('button',{name:'Политика конфиденциальности'})
+  await privacy.tap()
+  await store.getByRole('button',{name:'Условия покупки и возврата'}).tap()
+  const next = store.getByRole('button',{name:'Перейти к оплате'})
+  await next.tap()
+  assert.equal(await store.evaluate(()=>window.ordered),false)
+  await form.locator('[type=email]').fill('qa@example.org')
+  assert.equal(await form.locator('[type=checkbox]').count(),2)
+  for (const field of ['savedCode','terms']) {
+    await next.tap()
+    assert.equal(await store.evaluate(()=>window.ordered),false)
+    await form.locator('[name='+field+']').check()
+  }
+  assert(await store.locator('#offers').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  await next.tap()
+  await store.waitForFunction(()=>window.opened.includes('https://yookassa.ru/mock'))
+  await store.locator('#restore').waitFor()
+  assert.equal(await store.locator('.product.purchased').count(),0)
+  await store.evaluate(()=>{window.granted=true})
+  await store.locator('#restore').tap()
+  await store.locator('.product.purchased').waitFor()
+  await privacy.tap()
+  const base = 'https://strazhi-rubezha.ru/api/rustore/'
+  assert.deepEqual(await store.evaluate(()=>window.opened),[base+'privacy',base+'terms','https://yookassa.ru/mock',base+'privacy'])
+  await store.close()
+  console.log('PASS Android store fixture: documents, required fields, pending order and confirmed restore')
+}
 try {
   await page.addInitScript(() => {
     window.shows = []
@@ -63,6 +136,7 @@ try {
     assert(await page.locator('#offers').evaluate(el => el.scrollWidth<=el.clientWidth+1))
     await capture('restored-'+width)
   }
+  await checkStoreForm()
   assert.deepEqual(errors,[])
   console.log('PASS Android demo: consent, reward, 8 items, repeat, reserve, reload and narrow layouts')
 } catch (error) {

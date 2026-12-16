@@ -30,6 +30,7 @@ public final class StoreBridge extends Plugin {
             ("yookassa.ru".equals(host) || "yoomoney.ru".equals(host) ||
              ("strazhi-rubezha.ru".equals(host) && "/api/rustore/pay".equals(url.getPath())));
         boolean policy = "https://yandex.ru/legal/confidential/".equals(url.toString()) ||
+            "https://strazhi-rubezha.ru/api/rustore/privacy".equals(url.toString()) ||
             "https://strazhi-rubezha.ru/api/rustore/terms".equals(url.toString());
         if ((!payment && !policy) || !"https".equals(url.getScheme()) || !url.getAuthority().equals(host)) {
             call.reject("Unsupported destination");

@@ -156,9 +156,12 @@ function yookassaService(pool, config, request) {
     async reconcileAndroid(player) {
       if (!enabled(player)) return
       const result = await pool.query("SELECT * FROM guardians.web_orders WHERE player=$1 AND shop=$2 AND sandbox=$3 " +
-        "AND status IN ('pending','paid') AND payment_id IS NOT NULL ORDER BY (status='pending') DESC, updated_at ASC LIMIT 4",
-      [player,config.shop,config.sandbox])
-      await Promise.all(result.rows.map(row => sync(row,false)))
+        "AND status IN ('pending','paid') AND payment_id IS NOT NULL ORDER BY (status='pending') DESC, updated_at ASC LIMIT $4",
+      [player,config.shop,config.sandbox,androidPrices.size])
+      // One open order per SKU. Restore all outstanding purchases together, while
+      // keeping the usual four-request budget for rechecking older payments.
+      const orders = result.rows.filter((row,i) => i < 4 || row.status === 'pending')
+      await Promise.all(orders.map(row => sync(row,false)))
     },
     receipts(auth,data) { return receiptQueue(pool,config?.owner,live ? config : null,auth,data) },
     async access(player, refresh = false) {

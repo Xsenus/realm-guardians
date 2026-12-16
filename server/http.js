@@ -1,6 +1,7 @@
 import { createIdentity, webOrigin } from './identity.js'
 import { checkoutService } from './checkout.js'
 import { androidShop } from './rustore.js'
+import { androidDocument } from './rustore-docs.js'
 import { web } from './web.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -83,10 +84,11 @@ export function gameServer(pool, config) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     try {
       if (req.method === 'GET' && path === '/api/rustore/pay') return android.page(res)
-      if (req.method === 'GET' && path === '/api/rustore/terms') return android.terms(res)
-      if (req.method === 'GET' && path === '/api/rustore/return') {
-        res.setHeader('Content-Type','text/plain; charset=utf-8')
-        return res.end('Вернитесь в «Стражи рубежа» и нажмите «Восстановить покупки». Игра проверит оплату на сервере.')
+      if (['/api/rustore/terms','/api/rustore/privacy','/api/rustore/return'].includes(path)) {
+        requireThat(req.method === 'GET' || req.method === 'HEAD',405)
+        res.setHeader('Content-Type','text/html; charset=utf-8')
+        res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+        return res.end(androidDocument(path.slice(path.lastIndexOf('/')+1),config.publisher,config.android?.mode))
       }
       if (path === '/api/ok/callback') {
         requireThat(req.method === 'GET' && req.url.includes('?'))
