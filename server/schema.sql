@@ -84,8 +84,19 @@ CREATE TABLE IF NOT EXISTS guardians.web_orders (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS web_pass_once ON guardians.web_orders(player,sku,sandbox)
-    WHERE status IN ('creating','pending','paid');
+-- Android has separate player keys. Only reserve packs may be bought again.
+ALTER TABLE guardians.web_orders
+    DROP CONSTRAINT IF EXISTS web_orders_player_check,
+    DROP CONSTRAINT IF EXISTS shop_player_check,
+    ADD CONSTRAINT shop_player_check CHECK (
+        (player LIKE 'web:%' AND sku IN ('campaign_pass','tower_pass')) OR
+        (sandbox AND player ~ '^rustore:test:[0-9a-f]{64}$') OR
+        (NOT sandbox AND player ~ '^rustore:live:[0-9a-f]{64}$')
+    );
+CREATE UNIQUE INDEX IF NOT EXISTS shop_active_sku ON guardians.web_orders(player,sku,sandbox)
+    WHERE status IN ('creating','pending') OR
+          (status='paid' AND sku NOT IN ('reserve_100','reserve_500','reserve_1500','reserve_4000'));
+DROP INDEX IF EXISTS guardians.web_pass_once;
 
 -- Web price history. Only the schema owner extends this list, before
 -- publishing a new price. Keep former pairs for paid orders and refunds.
@@ -94,8 +105,12 @@ CREATE TABLE IF NOT EXISTS guardians.web_prices (
     rubles integer NOT NULL CHECK (rubles > 0),
     PRIMARY KEY (sku,rubles)
 );
+ALTER TABLE guardians.web_prices DROP CONSTRAINT IF EXISTS web_prices_sku_check;
+ALTER TABLE guardians.web_prices ADD CONSTRAINT web_prices_sku_check CHECK
+    (sku IN ('campaign_pass','tower_pass','no_ads','royal_treasury','reserve_100','reserve_500','reserve_1500','reserve_4000'));
 INSERT INTO guardians.web_prices(sku,rubles) VALUES
-    ('campaign_pass',999), ('tower_pass',599)
+    ('campaign_pass',999), ('tower_pass',599), ('no_ads',105), ('royal_treasury',70),
+    ('reserve_100',7), ('reserve_500',28), ('reserve_1500',63), ('reserve_4000',140)
     ON CONFLICT DO NOTHING;
 ALTER TABLE guardians.web_orders
     DROP CONSTRAINT IF EXISTS web_orders_sku_check,

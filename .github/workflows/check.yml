@@ -116,6 +116,34 @@ jobs:
             release/Realm-Guardians-RuStore-*.zip
           if-no-files-found: error
           retention-days: 14
+      - name: Build isolated Android commerce demo
+        shell: bash
+        run: |
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          cp "$apk" "$RUNNER_TEMP/offline.apk"
+          npm run android:shop
+          CHROMIUM=bundled npm run test:android:shop
+          build_demo() { (cd android && bash ./gradlew --no-daemon --max-workers=2 -PrgChannel=demo :app:assembleDebug); }
+          if ! build_demo 2>&1 | tee "$RUNNER_TEMP/demo.log"; then
+            grep -q 'Received status code 429' "$RUNNER_TEMP/demo.log" || exit 1
+            sleep 60
+            build_demo
+          fi
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo.badging"
+          grep -F "name='ru.xsenus.realmguardians.demo' versionCode='20501'" "$RUNNER_TEMP/demo.badging"
+          grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/demo.badging"
+          if grep -E 'permission\.(AD_ID|BILLING)' "$RUNNER_TEMP/demo.badging"; then exit 1; fi
+          cp "$apk" "$RUNNER_TEMP/Guardians-demo.apk"
+          cp "$RUNNER_TEMP/offline.apk" "$apk"
+      - name: Preserve demo APK separately
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: realm-guardians-demo
+          path: ${{ runner.temp }}/Guardians-demo.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Launch the installed APK offline on Android 15
         timeout-minutes: 15
         run: |

@@ -143,7 +143,7 @@ for link in links:
 
 # Keep source exports usable outside a Git checkout. Only include source
 # modules one level deep and the explicit documentation/release artifacts.
-backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
+backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
            'release/TowerDefense.html', 'release/game.zip', 'release/game-ads-only.zip',
@@ -160,7 +160,7 @@ for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scrip
 # Only list the native source files needed to rebuild. Never export local.properties,
 # copied WebView assets, Gradle caches, Android Studio files, build output or signing keys.
 entries.extend([
-    'capacitor.config.json', 'docs/RUSTORE.md',
+    'capacitor.config.json', 'docs/RUSTORE.md', 'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
     'promo/rustore/START.md', 'promo/rustore/listing.json', 'promo/rustore/review.md',
     'promo/rustore/icon.png', 'promo/rustore/screenshots/01-menu.jpg',
     'promo/rustore/screenshots/02-battle.jpg', 'promo/rustore/screenshots/03-campaign.jpg',
@@ -170,6 +170,9 @@ entries.extend([
     'android/gradle/wrapper/gradle-wrapper.jar', 'android/app/.gitignore',
     'android/app/build.gradle', 'android/app/capacitor.build.gradle', 'android/app/proguard-rules.pro',
     'android/app/src/main/AndroidManifest.xml',
+    'android/app/src/store/AndroidManifest.xml',
+    'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',
+    'android/app/src/offline/java/ru/xsenus/realmguardians/StoreBridge.java',
     'android/app/src/main/java/ru/xsenus/realmguardians/MainActivity.java',
     'android/app/src/main/res/drawable/realm_icon.xml', 'android/app/src/main/res/layout/activity_main.xml',
     'android/app/src/main/res/values/strings.xml', 'android/app/src/main/res/values/styles.xml',
@@ -181,6 +184,7 @@ deploy = {name: project[name] for name in ['package.json', 'package-lock.json', 
 deploy.update({'build/vk/' + k: v for k, v in build_files('build/vk', products=True).items()})
 deploy['README.md'] = project['docs/VK.md']
 deploy['ROBOKASSA.md'] = project['docs/ROBOKASSA.md']
+deploy['RUSTORE-MONETIZATION.md'] = project['docs/RUSTORE-MONETIZATION.md']
 card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'howToPlay', 'keywords')}
 card['genre'] = 'Стратегии'
 card['platforms'] = ['Web', 'Mobile']

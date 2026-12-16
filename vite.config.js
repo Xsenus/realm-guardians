@@ -2,9 +2,11 @@ import { productIds } from './src/products.js'
 import { readFileSync } from 'node:fs'
 
 const allowedHosts = process.env.GAME_HOST ? [process.env.GAME_HOST] : []
+const androidStore = process.env.RG_ANDROID_SHOP === '1'
 
 export default ({ mode }) => ({
   base: './',
+  define: { 'import.meta.env.RG_ANDROID_SHOP': JSON.stringify(mode === 'android' && androidStore) },
   logLevel: 'warn',
   publicDir: false,
   server: { allowedHosts },
@@ -31,7 +33,7 @@ export default ({ mode }) => ({
           .replace('<head>', '<head>\n    <script src="/sdk.js"></script>')
       },
       generateBundle() {
-        if (mode === 'yandex' || mode === 'vk') {
+        if (mode === 'yandex' || mode === 'vk' || (mode === 'android' && androidStore)) {
           for (const id of productIds) {
             const fileName = 'products/' + id + '.png'
             this.emitFile({ type: 'asset', fileName, source: readFileSync('promo/' + fileName) })

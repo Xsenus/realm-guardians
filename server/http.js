@@ -1,5 +1,6 @@
 import { createIdentity, webOrigin } from './identity.js'
 import { checkoutService } from './checkout.js'
+import { androidShop } from './rustore.js'
 import { web } from './web.js'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -37,10 +38,11 @@ async function readBody(req, form) {
   } catch { /* invalid request */ }
   throw new Invalid()
 }
-async function api(req, path, pool, config, res, identity, payments) {
+async function api(req, path, pool, config, res, identity, payments, android) {
   requireThat(req.method === 'POST', 405)
   const form = path === '/api/vk/callback'
   const data = await readBody(req, form)
+  if (path.startsWith('/api/rustore/')) return android.api(req,path,data)
   if (path === '/api/web/receipts') {
     requireThat(!req.headers.origin && !req.headers.cookie,403)
     return payments.receipts(req.headers.authorization,data)
@@ -72,6 +74,7 @@ async function api(req, path, pool, config, res, identity, payments) {
 export function gameServer(pool, config) {
   const identity = createIdentity(pool,config.providers,config.request)
   const payments = checkoutService(pool,config.payment,config.request)
+  const android = androidShop(pool,config,payments)
   return createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (req, res) => {
     const path = req.url.split('?')[0]
     res.setHeader('Referrer-Policy', 'no-referrer')
@@ -79,6 +82,12 @@ export function gameServer(pool, config) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     try {
+      if (req.method === 'GET' && path === '/api/rustore/pay') return android.page(res)
+      if (req.method === 'GET' && path === '/api/rustore/terms') return android.terms(res)
+      if (req.method === 'GET' && path === '/api/rustore/return') {
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        return res.end('Вернитесь в «Стражи рубежа» и нажмите «Восстановить покупки». Игра проверит оплату на сервере.')
+      }
       if (path === '/api/ok/callback') {
         requireThat(req.method === 'GET' && req.url.includes('?'))
         await okPayment(pool, config, req.url.slice(req.url.indexOf('?') + 1))
@@ -97,13 +106,14 @@ export function gameServer(pool, config) {
         }
         // The browser is not a payment authority. Drop all return fields
         // (including signatures) and let the game refresh its own session.
-        res.writeHead(303,{ Location:action === 'success' ? '/#web-purchase' : '/#web-cancel' })
+          res.writeHead(303,{ Location:await android.browserReturn(body) ? '/api/rustore/return' :
+            action === 'success' ? '/#web-purchase' : '/#web-cancel' })
         return res.end()
       }
       if (req.method === 'GET' && ['/api/web/oauth/yandex','/api/web/oauth/vk'].includes(path))
         return await identity.callback(req,res,path)
       if (req.method === 'GET' || req.method === 'HEAD') return await serve(res, path)
-      res.end(JSON.stringify(await api(req, path, pool, config, res, identity, payments)))
+      res.end(JSON.stringify(await api(req, path, pool, config, res, identity, payments,android)))
     } catch (error) {
       const known = error instanceof Invalid
       if (!known) console.error('Unexpected game service error', error.code || 'internal')
