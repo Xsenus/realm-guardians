@@ -32,7 +32,7 @@ function saveLabel(a, short) {
   }
   if (a.localError || !a.localAt) return tr('Не сохранено', 'Not saved')
   if (import.meta.env.MODE === 'android') {
-    return short ? 'На устройстве' : 'Сохранено на устройстве · ' + clock(a.localAt) +
+    return short ? 'Сохранено' : 'Сохранено на устройстве · ' + clock(a.localAt) +
       '\nУдаление приложения или очистка его данных удалит сохранение.'
   }
   return short ? tr('В браузере', 'In browser') : (a.syncError || a.key ? tr('Облако недоступно. ', 'Cloud unavailable. ') : '') +

@@ -24,6 +24,14 @@ try {
   }
   await page.getByRole('button', { name: /^Играть/ }).tap()
   assert.equal(await page.locator('#shopBtn').isVisible(), false)
+  const badge = page.locator('#profileName')
+  await badge.waitFor()
+  assert.equal(await badge.textContent(), 'Гость · Сохранено')
+  for (const [width, height] of [[568, 320], [640, 360], [732, 363], [844, 390]]) {
+    await page.setViewportSize({ width, height })
+    const fits = await badge.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)
+    assert(fits, 'Clipped Android save label at ' + width)
+  }
   await page.locator('#launch').tap()
   await page.waitForFunction(() => {
     const battle = JSON.parse(localStorage.getItem('realm-battle-v1'))
