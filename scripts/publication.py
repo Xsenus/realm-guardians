@@ -4,11 +4,13 @@ import csv
 import hashlib
 import json
 import re
+from fnmatch import fnmatchcase
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "publishing"
 CHANNELS = ("yandex", "vk", "ok", "web", "rustore")
+PRIVATE_FILE = re.compile(r"(?:^|/)(?:\.env(?:\.[^/]*)?|[^/]+\.(?:p12|pfx|jks|keystore|dpapi|key|pem))$", re.I)
 
 
 def slots(config):
@@ -66,6 +68,8 @@ def check_zip(path):
             if len(set(n.casefold() for n in names)) != len(names):
                 return "Дублируются пути в ZIP"
             for name in names:
+                if PRIVATE_FILE.search(name):
+                    return "В ZIP есть файл ключа или настроек. Исключите его и пересоберите архив"
                 if (re.search(r"[\sа-яё\\:]", name, re.I) or name.startswith("/")
                         or ".." in name.split("/")):
                     return "Проверьте имена и структуру путей в ZIP"
@@ -88,16 +92,30 @@ def matches(root, pattern):
     if name.endswith("}"):
         prefix, options = name[:-1].split("{")
         names = [prefix + option for option in options.split(",")]
-    extensions = [n[1:].lower() for n in names if n.startswith("*")]
+
+    def accepted(filename):
+        for mask in names:
+            if mask.startswith("*."):
+                if fnmatchcase(filename.lower(), mask.lower()):
+                    return True
+            elif mask.endswith(".*"):
+                if fnmatchcase(filename, mask[:-1] + "?*"):
+                    return True
+            elif mask == "*" or filename == mask:
+                return True
+        return False
+
     return sorted(p for p in folder.iterdir()
                   if not p.name.startswith(".") and not p.is_symlink() and p.is_file()
-                  and p.stat().st_size and (p.name in names or
-                                            any(p.name.lower().endswith(e) for e in extensions)))
+                  and p.stat().st_size and accepted(p.name))
 
 
 def report(root):
     config = json.loads((root / "channels.json").read_text(encoding="utf-8-sig"))
     rows = list(slots(config))
+    if any(PRIVATE_FILE.search(p.name) and p.is_file() for p in root.rglob("*")):
+        print("В комплекте есть файл ключа или настроек. Уберите его из папки и повторите проверку.")
+        return 1
     errors = 0
     checksums = {}
     with (root / "report.tsv").open("w", encoding="utf-8-sig", newline="") as out:
