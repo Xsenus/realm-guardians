@@ -32,6 +32,9 @@ test('Android ships its own local origin and no remote start URL', () => {
 
 test('store signing must not fall back to the debug key', () => {
   assert.match(build, /if \(releaseKey\) signingConfig signingConfigs\.release/)
+  assert.match(build, /if \(store && !releaseKey\)/)
+  assert.match(build, /if \(store\)\s*\{\s*androidComponents\s*\{\s*beforeVariants\(selector\(\)\.withBuildType\('debug'\)\)[\s\S]*?variant\.enable = false/)
+  assert.doesNotMatch(build, /taskGraph\.allTasks/)
   assert.doesNotMatch(build, /signingConfigs\.debug/)
   assert.match(read('.gitignore'), /^\*\.jks$/m)
   assert.match(read('.gitignore'), /^\*\.keystore$/m)

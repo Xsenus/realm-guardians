@@ -70,11 +70,31 @@ class PublishingTests(unittest.TestCase):
         path.write_bytes(b"invalid")
         self.assertTrue(check_zip(path))
         for names in (["folder/index.html"], ["index.html", "INDEX.html"], ["index.html", "assets/bad name"],
-                      ["index.html", "../x"], ["index.html", "игра.js"], ["index.html", "/bad"]):
+                      ["index.html", "../x"], ["index.html", "игра.js"], ["index.html", "/bad"],
+                      ["index.html", "assets/upload.P12"], ["index.html", ".env.production"]):
             with ZipFile(path, "w") as archive:
                 for name in names:
                     archive.writestr(name, b"x")
             self.assertTrue(check_zip(path), names)
+
+    def test_document_and_banner_masks_in_report(self):
+        initialize(self.root, dict(self.config, platforms=["rustore", "web"]))
+        documents = ["web/legal/terms.html", "web/legal/privacy.md", "rustore/legal/privacy.pdf",
+                     "rustore/legal/return.html", "rustore/legal/terms.txt", "rustore/tv/banner.png"]
+        for name in [*documents, "web/legal/terms-old.html", "web/legal/privacy"]:
+            (self.root / name).write_bytes(b"sample")
+        self.run_report()
+        entries = (self.root / "files.sha256").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(sorted(line.split("  ", 1)[1] for line in entries), sorted(documents))
+
+    def test_private_files_stop_check_even_outside_declared_slots(self):
+        initialize(self.root, self.config)
+        for name in ["upload.JKS", "app.p12", "password.dpapi", ".env", ".env.local"]:
+            path = self.root / "sources" / name
+            path.write_bytes(b"sample")
+            self.assertEqual(self.run_report(), 1)
+            self.assertFalse((self.root / "files.sha256").exists())
+            path.unlink()
 
     def test_all_slots_and_local_links(self):
         rows = list(slots(dict(self.config, platforms=CHANNELS, devices=["mobile", "desktop"])))
