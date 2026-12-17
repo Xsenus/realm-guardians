@@ -87,9 +87,18 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// Release builds also run stripReleaseDebugSymbols. Filter the variant itself.
+if (store) {
+    androidComponents {
+        beforeVariants(selector().withBuildType('debug')) { variant ->
+            variant.enable = false
+        }
+    }
+}
+
 tasks.named('preBuild').configure {
     doFirst {
-        if (store && (!releaseKey || gradle.taskGraph.allTasks.any { it.project == project && it.name.toLowerCase().contains('debug') })) {
+        if (store && !releaseKey) {
             throw new GradleException('The store edition requires a signed release')
         }
         if (file('src/main/assets/public/products/no_ads.png').exists() != online) {
