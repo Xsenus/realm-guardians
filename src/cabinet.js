@@ -100,7 +100,7 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
   const name = $('#nick')
   name.value = a.nickname
   if (hasShop) $('#profileShop').onclick = shop
-  if (a.openPrivacy) $('#vkData').onclick = a.openPrivacy
+  if (a.openPrivacy) $('#vkData').onclick = () => a.openPrivacy(profile)
   $('#rename').onsubmit = (event) => {
     event.preventDefault()
     const nickname = name.value.trim()

@@ -347,7 +347,7 @@ async function run() {
   await checkOK(session)
   await testAndroid(pool)
   await testWeb(pool)
-  await browserTest()
+  await browserTest(session)
   // Simulate the eventual mode switch using only the loopback server, random
   // app/secret and dedicated local test database. No platform requests.
   const sandbox = await session('vk','333')
@@ -384,9 +384,99 @@ async function run() {
     VK_PRICES_OK:JSON.stringify(other.state.catalog),VK_PRICES_VK:JSON.stringify(state.catalog)}))
   await checkOK(session,true)
 }
-async function browserTest() {
+async function concurrentPlay(browser,session) {
+  const open = () => session('vk','666')
+  const phone = await browser.newPage({ viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce' })
+  const pc = await browser.newPage({ viewport:{width:1440,height:900} })
+  const errors = []
+  const saves = []
+  for (const page of [phone,pc]) {
+    page.setDefaultTimeout(12000)
+    page.on('pageerror',e => errors.push(e.message))
+    page.on('response',r => {
+      if (r.url().endsWith('/api/vk/save')) saves.push(r.status())
+    })
+    await mockBridge(page)
+    await page.goto(origin + '/?' + launch('vk','666',0,page === phone ? 'mobile_android' : 'desktop_web'))
+    const saved = page === phone && page.waitForResponse(r => r.url().endsWith('/api/vk/save') && r.ok())
+    await acceptVK(page)
+    await ready(page)
+    if (saved) await saved
+    await page.waitForFunction(() => document.querySelector('#homeSave').textContent.includes('В облаке'))
+  }
+  assert.equal((await open()).revision,1,'opening the same save on PC must not invalidate the phone')
+  await click(pc,'.home .primary')
+  const stored = pc.waitForResponse(r => r.url().endsWith('/api/vk/save') && r.ok())
+  // Pause before the first animation frame so slower renderers cannot
+  // produce a legitimate extra checkpoint between clicks.
+  await pc.evaluate(() => {
+    document.querySelector('#launch').click()
+    document.querySelector('#pause').click()
+    window.emitVK('VKWebAppViewHide')
+  })
+  await stored
+  const current = await open()
+  assert.equal(current.profile.battle.wave,1)
+  await click(phone,'.home .primary')
+  await phone.touchscreen.tap(229,198)
+  await phone.locator('.card').first().click()
+  await phone.evaluate(() => window.emitVK('VKWebAppViewHide'))
+  await phone.evaluate(() => window.emitVK('VKWebAppViewRestore'))
+  await phone.locator('#vkReopen').waitFor()
+  assert.match(await phone.textContent('.vkData h2'),/Бой изменился/)
+  assert.match(await phone.textContent('.vkData'),/Копия боя сохранена/)
+  await phone.setViewportSize({width:320,height:568})
+  await phone.keyboard.press('Escape')
+  await phone.keyboard.press('Tab')
+  assert.ok(await phone.locator('#vkReopen').evaluate(el=>el===document.activeElement && el.clientWidth>=el.scrollWidth))
+  await phone.screenshot({path:'test-results/vk-conflict.png'})
+  await phone.keyboard.press('Enter')
+  await acceptVK(phone)
+  await ready(phone)
+  assert.match(await phone.textContent('.home .primary'),/Продолжить бой/)
+  assert.deepEqual((await open()).profile,current.profile)
+  const profile = async () => {
+    await phone.locator('.home').getByRole('button',{name:'Профиль',exact:true}).click()
+    await click(phone,'#vkData')
+  }
+  await profile()
+  await click(phone,'#vkCompare')
+  assert.match(await phone.textContent('.vkData'),/до первой волны\s+Монет 180 · башен 3/)
+  assert.ok(await phone.locator('#vkKeep').evaluate(el => el === document.activeElement))
+  await phone.screenshot({path:'test-results/vk-choose.png'})
+  await click(phone,'#vkKeep')
+  assert.deepEqual((await open()).profile,current.profile)
+  for (const gold of [180,current.profile.battle.gold]) {
+    await click(phone,'#vkCompare')
+    await click(phone,'#vkSwap')
+    await acceptVK(phone)
+    await ready(phone)
+    const next = await open()
+    assert.equal(next.profile.battle.gold,gold)
+    assert.equal(next.state.reserve,current.state.reserve)
+    assert.equal(next.profile.battle.wave,gold===180 ? 0 : 1)
+    await profile()
+  }
+  await click(phone,'#vkDelete')
+  await phone.locator('#vkAgree').check()
+  await click(phone,'#vkErase')
+  await phone.getByText('Профиль удалён',{exact:true}).waitFor()
+  assert.deepEqual(await phone.evaluate(() => Object.keys(localStorage).filter(k => k.includes('guardians-profile-'))),[])
+  await pc.evaluate(() => window.emitVK('VKWebAppViewRestore'))
+  await click(pc,'.pause .primary')
+  await pc.locator('#vkReopen').waitFor()
+  assert.match(await pc.textContent('.vkData h2'),/Нужен новый вход/)
+  await pc.screenshot({path:'test-results/vk-expired.png'})
+  await pc.waitForTimeout(6800)
+  assert.deepEqual(saves,[200,200,409,200,200,401])
+  assert.deepEqual(errors,[])
+  for (const page of [phone,pc]) await page.close()
+  console.log('VK concurrent devices: unchanged menu, 409 pause, keyboard reload, cancel, swap both ways, 401 after deletion, no retries OK')
+}
+async function browserTest(session) {
   const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
   try {
+    await concurrentPlay(browser,session)
     const context = await browser.newContext({ viewport:{ width:320,height:568 } })
     const first = await context.newPage()
     const second = await context.newPage()

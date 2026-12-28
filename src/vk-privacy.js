@@ -2,6 +2,8 @@
 const labels = { terms:'Соглашение', privacy:'Конфиденциальность' }
 
 function sheet() {
+  // A session can end while another sheet is open.
+  document.querySelector('dialog.vkData')?.remove()
   const panel = document.createElement('dialog')
   panel.className = 'vkData'
   panel.setAttribute('aria-labelledby','vkTitle')
@@ -114,13 +116,37 @@ export function beginVK(connect) {
   })
 }
 
-export function profileData(account) {
+export function profileData(account,current) {
   const ui = sheet()
   const home = () => {
     ui.start('Мои данные',ui.close,account.notice.age)
     ui.documents(account.notice,home)
+    const spare = account.token && account.spare()
+    if (spare && current().battle) ui.button('vkCompare','Выбрать бой',() => compare(spare))
     if (account.token) ui.button('vkDelete','Удалить профиль',confirm,'danger')
     ui.button('vkBack','В профиль',ui.close,'gold')
+  }
+  const compare = other => {
+    const info = ({battle}) => 'Карта ' + (battle.index+1) +
+      (battle.wave ? ' · волна ' + battle.wave : ' · до первой волны') +
+      '\nМонет ' + battle.gold + ' · башен ' + battle.towers.length
+    const active = current()
+    ui.start('Какой бой продолжить?',home)
+    ui.line('Текущий бой\n' + info(active))
+    ui.line('Копия на устройстве\n' + info(other))
+    ui.line('Если выбрать копию, она заменит бой в облаке. Текущий бой останется здесь до следующей замены или конфликта. Звёзды, рекорды и резерв сохранятся.')
+    ui.button('vkKeep','Оставить текущий',home,'gold').focus()
+    ui.button('vkSwap','Загрузить копию',async () => {
+      ui.start('Сохраняем выбор…')
+      try {
+        await account.swap(active,other)
+      } catch {
+        if (!account.active) return
+        ui.start('Выбор не подтверждён',home)
+        ui.line('Дождитесь синхронизации, проверьте доступ к памяти устройства и повторите попытку. Если связь прервалась, заново откройте игру для сверки.')
+        ui.button('vkBack','Назад',home,'gold')
+      }
+    })
   }
   const confirm = () => {
     ui.start('Удалить профиль?',home)
@@ -135,6 +161,7 @@ export function profileData(account) {
         ui.close()
         removed()
       } catch (error) {
+        if (!account.active) return
         ui.start('Удаление не подтверждено',ui.close)
         ui.line(error.status === 409 ? 'Есть незавершённая операция. Повторите через 90 минут или обратитесь в поддержку.' :
           'Проверьте подключение и заново откройте игру. Если проблема останется, напишите в поддержку.')
@@ -145,6 +172,17 @@ export function profileData(account) {
     erase.disabled = true
   }
   home()
+}
+
+export function reopenProfile(conflict,stored) {
+  const ui = sheet()
+  ui.start(conflict ? 'Бой изменился' : 'Нужен новый вход')
+  if (conflict) {
+    ui.line('В облаке уже есть более свежая партия. Бой на этом устройстве приостановлен.')
+    ui.line(stored ? 'Копия боя сохранена на устройстве. После входа откройте «Профиль» → «Мои данные» → «Выбрать бой».'
+      : 'Последние действия не записаны в облако. Проверьте прогресс и резерв после входа.')
+  } else ui.line('Сеанс завершён. Бой и сохранение приостановлены. Откройте игру заново через VK, чтобы проверить профиль.')
+  ui.button('vkReopen',conflict ? 'Открыть из облака' : 'Повторить вход',() => location.reload(),'gold')
 }
 
 export function removed() {
