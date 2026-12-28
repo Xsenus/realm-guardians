@@ -1,0 +1,13 @@
+{
+  "repo": "Xsenus/realm-guardians",
+  "base": "main",
+  "game": "guardians",
+  "inputs": {
+    "web": "dist",
+    "site": "release/vk-game.zip"
+  },
+  "pending": [
+    "xsenplay-integration",
+    "staging"
+  ]
+}
