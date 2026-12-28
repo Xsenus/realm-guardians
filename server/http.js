@@ -8,10 +8,11 @@ import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { authenticate, callbackShape, Invalid, openSession, requireThat } from './auth.js'
 import { callback, checkout, load, okPayment, save, state, withdraw } from './store.js'
+import { acceptProfile, documentPage, eraseProfile, notice, profileLimit, withProfile } from './vk-privacy.js'
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css',
   '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.txt': 'text/plain' }
-const allowed = /^\/(index\.html|licenses\.txt|products\/[a-z0-9_]+\.png|assets\/[a-zA-Z0-9_-]+\.(?:css|js|woff2?))$/
+const allowed = /^\/(index\.html|licenses\.txt|products\/[a-z0-9_]+\.png|assets\/cover-[\w-]+\.png|assets\/[a-zA-Z0-9_-]+\.(?:css|js|woff2?))$/
 async function serve(res, path) {
   const file = path === '/' ? '/index.html' : path
   requireThat(allowed.test(file), 404)
@@ -39,7 +40,7 @@ async function readBody(req, form) {
   } catch { /* invalid request */ }
   throw new Invalid()
 }
-async function api(req, path, pool, config, res, identity, payments, android) {
+async function api(req, path, pool, config, res, identity, payments, android, limit) {
   requireThat(req.method === 'POST', 405)
   const form = path === '/api/vk/callback'
   const data = await readBody(req, form)
@@ -61,18 +62,25 @@ async function api(req, path, pool, config, res, identity, payments, android) {
   }
   if (path === '/api/vk/session') {
     const { user, token } = openSession(config, data.launch)
+    limit(user,true)
+    if (user.network === 'vk') return acceptProfile(pool,config,user,data.consent)
     return { token, contact: config.publisher?.contact, ...(await load(pool, user)) }
   }
   const user = authenticate(config, req.headers.authorization)
-  switch (path) {
-    case '/api/vk/state': return state(pool, user, data.item)
-    case '/api/vk/save': return save(pool, user, data)
-    case '/api/vk/withdraw': return withdraw(pool, user, data)
-    case '/api/vk/checkout': return checkout(pool, config, user, data)
-    default: throw new Invalid(404)
-  }
+  limit(user)
+  return withProfile(pool,config,user,db => {
+    switch (path) {
+      case '/api/vk/state': return state(db, user, data.item)
+      case '/api/vk/save': return save(db, user, data)
+      case '/api/vk/withdraw': return withdraw(db, user, data)
+      case '/api/vk/checkout': return checkout(db, config, user, data)
+      case '/api/vk/erase': return eraseProfile(db,user,data)
+      default: throw new Invalid(404)
+    }
+  })
 }
 export function gameServer(pool, config) {
+  const limit = profileLimit()
   const identity = createIdentity(pool,config.providers,config.request)
   const payments = checkoutService(pool,config.payment,config.request)
   const android = androidShop(pool,config,payments)
@@ -83,6 +91,13 @@ export function gameServer(pool, config) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     try {
+      if (['/api/vk/notice','/api/vk/privacy','/api/vk/terms'].includes(path)) {
+        requireThat(req.method === 'GET' || req.method === 'HEAD',405)
+        if (path === '/api/vk/notice') return res.end(JSON.stringify(notice(config)))
+        res.setHeader('Content-Type','text/html; charset=utf-8')
+        res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'")
+        return res.end(documentPage(config,path.split('/').pop()))
+      }
       if (req.method === 'GET' && path === '/api/rustore/pay') return android.page(res)
       if (['/api/rustore/terms','/api/rustore/privacy','/api/rustore/return'].includes(path)) {
         requireThat(req.method === 'GET' || req.method === 'HEAD',405)
@@ -115,7 +130,7 @@ export function gameServer(pool, config) {
       if (req.method === 'GET' && ['/api/web/oauth/yandex','/api/web/oauth/vk'].includes(path))
         return await identity.callback(req,res,path)
       if (req.method === 'GET' || req.method === 'HEAD') return await serve(res, path)
-      res.end(JSON.stringify(await api(req, path, pool, config, res, identity, payments,android)))
+      res.end(JSON.stringify(await api(req, path, pool, config, res, identity, payments,android,limit)))
     } catch (error) {
       const known = error instanceof Invalid
       if (!known) console.error('Unexpected game service error', error.code || 'internal')
@@ -132,6 +147,7 @@ export function gameServer(pool, config) {
           error_msg: known ? 'Rejected' : 'Retry later', critical: known } }))
       } else {
         res.statusCode = known ? error.status : 503
+        if (res.statusCode === 429) res.setHeader('Retry-After','60')
         res.end('{"error":"unavailable"}')
       }
     }

@@ -2,6 +2,7 @@ import { webOffers, showOrder, submitRobokassa } from './web-market.js'
 import { loginControls } from './web-login.js'
 import { passRubles, towerRubles } from './products.js'
 import { Account } from './account.js'
+import { beginVK, profileData, removed } from './vk-privacy.js'
 import { socialProducts as productIds, quantity } from './products.js'
 
 async function post(method, body, token, network = 'vk', scope) {
@@ -10,7 +11,7 @@ async function post(method, body, token, network = 'vk', scope) {
   if (token && token !== 'session') headers.Authorization = 'Bearer ' + token
   const response = await fetch('/api/' + network + '/' + method, {
     method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5500),
-    credentials: network === 'web' ? 'same-origin' : 'omit', referrerPolicy: 'same-origin', redirect: 'error',
+    credentials: network === 'web' ? 'same-origin' : 'omit', referrerPolicy: network === 'web' ? 'same-origin' : 'no-referrer', redirect: 'error',
   })
   if (!response.ok) throw Object.assign(Error('Service unavailable'), { status: response.status })
   return response.json()
@@ -166,8 +167,11 @@ export class VKAccount extends Account {
     this.order = order
     this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
     this.adSafe = !launch
+    if (sdk.vkEmbedded) {
+      this.prepare = () => beginVK(consent => launch ? post('session',{ launch,consent }) : null)
+    }
     this.sdk.getPlayer = async () => {
-      const session = launch ? await post('session', { launch }).catch(() => null) : null
+      const session = this.prepare ? this.initial : launch ? await post('session', { launch }).catch(() => null) : null
       return {
         getUniqueID: () => uid + (session?.state.sandbox ? ':test' : launch && !session ? ':offline' : ':live'),
         getData: async () => {
@@ -187,9 +191,73 @@ export class VKAccount extends Account {
   }
 
   async open() {
+    if (this.prepare) {
+      const { data,session,demo } = await this.prepare()
+      this.notice = data
+      if (data) {
+        this.contact = data.contact
+        this.openPrivacy = () => profileData(this)
+      }
+      if (demo) {
+        this.demo = true
+        this.adSafe = false
+        this.storageKey = 'demo-' + crypto.randomUUID()
+        this.id = 'ДЕМО'
+        return null
+      }
+      this.initial = session
+    }
     const profile = await super.open()
+    if (this.initial) {
+      if (!this.player || !this.storageKey) throw Error('Не удалось открыть профиль')
+      this.epoch = this.initial.epoch
+      this.legacy = this.storageKey
+      this.storageKey += '-' + this.epoch
+      if (this.initial.migrateLocal) {
+        try {
+          for (const prefix of ['', 'realm-nick-']) {
+            const old = localStorage.getItem(prefix + this.legacy)
+            if (old && !localStorage.getItem(prefix + this.storageKey)) localStorage.setItem(prefix + this.storageKey,old)
+          }
+        } catch { this.localError = true }
+      }
+      this.initial = null
+      window.addEventListener('storage',event => {
+        if (this.active && event.key === 'vk-erased' && event.newValue === this.epoch) {
+          this.forget()
+          removed()
+        }
+      })
+    }
     this.commerce = Boolean(this.catalog.length || this.reserve || this.owned.size)
     return profile
+  }
+
+  forget() {
+    this.active = false
+    clearTimeout(this.timer)
+    this.token = this.queued = this.player = this.remote = null
+    this.sdk.closeProfile?.()
+    for (const key of [this.storageKey,this.legacy]) {
+      try {
+        localStorage.removeItem(key)
+        localStorage.removeItem('realm-nick-' + key)
+      } catch { this.localError = true }
+    }
+  }
+
+  async erase() {
+    if (!this.active || !this.token || this.busy || this.retryDebit || this.pending)
+      throw Object.assign(Error('Pending operation'),{ status:409 })
+    await this.enqueue(async () => {
+      const result = await post('erase',{ confirm:this.epoch },this.token)
+      if (!result.removed) throw Error('Deletion not confirmed')
+      this.forget()
+      try {
+        localStorage.setItem('vk-erased',this.epoch)
+        localStorage.removeItem('vk-erased')
+      } catch { this.localError = true }
+    })
   }
 
   apply(state) {

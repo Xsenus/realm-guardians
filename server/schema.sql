@@ -125,3 +125,34 @@ ALTER TABLE guardians.web_orders
     ADD COLUMN IF NOT EXISTS receipt_tag text,
     ADD COLUMN IF NOT EXISTS paid_at timestamptz,
     ADD COLUMN IF NOT EXISTS receipt_sent_at timestamptz;
+
+-- VK profile lifecycle. Apply together with the matching grants in a transaction.
+ALTER TABLE guardians.players
+    ADD COLUMN IF NOT EXISTS vk_epoch uuid,
+    ADD COLUMN IF NOT EXISTS vk_consent text,
+    ADD COLUMN IF NOT EXISTS vk_accepted_at timestamptz;
+
+-- Do not grant DELETE across the shared VK, OK and website tables.
+CREATE OR REPLACE FUNCTION guardians.erase_vk_profile(subject text, generation uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+DECLARE
+    archive text := 'closed:' || gen_random_uuid()::text;
+BEGIN
+    IF subject IS NULL OR subject !~ '^[0-9]+:vk:[0-9]+:(live|test)$' THEN RETURN false; END IF;
+    -- Match callback lock order. A quoted purchase can still be confirmed for 90 minutes.
+    PERFORM 1 FROM guardians.orders WHERE player=subject ORDER BY id FOR UPDATE;
+    PERFORM 1 FROM guardians.players WHERE player=subject AND vk_epoch=generation FOR UPDATE;
+    IF NOT FOUND OR EXISTS (SELECT 1 FROM guardians.orders WHERE player=subject AND
+        (network <> 'vk' OR (paid_at IS NULL AND order_id IS NOT NULL
+        AND created_at > now()-interval '90 minutes'))) THEN RETURN false; END IF;
+    DELETE FROM guardians.transfers WHERE player=subject;
+    DELETE FROM guardians.orders WHERE player=subject AND paid_at IS NULL;
+    IF EXISTS (SELECT 1 FROM guardians.orders WHERE player=subject) THEN
+        -- Keep only an empty FK target for the billing ledger. No VK ID or save.
+        INSERT INTO guardians.players(player) VALUES (archive);
+        UPDATE guardians.orders SET player=archive WHERE player=subject;
+    END IF;
+    DELETE FROM guardians.players WHERE player=subject AND vk_epoch=generation;
+    RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION guardians.erase_vk_profile(text,uuid) FROM PUBLIC;

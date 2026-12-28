@@ -143,7 +143,7 @@ for link in links:
 
 # Keep source exports usable outside a Git checkout. Only include source
 # modules one level deep and the explicit documentation/release artifacts.
-backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'rustore-docs.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf')]
+backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'rustore-docs.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf', 'vk-privacy.js', 'nginx-limits.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml',
            '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
@@ -153,7 +153,7 @@ entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/
 entries.extend('docs/' + name for name in docs)
 entries.append('PUBLISHING.md')
 entries.extend(f'docs/publishing/{name}.md' for name in
-               ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'yandex'))
+               ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'xsenplay', 'yandex'))
 entries.append('docs/publishing/inventory.tsv')
 for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
                 'test/*.test.js', 'test/test_*.py']:

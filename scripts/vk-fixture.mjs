@@ -20,6 +20,10 @@ export async function click(page, selector) {
   await page.locator(selector).click()
   await page.waitForFunction(() => !document.body.inert)
 }
+export async function acceptVK(page) {
+  await page.locator('#vkAgree').check()
+  await page.locator('#vkEnter').click()
+}
 export async function ready(page) {
   await page.waitForSelector('#boot', { state: 'detached' })
   await page.waitForFunction(() => !document.body.inert)

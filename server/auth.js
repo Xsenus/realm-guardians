@@ -90,16 +90,28 @@ export function openSession(config, launch) {
   const okUid = network === 'ok' && config.ok.app && values.vk_ok_app_id === config.ok.app &&
     isID(values.vk_ok_user_id) ? values.vk_ok_user_id : undefined
   const user = identify(config, network, values.vk_user_id, okUid)
-  const payload = user.player + ':' + config.mode + ':' + (Date.now() + 12 * 3600000) + (okUid ? ':' + okUid : '')
-  return { user, token: payload + '.' + mac(config.secret, 'session:' + payload) }
+  if (network === 'vk' && /iphone|ipad|ios/i.test(values.vk_platform)) {
+    user.apple = true
+    user.catalog = {}
+  }
+  return { user, token: issueToken(config,user) }
+}
+export function issueToken(config,user,epoch) {
+  const binding = user.network === 'vk' ? (user.apple && epoch ? 'ios_' + epoch : epoch) : user.okUid
+  const payload = user.player + ':' + config.mode + ':' + (Date.now() + 12 * 3600000) + (binding ? ':' + binding : '')
+  return payload + '.' + mac(config.secret, 'session:' + payload)
 }
 export function authenticate(config, authorization) {
   const [prefix, token] = (authorization || '').split(' ')
   requireThat(prefix === 'Bearer' && token, 401)
   const [payload, signature] = token.split('.')
   requireThat(equal(signature, mac(config.secret, 'session:' + payload)), 401)
-  const [app, network, uid, scope, mode, expires, okUid] = payload.split(':')
-  const user = identify(config, network, uid, okUid)
+  const [app, network, uid, scope, mode, expires, binding] = payload.split(':')
+  const user = identify(config, network, uid, network === 'ok' ? binding : undefined)
+  if (network === 'vk' && binding) {
+    user.epoch = binding.replace(/^ios_/,'')
+    if (binding.startsWith('ios_')) user.catalog = {}
+  }
   requireThat(app === config.app && config.mode === mode && Date.now() < Number(expires) &&
     playerKey(app, network, uid, scope === 'test') === user.player, 401)
   return user

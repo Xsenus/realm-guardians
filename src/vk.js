@@ -115,10 +115,12 @@ export async function connectVK() {
         methods.map((method) => supported('VKWebApp' + method)),
       )
       ready = Boolean(user && app && params.get('sign'))
-      orders = order
-      adv = advertising(show, check, banner && hide)
+      const apple = /iphone|ipad|ios/i.test(platform) || /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+      orders = order && (client !== 'vk' || !apple)
+      adv = advertising(show, check, client !== 'vk' && banner && hide)
     } catch {
-      console.warn('VK Bridge недоступен. Игра продолжится с локальными сохранениями.')
+      console.warn('VK Bridge недоступен.')
     }
   }
   const uid = [client, app || 'preview', user || 'guest'].join(':')
@@ -126,6 +128,7 @@ export async function connectVK() {
   for (const [key, value] of params) if (key === 'sign' || key.startsWith('vk_')) signed.append(key, value)
   return {
     sdk: {
+      vkEmbedded: client === 'vk' && (embedded || window.self !== window.top || signed.size > 0 || !!user || !!app),
       createAccount() {
         if (!embedded && window.self === window.top && !signed.size && !user && !app) return new WebAccount(this)
         const order = orders ? (item) => call('VKWebAppShowOrderBox', { type: 'item', item }, 120000) : null
