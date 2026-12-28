@@ -42,7 +42,8 @@ for name in vk.namelist():
     assert vk.read(name)==deploy.read('build/vk/'+name)
 for name in project.namelist():
     assert project.read(name)==Path(name).read_bytes(), name
-for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml', 'scripts/browser.mjs'):
+for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml',
+           '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'scripts/browser.mjs'):
     assert required in project.namelist()
 guide = project.read('PUBLISHING.md').decode()
 chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
