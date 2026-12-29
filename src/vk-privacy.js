@@ -93,7 +93,7 @@ export function beginVK(connect) {
     }
     const welcome = () => {
       ui.start('Вход в игру',decline,data.age)
-      ui.line('Прогресс хранится на устройстве и в облаке. Продолжить бой можно с другого устройства через тот же аккаунт VK.')
+      ui.line('Игра сохраняется на устройстве и в облаке. На другом устройстве войдите в тот же аккаунт VK.')
       ui.documents(data,welcome)
       const update = () => { enter.disabled = !terms.checked || !consent.checked }
       const terms = ui.check('vkAgree','Принимаю пользовательское соглашение.',update)
