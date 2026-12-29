@@ -31,10 +31,20 @@ def source(event):
     check(os.environ['GITHUB_REPOSITORY'] == CONFIG['repo'], 'Repository mismatch')
     check(sha == os.environ['GITHUB_SHA'] and re.fullmatch('[0-9a-f]{40}', sha), 'Checkout mismatch')
     tag = None
-    if event == 'release' or (event == 'workflow_dispatch' and os.environ.get('XSP_MODE') == 'publish'):
+    publishing = event == 'release' or (event == 'workflow_dispatch' and os.environ.get('XSP_MODE') == 'publish')
+    compatible = False
+    if publishing or (event == 'push' and os.environ.get('GITHUB_REF') == 'refs/heads/main'):
         # XsenPlay serves the web API separately. VK profile migrations stay out of this client release.
         for part, expected in {'server': '8ebe7c20c97f8e768dc95b504d495642ad358029'}.items():
-            check(git('rev-parse', 'HEAD:' + part) == expected, 'Server contract changed, review before deployment')
+            try:
+                actual = git('rev-parse', '--verify', '--quiet', 'HEAD:' + part)
+            except subprocess.CalledProcessError:
+                actual = None
+            if actual != expected:
+                check(not publishing, 'Server contract changed, review before deployment: ' + part)
+                break
+        else:
+            compatible = True
     if os.environ['GITHUB_REF_TYPE'] == 'tag':
         tag = os.environ['GITHUB_REF_NAME']
         check(event == 'release' or (event == 'push' and os.environ.get('NEW_TAG') == 'true'), 'Expected a new push tag')
@@ -44,7 +54,7 @@ def source(event):
         check(git('rev-parse', 'refs/tags/' + tag + '^{commit}') == sha, 'Tag mismatch')
     return dict(schema=1, repository=CONFIG['repo'], game=CONFIG['game'], commit=sha,
                 version=version(), tag=tag, event=event, run=os.environ['GITHUB_RUN_ID'],
-                attempt=os.environ['GITHUB_RUN_ATTEMPT'], production=False)
+                attempt=os.environ['GITHUB_RUN_ATTEMPT'], production=False, server_compatible=compatible)
 
 def validate(name):
     parts = name.split('/')
