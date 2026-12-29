@@ -32,7 +32,8 @@ def source(event):
     check(sha == os.environ['GITHUB_SHA'] and re.fullmatch('[0-9a-f]{40}', sha), 'Checkout mismatch')
     tag = None
     if event == 'release' or (event == 'workflow_dispatch' and os.environ.get('XSP_MODE') == 'publish'):
-        for part, expected in {'server': 'a3f521ac3fb9ddf72b2844e25953ddfacaea489f'}.items():
+        # XsenPlay serves the web API separately. VK profile migrations stay out of this client release.
+        for part, expected in {'server': '60eb3151d564ba9520bf0b6f1e8ea561fb7df69f'}.items():
             check(git('rev-parse', 'HEAD:' + part) == expected, 'Server contract changed, review before deployment')
     if os.environ['GITHUB_REF_TYPE'] == 'tag':
         tag = os.environ['GITHUB_REF_NAME']
