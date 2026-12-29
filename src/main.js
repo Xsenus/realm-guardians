@@ -452,8 +452,10 @@ function syncHint() {
   const coaching = !!prompt?.text
   hint.toggleAttribute('data-coach', coaching)
   visible(hint, text)
-  if (!text || hint.dataset.label === text) return
-  hint.dataset.label = text
+  if (!text) return
+  const label = coaching ? prompt.step + '/' + text : text
+  if (hint.dataset.label === label) return
+  hint.dataset.label = label
   hint.innerHTML = coaching
     ? `<b>${prompt.step}/6</b><span>${text}</span><button>${tr('Пропустить', 'Skip')}</button>`
     : text + close
