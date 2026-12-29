@@ -3,6 +3,7 @@
 let enabled = true,
   ctx,
   output,
+  master,
   room,
   noise,
   birds
@@ -53,7 +54,9 @@ function init() {
   compressor.ratio.value = 4
   compressor.attack.value = 0.003
   compressor.release.value = 0.14
-  output.connect(compressor).connect(ctx.destination)
+  // A mute before the compressor still lets its buffered samples through.
+  master = ctx.createGain()
+  output.connect(compressor).connect(master).connect(ctx.destination)
 
   noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const samples = noise.getChannelData(0)
@@ -144,14 +147,16 @@ export function setSound(value) {
   enabled = Boolean(value)
   if (!ctx) return
   const t = ctx.currentTime
-  output.gain.setTargetAtTime(enabled ? 0.74 : 0, t, 0.007)
+  master.gain.cancelScheduledValues(t)
   if (enabled) {
+    master.gain.setTargetAtTime(1,t,0.007)
     nextBird()
   } else {
+    master.gain.setValueAtTime(0,t)
     clearTimeout(birds)
     last.clear()
     nextBeat = 0
-    for (const source of active) source.stop(t + 0.04)
+    for (const source of active) source.stop(t)
   }
 }
 

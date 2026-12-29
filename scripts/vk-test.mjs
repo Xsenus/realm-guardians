@@ -11,6 +11,58 @@ import { checkTransition } from './vk-transition-test.mjs'
 const root = mkdtempSync(join(tmpdir(), 'rg-vk-'))
 const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 const errors = []
+async function checkInterruptedAudio() {
+  const page = await browser.newPage({ viewport:{ width:390,height:844 },isMobile:true,hasTouch:true })
+  page.on('pageerror',error => errors.push(error.message))
+  await serveBuild(page,'https://game.test',root,errors)
+  await mockBridge(page,{failInit:true})
+  await page.addInitScript(() => {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function(...args) {
+      if (args[0] instanceof AudioDestinationNode) {
+        const analyser = this.context.createAnalyser()
+        const samples = new Float32Array(analyser.fftSize)
+        connect.call(this,analyser)
+        window.peak = () => {
+          analyser.getFloatTimeDomainData(samples)
+          return samples.reduce((max,x) => Math.max(max,Math.abs(x)),0)
+        }
+        window.audioTime = () => analyser.context.currentTime
+      }
+      return connect.apply(this,args)
+    }
+  })
+  const terms = notice({publisher:{operator:'Студия',contact:'help@example.org'}})
+  await page.route('**/api/vk/notice',route => route.fulfill({json:terms}))
+  await page.goto('https://game.test/index.html?vk_user_id=23&vk_app_id=3&sign=fixture&vk_platform=mobile_android')
+  await acceptVK(page)
+  await click(page,'#vkDemo')
+  await ready(page)
+  await click(page,'.home .primary')
+  await click(page,'#launch')
+  for (let n=0;n<2;n++) {
+    await page.waitForFunction(() => window.peak?.() > .001)
+    const start = await page.evaluate(() => {
+      window.emitVK('VKWebAppViewHide')
+      return window.audioTime()
+    })
+    // Drain the analyser history using the audio clock, even on a busy CPU.
+    await page.waitForFunction(t => window.audioTime() > t + .10,start)
+    const result = await page.evaluate(async () => {
+      let max = 0
+      for (let i=0;i<12;i++) {
+        max = Math.max(max,window.peak())
+        await new Promise(resolve => setTimeout(resolve,25))
+      }
+      return [document.body.inert,max]
+    })
+    assert.deepEqual(result,[true,0])
+    await page.evaluate(() => window.emitVK('VKWebAppViewRestore'))
+    await page.waitForFunction(() => !document.body.inert && window.peak() > .001)
+  }
+  await page.close()
+  console.log('VK failed Init: audible demo, zero hidden signal, restore twice OK')
+}
 try {
   execFileSync(process.platform === 'win32' ? 'python.exe' : 'python3', ['-m','zipfile','-e','release/vk-game.zip',root])
   for (const network of ['vk', 'ok']) {
@@ -105,6 +157,7 @@ try {
     console.log(network, 'Bridge, visibility, insets, catalog, cancellation and video reward OK')
   }
   await checkTransition(browser,root,errors)
+  await checkInterruptedAudio()
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

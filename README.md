@@ -100,7 +100,7 @@ npm run dev
 | `npm run balance`, `npm run tolerance` | Пересчитать таблицы в docs при изменении баланса. Методика — в [отчёте](docs/VERIFICATION.md) |
 | `npm run guide` | Пересобрать справочник и симулировать все карты по обеим сеткам цен |
 | `npm run package` | Собрать все варианты, справочник, четыре комплекта и обновить SHA256SUMS.txt |
-| `npm run verify` | Быстрая проверка, затем `verify:release` с одной упаковкой, проверкой архивов и всеми браузерными сценариями |
+| `npm run verify` | Быстрая проверка, затем `verify:release` с одной упаковкой, проверкой архивов и всеми браузерными сценариями. Остановка при первой ошибке |
 
 Браузер выбирается по `CHROMIUM`, затем по совместимому `CHROMIUM_PATH`, затем по /usr/bin/chromium. Для браузера Playwright выполните `npx playwright-core install --only-shell chromium` и задайте `CHROMIUM=bundled`. Снимки и тестовые рендеры остаются в test-results. Тест работающего dev-сервера запускается отдельно командой `node scripts/browser-test.mjs`.
 
