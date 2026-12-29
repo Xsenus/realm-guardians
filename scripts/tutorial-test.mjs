@@ -3,6 +3,8 @@ import { mkdirSync } from 'node:fs'
 import { launchBrowser, serveBuild } from './browser.mjs'
 import { mockBridge, acceptVK, ready } from './vk-fixture.mjs'
 import { notice } from '../server/vk-privacy.js'
+import { Game } from '../src/game.js'
+import { snapshot } from '../src/save.js'
 
 mkdirSync('test-results', { recursive: true })
 const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
@@ -35,10 +37,11 @@ try {
     await page.touchscreen.tap(x + width / 2, y + height / 2)
   }
   const capture = name => page.screenshot({ path: 'test-results/lesson-' + name + '.png' })
-  const open = async () => {
+  const open = async (completed = 0) => {
     await page.goto('https://tutorial.test/index.html?vk_user_id=20&vk_app_id=3&sign=fixture&vk_platform=mobile_android')
     await acceptVK(page)
     await ready(page)
+    assert.match(await page.textContent('.home .kicker'), new RegExp('Карты ' + completed + ' / 100'))
     await tap('.home .primary')
   }
   await open()
@@ -68,6 +71,11 @@ try {
   await tap('.help .x')
   await tap('.pause .primary')
   assert.equal(await page.textContent('#gold'), '180')
+  // A star from the cloud must not disable an explicitly requested replay.
+  api.session.profile = { time: 1, stars: [3], records: {} }
+  await open(1)
+  await step(3)
+  assert.equal(await page.textContent('#gold'), '180')
   await page.setViewportSize({ width: 390, height: 844 })
   await capture('launch')
   await tap('#launch.guided')
@@ -89,6 +97,20 @@ try {
   assert.equal(await page.isVisible('#guideRing'), false)
   assert.equal(await page.locator('.guided').count(), 0)
   assert.equal(await page.evaluate(() => window.calls.includes('VKWebAppShowNativeAds')), false)
+  // Restore an upgraded starting Archer whose cost exactly matched the bonus.
+  const game = new Game(0)
+  game.bonusWave = 0
+  game.gold += 60
+  assert.ok(game.upgrade(game.towers.find(t => t.type === 'archer')))
+  api.session.epoch = 'other'
+  api.session.revision = 5
+  api.session.profile = { time: 2, stars: [3], records: {}, battle: snapshot(game) }
+  await open(1)
+  assert.equal(await page.isVisible('#hint'), false)
+  assert.equal(await page.textContent('#gold'), '250')
+  await replay()
+  await tap('.confirm [data-action="0"]')
+  await step(1)
   assert.deepEqual(errors, [])
   console.log('PASS VK touch tutorial, skip, reload, replay, safe cancellation, rotation, meteor and specializations')
 } finally { await browser.close() }

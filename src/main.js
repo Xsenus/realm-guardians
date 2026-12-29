@@ -7,7 +7,7 @@ import './profile.css'
 import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { frontier, accessible, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
+import { frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import './interface.css'
 import './polish.css'
@@ -132,7 +132,7 @@ const modal = $('#modal'),
   waveProgress = $('#progress span'),
   waveBar = $('.track i'),
   weatherAlert = $('#alert')
-let training = false, tutorialKey, prompt, guided
+let training = false, tutorialKey, tutorialPreference, prompt, guided
 let game,
   speed = 1,
   chosen = null,
@@ -356,11 +356,10 @@ function init(index, saved = null, replay = false) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
-  if (replay) {
-    account.coachClosed = false
-    try { if (!account.demo) localStorage.removeItem(tutorialKey) } catch {}
-  }
-  training = index === 0 && game.wave <= 3 && (replay || (!account.coachClosed && !stars.some(Boolean)))
+  const eligible = index === 0 && game.wave <= 3
+  if (replay) rememberTutorial('replay')
+  else if (tutorialPreference === 'replay' && (!saved || !eligible)) rememberTutorial('closed')
+  training = eligible && (tutorialPreference === 'replay' || (!tutorialPreference && !stars.some(Boolean)))
   if (platform.sdk?.vkEmbedded && (game.wave > 1 || (game.wave && game.phase === 'ready') || summary(records,stars).completed)) {
     account.played = true
     updateMarket()
@@ -390,10 +389,13 @@ function updateText(el, value) {
 function visible(el, show) {
   if (el.hidden !== !show) el.hidden = !show
 }
+function rememberTutorial(preference) {
+  tutorialPreference = preference
+  try { if (!account.demo) localStorage.setItem(tutorialKey, JSON.stringify(preference)) } catch {}
+}
 function stopTraining() {
   training = false
-  account.coachClosed = true
-  try { if (!account.demo) localStorage.setItem(tutorialKey, '1') } catch {}
+  rememberTutorial('closed')
 }
 
 function positionRing() {
@@ -1027,13 +1029,7 @@ const mapButton = [tr('Выбрать уровень', 'Select level'), 'map', c
 let previous
 function loadLevel(index, replay = false) {
   if (!unlocked(index)) return
-  if (
-    ['won', 'lost'].includes(game.phase) ||
-    (!game.wave &&
-      game.towers.length === game.level.built.length &&
-      game.gold === game.level.startGold + (game.treasury ? 100 : 0))
-  )
-    return init(index, null, replay)
+  if (!hasBattleProgress(game)) return init(index, null, replay)
   previous = replay ? help : mode === 'campaign' ? () => campaign(page) : pause
   show(
     'confirm',
@@ -1049,7 +1045,7 @@ function loadLevel(index, replay = false) {
 function mainMenu() {
   inMainMenu = true
   const { level, wave } = game
-  const resume = wave > 0 || game.towers.length !== level.built.length || game.bonusWave === 0
+  const resume = hasBattleProgress(game)
   const { completed, total } = summary(records, stars)
   const position = wave ? tr('Волна ', 'Wave ') + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
     tr(' из ', ' of ') + level.waves : tr('Карта ', 'Map ') + (level.index + 1)
@@ -1493,7 +1489,7 @@ async function boot() {
     saved = restore(readLocal(saveKey), onEvent)
   }
   tutorialKey = 'realm-tutorial-' + (account.storageKey || 'local')
-  account.coachClosed = readLocal(tutorialKey) === 1
+  tutorialPreference = readLocal(tutorialKey)
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
   if (saved && !unlocked(saved.level.index)) saved = null

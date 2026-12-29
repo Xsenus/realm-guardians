@@ -3,8 +3,27 @@ import assert from 'node:assert/strict'
 import { Game } from '../src/game.js'
 import { snapshot, restore } from '../src/save.js'
 import { lesson } from '../src/tutorial.js'
+import { hasBattleProgress } from '../src/progress.js'
 
 const next = (game, input) => lesson(game, { pad: -1, page: 0, ...input })
+
+test('replacing a modified battle requires confirmation even at the initial balance', () => {
+  const g = new Game(0)
+  assert.equal(hasBattleProgress(g), false)
+  g.treasury = true
+  g.gold += 100
+  assert.equal(hasBattleProgress(restore(snapshot(g))), false)
+  const startingGold = g.gold
+  g.bonusWave = 0
+  g.gold += 60
+  assert.ok(g.upgrade(g.towers.find(t => t.type === 'archer')))
+  assert.equal(g.gold, startingGold)
+  assert.equal(hasBattleProgress(restore(snapshot(g))), true)
+  g.bonusWave = -1
+  assert.equal(hasBattleProgress(g), true)
+  g.phase = 'won'
+  assert.equal(hasBattleProgress(g), false)
+})
 
 for (const sale of [false, true]) test('guided actions alone can win map one, seasonal prices ' + sale, () => {
   const g = new Game(0, () => {}, sale)
