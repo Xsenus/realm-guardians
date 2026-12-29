@@ -62,7 +62,7 @@ export function mergeProfiles(local, remote) {
 }
 
 export class Account {
-  constructor(sdk, commerce) {
+  constructor(sdk, commerce, { yandex = true } = {}) {
     this.sdk = sdk
     this.commerce = commerce
     this.owned = new Set()
@@ -71,7 +71,7 @@ export class Account {
     this.adSafe = !commerce || !sdk
     this.sequence = Promise.resolve()
     this.nextWrite = 0
-    this.reads = []
+    this.yandexQuota = yandex && sdk ? { reads: [] } : null
     this.writes = []
     this.active = true
     this.storageKey = null
@@ -88,7 +88,7 @@ export class Account {
       const uid = player.getUniqueID()
       if (!uid) throw new Error('No player ID')
       this.storageKey = 'guardians-profile-' + (await digest(uid))
-      const data = await this.read(player, this.commerce ? [PROFILE, WALLET] : [PROFILE])
+      const data = await this.readPlayerData(player, this.commerce ? [PROFILE, WALLET] : [PROFILE])
       if (this.commerce) this.reserve = wallet(data[WALLET]).gold
       this.player = player
       this.remote = data[PROFILE]
@@ -110,17 +110,19 @@ export class Account {
     return next
   }
 
-  async read(player, keys) {
+  async readPlayerData(player, keys) {
     if (!this.active) throw new Error('Player changed')
-    takeSlot(this.reads, 100)
+    if (this.yandexQuota) takeSlot(this.yandexQuota.reads, 100)
     return bounded(player.getData(keys))
   }
 
   async write(data) {
     if (!this.active || !this.player) throw new Error('Unavailable')
-    for (const [key, value] of Object.entries(data)) {
-      const bytes = new TextEncoder().encode(JSON.stringify({ [key]: value })).length
-      if (bytes > byteLimit[key]) throw new Error('Cloud save too large')
+    if (this.yandexQuota) {
+      for (const [key, value] of Object.entries(data)) {
+        const bytes = new TextEncoder().encode(JSON.stringify({ [key]: value })).length
+        if (bytes > byteLimit[key]) throw new Error('Cloud save too large')
+      }
     }
     takeSlot(this.writes, data[WALLET] ? 95 : 76)
     await bounded(this.player.setData(data, true))
@@ -201,7 +203,7 @@ export class Account {
     const token = purchase.purchaseToken
     const key = await digest(token)
     return this.enqueue(async () => {
-      const data = await this.read(this.player, [WALLET])
+      const data = await this.readPlayerData(this.player, [WALLET])
       const next = wallet(data[WALLET])
       if (!next.receipts.includes(key)) {
         next.gold += quantity(purchase.productID)
@@ -292,7 +294,7 @@ export class Account {
         // After a failed flush, getData() can still expose a locally
         // debited wallet. Retry that exact balance, never subtract twice.
         if (!this.retryDebit) {
-          const data = await this.read(this.player, [WALLET])
+          const data = await this.readPlayerData(this.player, [WALLET])
           const next = wallet(data[WALLET])
           this.reserve = next.gold
           if (next.gold < 100) return false

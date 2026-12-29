@@ -516,3 +516,16 @@ test('Yandex ZIPs share the 200 KB cloud allowance, measured in UTF-8 bytes', as
   assert.deepEqual(s.server, data)
   assert.equal(s.calls.writes.length, 1)
 })
+
+test('the server-backed adapter skips the Yandex cloud quotas', async () => {
+  const a = new Account({}, false, { yandex: false })
+  let saved
+  a.player = {
+    getData: async () => ({}),
+    setData: async data => { saved = data },
+  }
+  for (let i = 0; i < 101; i++) await a.readPlayerData(a.player, [profileKey])
+  const data = { [profileKey]: { padding: 'x'.repeat(80000) } }
+  await a.write(data)
+  assert.equal(saved, data)
+})
