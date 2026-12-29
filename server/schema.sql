@@ -129,6 +129,8 @@ ALTER TABLE guardians.web_orders
 -- VK profile lifecycle. Apply together with the matching grants in a transaction.
 ALTER TABLE guardians.players
     ADD COLUMN IF NOT EXISTS vk_epoch uuid,
+    ADD COLUMN IF NOT EXISTS vk_storage uuid,
+    ADD COLUMN IF NOT EXISTS vk_migrate_local boolean NOT NULL DEFAULT false,
     ADD COLUMN IF NOT EXISTS vk_consent text,
     ADD COLUMN IF NOT EXISTS vk_accepted_at timestamptz;
 

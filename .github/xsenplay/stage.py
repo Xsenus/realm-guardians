@@ -33,7 +33,7 @@ def source(event):
     tag = None
     if event == 'release' or (event == 'workflow_dispatch' and os.environ.get('XSP_MODE') == 'publish'):
         # XsenPlay serves the web API separately. VK profile migrations stay out of this client release.
-        for part, expected in {'server': '60eb3151d564ba9520bf0b6f1e8ea561fb7df69f'}.items():
+        for part, expected in {'server': '8ebe7c20c97f8e768dc95b504d495642ad358029'}.items():
             check(git('rev-parse', 'HEAD:' + part) == expected, 'Server contract changed, review before deployment')
     if os.environ['GITHUB_REF_TYPE'] == 'tag':
         tag = os.environ['GITHUB_REF_NAME']

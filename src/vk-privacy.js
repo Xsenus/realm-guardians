@@ -174,7 +174,24 @@ export function profileData(account,current) {
   home()
 }
 
-export function reopenProfile(conflict,stored) {
+// Reload is useful only while VK's original launch parameters are fresh.
+// Leave time to read the notice and accept it after navigation.
+function canReload(launchedAt) {
+  return Number.isFinite(launchedAt) && Math.abs(Date.now() - launchedAt) < 540000
+}
+
+function openThroughVK(ui) {
+  ui.line('Закройте игру и откройте её заново через ВКонтакте. Обновление страницы не продлит время входа.')
+}
+
+export function resumeVK(launchedAt,swapped = false) {
+  if (canReload(launchedAt)) return location.reload()
+  const ui = sheet()
+  ui.start(swapped ? 'Выбор боя сохранён' : 'Нужен новый вход')
+  openThroughVK(ui)
+}
+
+export function reopenProfile(conflict,stored,launchedAt) {
   const ui = sheet()
   ui.start(conflict ? 'Бой изменился' : 'Нужен новый вход')
   if (conflict) {
@@ -182,7 +199,8 @@ export function reopenProfile(conflict,stored) {
     ui.line(stored ? 'Копия боя сохранена на устройстве. После входа откройте «Профиль» → «Мои данные» → «Выбрать бой».'
       : 'Последние действия не записаны в облако. Проверьте прогресс и резерв после входа.')
   } else ui.line('Сеанс завершён. Бой и сохранение приостановлены. Откройте игру заново через VK, чтобы проверить профиль.')
-  ui.button('vkReopen',conflict ? 'Открыть из облака' : 'Повторить вход',() => location.reload(),'gold')
+  if (!canReload(launchedAt)) return openThroughVK(ui)
+  ui.button('vkReopen',conflict ? 'Открыть из облака' : 'Повторить вход',() => resumeVK(launchedAt),'gold')
 }
 
 export function removed() {

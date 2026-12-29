@@ -44,7 +44,7 @@ export function withProfile(pool,config,user,work,accept = false) {
   if (user.network !== 'vk') return work(pool)
   return transaction(pool,async db => {
     await db.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',[user.player])
-    const { rows:[row] } = await db.query('SELECT vk_epoch,vk_consent FROM guardians.players WHERE player=$1',[user.player])
+    const { rows:[row] } = await db.query('SELECT vk_epoch,vk_consent,vk_storage,vk_migrate_local FROM guardians.players WHERE player=$1',[user.player])
     const version = notice(config).version
     if (!accept) requireThat(user.epoch && user.epoch === row?.vk_epoch && row.vk_consent === version,401)
     return work({ query:db.query.bind(db) },row,version)
@@ -55,12 +55,17 @@ export function acceptProfile(pool,config,user,consent) {
   requireThat(consent === notice(config).version,428)
   return withProfile(pool,config,user,async (db,row,version) => {
     const initial = await load(db,user)
-    const epoch = row?.vk_epoch || randomUUID()
-    if (!row?.vk_epoch || row.vk_consent !== version) {
-      await db.query('UPDATE guardians.players SET vk_epoch=$2,vk_consent=$3,vk_accepted_at=now() WHERE player=$1',
-        [user.player,epoch,version])
+    // Renew authorization independently of the profile's local storage.
+    // A legacy profile may still have a different save on another device.
+    const renew = !row?.vk_epoch || row.vk_consent !== version
+    const epoch = renew ? randomUUID() : row.vk_epoch
+    const storageEpoch = row?.vk_storage || row?.vk_epoch || epoch
+    const migrateLocal = Boolean(row && (!row.vk_epoch || row.vk_migrate_local))
+    if (renew || !row.vk_storage) {
+      await db.query(`UPDATE guardians.players SET vk_epoch=$2,vk_consent=$3,vk_accepted_at=now(),
+        vk_storage=$4,vk_migrate_local=$5 WHERE player=$1`,[user.player,epoch,version,storageEpoch,migrateLocal])
     }
-    return { ...initial, epoch, migrateLocal:Boolean(row && !row.vk_epoch),
+    return { ...initial, epoch, storageEpoch, migrateLocal,
       token:issueToken(config,user,epoch), contact:config.publisher.contact }
   },true)
 }

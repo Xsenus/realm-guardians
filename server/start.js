@@ -18,7 +18,7 @@ async function start() {
   requireThat(PGUSER && PGUSER !== 'postgres' && PGDATABASE && PGHOST && PGPORT)
   const pool = new pg.Pool({ max: 12, connectionTimeoutMillis: 3000, statement_timeout: 4000 })
   pool.on('error', () => console.error('Database connection lost'))
-  await pool.query('SELECT player,vk_epoch,vk_consent,vk_accepted_at FROM guardians.players LIMIT 0')
+  await pool.query('SELECT player,vk_epoch,vk_storage,vk_migrate_local,vk_consent,vk_accepted_at FROM guardians.players LIMIT 0')
   const { rows:[rights] } = await pool.query("SELECT has_function_privilege('guardians.erase_vk_profile(text,uuid)','EXECUTE') AS allowed")
   requireThat(rights.allowed)
   const server = gameServer(pool, config)

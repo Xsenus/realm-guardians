@@ -4,7 +4,7 @@ import { passRubles, towerRubles } from './products.js'
 import { Account, mergeProfiles } from './account.js'
 import { restore, snapshot } from './save.js'
 import { accessible } from './progress.js'
-import { beginVK, profileData, removed, reopenProfile } from './vk-privacy.js'
+import { beginVK, profileData, removed, reopenProfile, resumeVK } from './vk-privacy.js'
 import { socialProducts as productIds, quantity } from './products.js'
 
 async function post(method, body, token, network = 'vk', scope) {
@@ -179,6 +179,7 @@ export class VKAccount extends Account {
     this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
     this.adSafe = !launch
     if (sdk.vkEmbedded) {
+      this.launchedAt = Number(new URLSearchParams(launch).get('vk_ts')) * 1000
       this.prepare = () => beginVK(consent => launch ? post('session',{ launch,consent }) : null)
     }
     this.sdk.getPlayer = async () => {
@@ -227,19 +228,28 @@ export class VKAccount extends Account {
       if (!this.player || !this.storageKey) throw Error('Не удалось открыть профиль')
       this.epoch = this.initial.epoch
       this.legacy = this.storageKey
-      this.storageKey += '-' + this.epoch
+      this.storageEpoch = this.initial.storageEpoch || this.epoch
+      this.storageKey += '-' + this.storageEpoch
       this.spareKey = 'vk-spare-' + this.storageKey
       if (this.initial.migrateLocal) {
         try {
           for (const prefix of ['', 'realm-nick-']) {
             const old = localStorage.getItem(prefix + this.legacy)
-            if (old && !localStorage.getItem(prefix + this.storageKey)) localStorage.setItem(prefix + this.storageKey,old)
+            if (!old || localStorage.getItem(prefix + this.storageKey)) continue
+            if (!prefix && profile && !localStorage.getItem(this.spareKey)) {
+              const other = JSON.parse(old)
+              if (other?.battle && checkpoint(other) !== this.committed)
+                localStorage.setItem(this.spareKey,JSON.stringify({other}))
+            }
+            localStorage.setItem(prefix + this.storageKey,old)
+            // Only retire a legacy slot after this device has persisted its copy.
+            if (localStorage.getItem(prefix + this.storageKey) === old) localStorage.removeItem(prefix + this.legacy)
           }
         } catch { this.localError = true }
       }
       this.initial = null
       window.addEventListener('storage',event => {
-        if (event.key === 'vk-erased' && event.newValue === this.epoch) {
+        if (event.key === 'vk-erased' && event.newValue === this.storageEpoch) {
           this.forget()
           removed()
         }
@@ -280,7 +290,7 @@ export class VKAccount extends Account {
       if (!this.active) return
       this.stop()
       try { localStorage.setItem(this.spareKey,JSON.stringify({other:current})) } catch { /* Both copies staged. */ }
-      location.reload()
+      resumeVK(this.launchedAt,true)
     } finally { this.swapping = this.busy = false }
   }
 
@@ -296,7 +306,7 @@ export class VKAccount extends Account {
       const conflict = error.status === 409 && (method === 'save' || method === 'withdraw')
       if (this.active && this.epoch && (conflict || error.status === 401)) {
         let stored = false
-        if (conflict && method === 'save' && !this.swapping) {
+        if (conflict && !this.swapping) {
           const other = this.queued ?? body.profile
           if (other.battle) try {
             localStorage.setItem(this.spareKey,JSON.stringify({other}))
@@ -304,7 +314,7 @@ export class VKAccount extends Account {
           } catch { this.localError = true }
         }
         this.stop()
-        reopenProfile(conflict,stored)
+        reopenProfile(conflict,stored,this.launchedAt)
       }
       throw error
     }
@@ -336,7 +346,7 @@ export class VKAccount extends Account {
       if (!result.removed) throw Error('Deletion not confirmed')
       this.forget()
       try {
-        localStorage.setItem('vk-erased',this.epoch)
+        localStorage.setItem('vk-erased',this.storageEpoch)
         localStorage.removeItem('vk-erased')
       } catch { this.localError = true }
     })

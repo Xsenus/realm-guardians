@@ -313,7 +313,8 @@ async function run() {
   assert.equal(legacy.migrateLocal,true)
   assert.equal(legacy.profile.time,100)
   const duplicate = await session('vk','444')
-  assert.equal(duplicate.migrateLocal,false)
+  assert.equal(duplicate.migrateLocal,true)
+  assert.equal(duplicate.storageEpoch,legacy.storageEpoch)
   assert.equal(legacy.epoch,duplicate.epoch)
   const remove = { confirm:legacy.epoch }
   const neighbor = await session('ok','444')
@@ -334,6 +335,7 @@ async function run() {
   const fresh = await session('vk','444')
   assert.notEqual(fresh.epoch,legacy.epoch)
   assert.equal(fresh.migrateLocal,false)
+  assert.notEqual(fresh.storageEpoch,legacy.storageEpoch)
   assert.equal(fresh.profile,null)
   assert.equal(fresh.state.reserve,0)
   await api('save',save,legacy.token,401)
@@ -343,6 +345,16 @@ async function run() {
   assert.deepEqual(await api('state',{},fresh.token),fresh.state)
   assert.deepEqual(await api('state',{},neighbor.token),neighbor.state)
   assert.equal((await session('vk','222')).epoch,separate.epoch)
+  // Re-acceptance must keep local data while revoking pre-renewal sessions.
+  await pool.query("UPDATE guardians.players SET vk_consent='previous' WHERE player=$1",[key])
+  await api('state',{},fresh.token,401)
+  const renewed = await session('vk','444')
+  assert.notEqual(renewed.epoch,fresh.epoch)
+  assert.equal(renewed.storageEpoch,fresh.storageEpoch)
+  assert.equal(renewed.migrateLocal,false)
+  await api('state',{},fresh.token,401)
+  assert.deepEqual(await api('state',{},renewed.token),fresh.state)
+  console.log('VK consent renewal, stable local generation and migration on multiple devices OK')
   console.log('VK consent, legacy save, signed iOS restriction, erasure, pending payment, old sessions, detached refunds and isolation OK')
   await checkOK(session)
   await testAndroid(pool)
@@ -620,6 +632,25 @@ async function browserTest(session) {
       await click(page, '#reward')
       assert.equal(await gold(), start + 260)
       assert.equal(await page.evaluate(() => window.calls.includes('VKWebAppShowNativeAds')), false)
+      if (network === 'vk') {
+        // A stale reserve request must preserve the battle before any credit.
+        await page.route('**/api/vk/withdraw',r=>r.fulfill({status:409,json:{}}))
+        await page.evaluate(() => {
+          const late = Date.now() + 660000
+          Date.now = () => late
+        })
+        await click(page,'#withdraw')
+        await page.locator('.vkData h2').waitFor()
+        assert.match(await page.textContent('.vkData'),/Копия боя сохранена/)
+        assert.match(await page.textContent('.vkData'),/откройте её заново через ВКонтакте/)
+        assert.equal(await page.locator('#vkReopen').count(),0)
+        const coins = await page.evaluate(() => {
+          const key = Object.keys(localStorage).find(k=>k.startsWith('vk-spare-'))
+          return JSON.parse(localStorage.getItem(key)).other.battle.gold
+        })
+        assert.equal(coins,start+260)
+        console.log('VK reserve conflict saved the uncredited battle and asked for a new launch OK')
+      }
       assert.deepEqual(errors, [])
       await page.close()
       console.log(network, 'Browser + HTTP + PostgreSQL: delayed confirmation, benefits, reserve, restore OK')
