@@ -37,13 +37,14 @@ function sheet() {
     el.onclick = action
     return el
   }
-  const check = (text,onChange) => {
+  const check = (id,text,onChange) => {
     const el = node('label','')
     const box = node('input','',el)
     box.type = 'checkbox'
-    box.id = 'vkAgree'
+    box.id = id
     box.onchange = () => onChange(box.checked)
     node('span',text,el)
+    return box
   }
   const documents = (data,returnTo) => {
     line('Оператор — ' + data.operator + '\nПоддержка — ' + data.contact).className = 'vkContact'
@@ -94,8 +95,9 @@ export function beginVK(connect) {
       ui.start('Вход в игру',decline,data.age)
       ui.line('Прогресс хранится на устройстве и в облаке. Продолжить бой можно с другого устройства через тот же аккаунт VK.')
       ui.documents(data,welcome)
-      ui.check('Принимаю соглашение и политику конфиденциальности. Согласен на обработку данных для игры.',
-        checked => { enter.disabled = !checked })
+      const update = () => { enter.disabled = !terms.checked || !consent.checked }
+      const terms = ui.check('vkAgree','Принимаю пользовательское соглашение.',update)
+      const consent = ui.check('vkConsent','Даю согласие на обработку моих данных для входа, сохранений и покупок согласно политике конфиденциальности.',update)
       const enter = ui.button('vkEnter','Войти в игру',accept,'gold')
       enter.disabled = true
       ui.button('vkDecline','Отказаться',decline,'quiet')
@@ -153,7 +155,7 @@ export function profileData(account,current) {
     ui.line('Будут удалены прогресс, имя на этом устройстве и резерв. Доступ к покупкам этого профиля исчезнет. Возврат денег автоматически не оформляется.')
     ui.line('Записи об оплате сохранятся отдельно для сверки и возвратов. На других устройствах очистите данные игры в браузере.')
     ui.button('vkCancel','Сохранить профиль',home,'gold').focus()
-    ui.check('Я понимаю, что восстановить профиль будет невозможно.',checked => { erase.disabled = !checked })
+    ui.check('vkAgree','Я понимаю, что восстановить профиль будет невозможно.',checked => { erase.disabled = !checked })
     const erase = ui.button('vkErase','Удалить навсегда',async () => {
       ui.start('Удаляем профиль…')
       try {

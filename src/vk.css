@@ -195,7 +195,7 @@ body #modal.atHome {
 .vkData .gold { background:linear-gradient(#ffe488,#ffbd39); color:#382004; box-shadow:0 3px #a25313; }
 .vkData .danger { background:#612b40; border-color:#be5e6e; }
 .vkData .quiet, .vkData label { background:none; border:0; }
-.vkData label { gap:12px; padding:8px 0; white-space:normal; font:700 15px/1.32 Nunito,sans-serif; cursor:pointer; }
+.vkData label { gap:12px; padding:8px 0; justify-content:flex-start; white-space:normal; font:700 15px/1.32 Nunito,sans-serif; cursor:pointer; }
 .vkData input { flex:none; width:23px; height:23px; margin:0; accent-color:#ffce50; }
 .vkData button:disabled { opacity:.62; cursor:default; }
 @media (max-width:360px), (max-height:640px) {
@@ -210,7 +210,8 @@ body #modal.atHome {
     grid-template-rows:auto auto auto auto auto; column-gap:22px; align-items:center;
   }
   .vkData:has(#vkEnter) :is(strong,h2,p,.link) { grid-column:1; }
-  .vkData:has(#vkEnter) label { grid-column:2; grid-row:1/4; }
+  .vkData:has(#vkEnter) label { grid-column:2; grid-row:1/3; }
+  .vkData:has(#vkEnter) label + label { grid-row:3; }
   .vkData #vkEnter { grid-column:2; grid-row:4; }
   .vkData #vkDecline { grid-column:2; grid-row:5; }
   .vkData:has(#vkEnter) h2 { margin-bottom:0; }

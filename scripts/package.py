@@ -187,11 +187,19 @@ deploy.update({'build/vk/' + k: v for k, v in build_files('build/vk', products=T
 deploy['README.md'] = project['docs/VK.md']
 deploy['ROBOKASSA.md'] = project['docs/ROBOKASSA.md']
 deploy['RUSTORE-MONETIZATION.md'] = project['docs/RUSTORE-MONETIZATION.md']
-card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'howToPlay', 'keywords')}
+card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'keywords')}
+card['howToPlay'] = (
+    'Нажмите «Играть». На первой карте начнётся обучение. Чтобы повторить его на этой карте, откройте «Как играть».\n\n'
+    'Выберите площадку с плюсом и постройте башню у дороги. Запустите волну. Башни стреляют сами. '
+    'За побеждённых врагов вы получаете монеты. Нажмите на башню, чтобы улучшить или продать её. '
+    'Во время боя выберите «Метеорит» и укажите точку перед отрядом. Удар придёт с задержкой.\n\n'
+    'Отбейте все волны, сохранив хотя бы одну жизнь замка. Победа откроет следующую карту. '
+    'В профиле можно посмотреть свои результаты и состояние сохранения.'
+)
 card['genre'] = 'Стратегии'
 card['platforms'] = ['Web', 'Mobile']
 vk_media = {'store-ru.json': json.dumps(card, ensure_ascii=False, indent=2).encode()}
-vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + meta[key] for key, label, _, _ in fields
+vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + card[key] for key, label, _, _ in fields
                                        if key in card).encode()
 for path in ['icon.png', 'cover.png', 'maskable.png', 'hero.png', 'trailer.mp4', 'vertical.mp4',
              *(f'screenshots/{kind}-{i}.jpg' for kind in ('desktop', 'mobile') for i in range(1, 4)),

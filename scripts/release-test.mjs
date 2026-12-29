@@ -37,6 +37,11 @@ assert {'server/vk-privacy.js','server/nginx-limits.conf','server/grants.sql'} <
 assert deploy.read('README.md') == project.read('docs/VK.md')
 assert deploy.read('ROBOKASSA.md') == project.read('docs/ROBOKASSA.md')
 assert {'cover.png','trailer.mp4','vertical.mp4','store-ru.txt','icon.png'} <= set(assets.namelist())
+card=json.loads(assets.read('store-ru.json'))
+listing=assets.read('store-ru.txt').decode()
+assert 'обучение' in card['howToPlay'] and '«Как играть»' in card['howToPlay']
+assert all(card[k] in listing for k in ('title','shortDescription','about','howToPlay','keywords'))
+assert not re.search(r'https?://|Яндекс|RuStore|Robokassa|ЮKassa',listing,re.I)
 vk=zipfile.ZipFile(io.BytesIO(project.read('release/vk-game.zip')))
 assert {name[9:] for name in deploy.namelist() if name.startswith('build/vk/')} == set(vk.namelist())
 for name in vk.namelist():
