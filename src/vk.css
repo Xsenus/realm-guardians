@@ -152,3 +152,79 @@ body #modal.atHome {
   body #modal.atHome { --space:5px; }
   #modal.atHome .homeSave { margin:0; }
 }
+
+#modal.atHome .homeMap {
+  color:#ffdd83; grid-column:1/-1; font:800 clamp(14px,1.15vw,18px)/1.15 Nunito,sans-serif;
+}
+#modal.atHome .sheet:has(.homeMap) .button.primary { min-height:clamp(46px,8vh,76px); white-space:nowrap; }
+#modal.atHome .sheet:has(.homeMap) .button:not(.primary) { white-space:nowrap; }
+@media (max-width:360px) {
+  #modal.atHome .sheet:has(.homeMap) .button:not(.primary) { font-size:14px; gap:4px; padding-inline:3px; }
+}
+#vkTransition {
+  position:fixed; inset:0; z-index:1000; display:grid; place-items:center; background:#0c1d36;
+  color:#ffdc76; font:24px 'Russo One',sans-serif;
+}
+#hud #hint[data-coach] {
+  font-size:clamp(13px,1.1vw,17px); color:#ffeaab; background:#102748f5;
+  border:1px solid #d9aa4c; max-width:min(90vw,460px); line-height:1.2; pointer-events:none;
+}
+#hud #hint[data-coach] button { min-width:32px; min-height:32px; pointer-events:auto; }
+@media (min-aspect-ratio: 17/10) {
+  #hud #hint[data-coach] {
+    left:auto; right:0; width:clamp(158px,21vw,285px); transform:none; bottom:calc(100% + 6px);
+  }
+}
+.vkData::backdrop {
+  background:linear-gradient(105deg,#091c39e8,#0c214c88),url('../promo/cover.png') 63% center / cover;
+}
+.vkData {
+  --t:max(14px,env(safe-area-inset-top),var(--vk-top,0px));
+  --b:max(14px,env(safe-area-inset-bottom),var(--vk-bottom,0px));
+  --x:max(12px,env(safe-area-inset-left),env(safe-area-inset-right),var(--vk-left,0px),var(--vk-right,0px));
+  position:fixed; inset:var(--t) var(--x) var(--b); margin:auto;
+  box-sizing:border-box; width:min(452px,100% - 2 * var(--x));
+  max-width:none; max-height:calc(100% - var(--t) - var(--b)); padding:clamp(15px,4vw,28px);
+  background:linear-gradient(150deg,#1a355b,#0c1c34 85%); color:#edf5ff;
+  border:1px solid #6489ae; border-radius:22px; box-shadow:0 18px 50px #050f20a8,inset 0 2px #ffffff15;
+  font:700 16px/1.38 Nunito,sans-serif; text-align:left; overflow:auto; overflow-wrap:anywhere;
+  scrollbar-width:thin; touch-action:pan-y; overscroll-behavior:contain; user-select:text;
+}
+.vkData strong { display:block; font:16px 'Russo One',sans-serif; color:#ffda69; }
+.vkData h2 { margin:5px 0 12px; font:clamp(21px,6vw,29px)/1.12 'Russo One',sans-serif; outline:0; }
+.vkData p { margin:10px 0; white-space:pre-line; }
+.vkData .vkContact { font-size:14px; color:#bdd6f3; }
+.vkData button, .vkData label {
+  display:flex; width:100%; min-height:44px; padding:8px 10px; margin:8px 0 0;
+  align-items:center; justify-content:center; background:#244568; border:1px solid #486e99;
+  border-radius:12px; font:800 16px/1.2 Nunito,sans-serif; color:#f2f7ff; white-space:nowrap;
+}
+.vkData button:focus-visible, .vkData input:focus-visible { outline:3px solid #ffdc73; outline-offset:2px; }
+.vkData .link { justify-content:space-between; color:#dcefff; }
+.vkData .link::after { content:'›'; font:bold 21px/1 sans-serif; color:#a6ccf7; }
+.vkData .gold { background:linear-gradient(#ffe488,#ffbd39); color:#382004; box-shadow:0 3px #a25313; }
+.vkData .danger { background:#612b40; border-color:#be5e6e; }
+.vkData .quiet, .vkData label { background:none; border:0; }
+.vkData label { gap:12px; padding:8px 0; white-space:normal; font:700 15px/1.32 Nunito,sans-serif; cursor:pointer; }
+.vkData input { flex:none; width:23px; height:23px; margin:0; accent-color:#ffce50; }
+.vkData button:disabled { opacity:.62; cursor:default; }
+@media (max-width:360px), (max-height:640px) {
+  .vkData { font-size:15px; padding:14px; }
+  .vkData label { font-size:14px; padding:2px 0; }
+  .vkData p { margin:7px 0; }
+  .vkData button { margin-top:6px; }
+}
+@media (min-width:710px) and (max-height:475px) {
+  .vkData:has(#vkEnter) {
+    width:min(730px,100% - 2 * var(--x)); display:grid; grid-template-columns:1fr 1fr;
+    grid-template-rows:auto auto auto auto auto; column-gap:22px; align-items:center;
+  }
+  .vkData:has(#vkEnter) :is(strong,h2,p,.link) { grid-column:1; }
+  .vkData:has(#vkEnter) label { grid-column:2; grid-row:1/4; }
+  .vkData #vkEnter { grid-column:2; grid-row:4; }
+  .vkData #vkDecline { grid-column:2; grid-row:5; }
+  .vkData:has(#vkEnter) h2 { margin-bottom:0; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .vkData button { transition:none; transform:none; }
+}

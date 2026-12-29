@@ -132,8 +132,8 @@ let game,
   mode = '',
   toastTimer,
   muted = readLocal('realm-muted') === 1,
-  stars = mergeStars(readLocal('realm-stars')),
-  records = mergeRecords(readLocal('realm-records')),
+  stars = mergeStars(import.meta.env.MODE === 'vk' ? null : readLocal('realm-stars')),
+  records = mergeRecords(import.meta.env.MODE === 'vk' ? null : readLocal('realm-records')),
   sum = 0
 
 // One malformed JSON entry must not invalidate independent progress keys.
@@ -162,7 +162,7 @@ function profile() {
 }
 
 function persist(urgent = false) {
-  if (!game || !account?.active || transferring || (account.retryDebit && !account.android)) return
+  if (!game || !account?.active || account.demo || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
   if (import.meta.env.MODE === 'vk' && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
@@ -345,6 +345,10 @@ function init(index, saved = null) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
+  if (platform.sdk?.vkEmbedded && (game.wave > 0 || summary(records,stars).completed)) {
+    account.played = true
+    updateMarket()
+  }
   updatePrices()
   setGroup(0)
   treasury()
@@ -385,14 +389,22 @@ function sync() {
   })
   $('#spell').classList.toggle('on', chosen === 'meteor')
   let text = ''
+  const coaching = platform.sdk?.vkEmbedded && !account.coachClosed && !focus &&
+    game.level.index === 0 && !game.wave && !account.played && !chosen && pad < 0
   if (chosen === 'meteor') text = tr('Укажите место удара', 'Choose a target')
   else if (chosen) text = stats[chosen].name + ' · ' + stats[chosen].desc
   else if (pad >= 0) text = tr('Выберите башню для постройки', 'Choose a tower to build')
+  else if (coaching) text = game.towers.length > game.level.built.length
+    ? 'Башня готова. Начните волну!' : 'Нажмите «+» и постройте башню'
+  hint.toggleAttribute('data-coach',!!coaching)
   visible(hint, text)
   if (text && hint.dataset.label !== text) {
     hint.dataset.label = text
     hint.innerHTML = text + close
-    hint.querySelector('button').onclick = clear
+    hint.querySelector('button').onclick = () => {
+      if (coaching) account.coachClosed = true
+      clear()
+    }
   }
   if (focus) info()
   progress()
@@ -448,6 +460,10 @@ function onEvent(key, o) {
   }
   if (key === 'spawn' && o.type === 'boss') toast(tr('Вожак вышел из портала!', 'A boss has emerged from the portal!'), 2000)
   if (key === 'wave') {
+    if (platform.sdk?.vkEmbedded && !account.played) {
+      account.played = true
+      updateMarket()
+    }
     if (chosen === 'meteor') clear()
     toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
   }
@@ -954,8 +970,9 @@ function mainMenu() {
   const label = resume ? tr('Продолжить бой', 'Resume battle') : completed ? tr('Продолжить', 'Continue') : tr('Играть', 'Play')
   show('home', `${tr('Стражи', 'Wardens of')} <em>${tr('рубежа', 'the Frontier')}</em>`,
     `${shield} <span>${tr('Карты', 'Maps')} ${completed} / 100</span> ${star} <span>${total} / 300</span>`,
-    '<div class="homeSave" id="homeSave"></div>', [
-      [`<span>${label}<small>${position} · ${level.name}</small></span>`, 'play', dismiss, true],
+    '<div class="homeSave" id="homeSave"></div>' +
+      (platform.sdk?.vkEmbedded ? `<div class="homeMap">${position} · ${level.name}</div>` : ''), [
+      [platform.sdk?.vkEmbedded ? label : `<span>${label}<small>${position} · ${level.name}</small></span>`, 'play', dismiss, true],
       [tr('Кампания', 'Campaign'), 'map', campaign],
       [tr('Башни', 'Towers'), 'tower', atlas],
       [tr('Профиль', 'Profile'), 'person', openProfile],
@@ -1238,12 +1255,23 @@ function preview(type,stage=1,direct=false){
   $('#allTowers').onclick=()=>atlas(!direct)
   select(stage)
 }
-async function leaveResult(action) {
+async function leaveResult(action, loadsMap) {
   if (changingLevel) return
   changingLevel = true
+  let transition
   try {
+    if (platform.sdk?.vkEmbedded && !loadsMap) return
+    if (platform.sdk?.vkEmbedded) {
+      transition = document.createElement('div')
+      transition.id = 'vkTransition'
+      transition.setAttribute('role','status')
+      transition.textContent = 'Загружаем…'
+      document.body.append(transition)
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    }
     await ads.interstitial()
   } finally {
+    transition?.remove()
     changingLevel = false
     if (account.active) action()
   }
@@ -1276,12 +1304,12 @@ function finish(won) {
       (game.newBest ? `<p><b>${tr('Лучшее время на карте!', 'Your best time on this map!')}</b></p>` : '') +
       (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
       (won && levels.every((_, j) => stars[j]) ? `<p><b>${tr('Вся кампания пройдена!', 'Campaign complete!')}</b></p>` : ''),
-    actions.map(([label, svg, action, primary]) => [label, svg, () => leaveResult(action), primary]),
+    actions.map(([label, svg, action, primary]) => [label, svg, () => leaveResult(action, svg === 'play' || svg === 'restart'), primary]),
     false,
   )
 }
 window.addEventListener('keydown', (e) => {
-  if (!game || suspended || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+  if (!game || suspended || changingLevel || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
   if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return
   if (e.code === 'Space' && e.target instanceof HTMLButtonElement && mode && !e.target.classList.contains('x')) return
   if (e.code === 'Space') e.preventDefault()
@@ -1337,6 +1365,10 @@ async function boot() {
   }
   const sdk = platform.sdk
   ads = createAds(sdk?.adv, platform.block)
+  if (sdk?.vkEmbedded) sdk.closeProfile = () => {
+    ads.setDisabled(true)
+    platform.block('deleted',true)
+  }
   account = import.meta.env.MODE === 'vk' || (androidGame && sdk?.createAccount) ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
   if (sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED, () => {

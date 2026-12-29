@@ -7,6 +7,7 @@ export function inSeason(now) {
   return now >= from && now < until
 }
 export function holiday(sdk) {
+  if (sdk?.vkEmbedded) return false
   let now
   try {
     now = sdk?.serverTime?.()

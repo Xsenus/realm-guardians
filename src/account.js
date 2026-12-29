@@ -132,7 +132,7 @@ export class Account {
       })
       .catch(() => {
         this.syncError = true
-        if (!this.withdrawing && !this.retryDebit) this.queued ??= data
+        if (this.active && !this.withdrawing && !this.retryDebit) this.queued ??= data
       })
       .finally(() => {
         this.saving = false

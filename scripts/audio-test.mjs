@@ -71,6 +71,19 @@ try {
       a.sound('cannon')
       a.scoreFrame({ phase: 'ready', sale: true }, '')
     })
+    // Hide during an active shot. Test the actual output including the
+    // compressor lookahead and reverb, independently of wall-clock delays.
+    const interrupted = await samples('interrupt', 2, 70, 85, (a) => {
+      oscillators = 0
+      a.sound('cannon')
+      now = 0.04
+      a.setSound(false)
+      now = 0.1
+      a.sound('click')
+      now = 1
+      a.setSound(true)
+      a.sound('cannon')
+    })
     // Exercise automatic and manual switches long after initial creation.
     const score = await import('/audio.js?long-play')
     const battle = { phase: 'wave', enemies: [], level: { chapter: 9 } }
@@ -100,10 +113,15 @@ try {
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       score: [section(track, 0, 12), section(track, 13, 18), section(track, 32, 8)],
       silence: peak(muted),
+      interruption: [section(interrupted,0,.04),section(interrupted,.041,.95),section(interrupted,1,.5)],
       audio: btoa(bytes),
     }
   }, types)
   assert.equal(result.silence, 0)
+  const [before,during,after] = result.interruption
+  console.log('Audio interruption peaks',before,during,after)
+  assert.ok(before > .002 && after > .002)
+  assert.equal(during,0,'a hidden game must have silent output')
   assert.equal(result.shotPeaks.length, types.length)
   for (const v of [...result.shotPeaks, ...result.score]) assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'

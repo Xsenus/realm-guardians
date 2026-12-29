@@ -49,6 +49,18 @@ await p.waitForFunction(() => document.querySelector('#gold').textContent === '2
 await p.mouse.click(419, 271)
 await cap('select')
 await p.keyboard.press('Escape')
+// Capture the first intermission in the DOM update that announces it. A
+// screenshot or a slow Playwright round trip can outlive the countdown.
+await p.evaluate(() => {
+  const launch = document.querySelector('#launch')
+  const observer = new MutationObserver(() => {
+    if (Number(launch.dataset.seconds) > 0 && !launch.hidden) {
+      window.firstIntermission = document.querySelector('#wave span').textContent
+      observer.disconnect()
+    }
+  })
+  observer.observe(launch,{attributes:true,attributeFilter:['data-seconds','hidden']})
+})
 await click('#launch')
 await p.mouse.move(0, 310)
 await p.waitForTimeout(4450)
@@ -58,13 +70,14 @@ await p.mouse.click(310, 368)
 await cap('impact')
 await click('#speed')
 await click('#speed')
-await p.waitForTimeout(1500)
+assert.equal(await p.textContent('#speed'),'3×')
 await click('#pause')
 assert.equal(await p.isVisible('.pause .primary'), true)
 await cap('pause')
 await p.keyboard.press('Escape')
+await p.waitForFunction(() => !!window.firstIntermission, null, { timeout: 30000 })
+assert.equal(await p.evaluate(() => window.firstIntermission), '2')
 await p.waitForSelector('#launch', { timeout: 20000 })
-assert.equal(await p.textContent('#wave span'), '2')
 await cap('end')
 await click('#level')
 await cap('levels')

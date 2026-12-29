@@ -1,7 +1,7 @@
 import { tr } from './locale.js'
 import { seasonalProduct, seasonalCatalog } from './holiday.js'
 import { quantity } from './products.js'
-import { coin, icon } from './icons'
+import { coin, icon } from './icons.js'
 
 const details = {
   campaign_pass: [tr('Все главы навсегда', 'All chapters forever'), tr('Доступ ко всем 100 картам в любом порядке. Звёзды и рейтинг даются за победы.', 'Play all 100 maps in any order. Win battles to earn stars and rating points.')],
@@ -32,7 +32,7 @@ const details = {
 export function canWatch(account) {
   return (
     account.owned.has('no_ads') ||
-    (account.adSafe && typeof account.sdk?.adv?.showRewardedVideo === 'function')
+    (account.adSafe && (!account.sdk?.vkEmbedded || !!account.played) && typeof account.sdk?.adv?.showRewardedVideo === 'function')
   )
 }
 

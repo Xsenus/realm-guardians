@@ -9,7 +9,9 @@ const titles = {
   reserve_100: '100 монет в резерв', reserve_500: '500 монет в резерв',
   reserve_1500: '1500 монет в резерв', reserve_4000: '4000 монет в резерв',
 }
-async function transaction(pool, work) {
+export async function transaction(pool, work) {
+  // The VK profile lock already owns the transaction for nested operations.
+  if (!pool.connect) return work(pool)
   const db = await pool.connect()
   try {
     await db.query('BEGIN')
@@ -118,7 +120,11 @@ export async function callback(pool, config, body) {
     // Only the OK GET callback may settle an OK order. get_item can use
     // either the linked VK identifier or the signed OK account identifier.
     if (ok) requireThat(info && config.ok.secret,400,20)
-    if (okQuote || player !== playerKey(config.app, order.network, data.user_id, sandbox)) {
+    // After erasure only acknowledge signed retries/refunds of this exact paid
+    // order. A closed ledger has no VK identity and cannot receive a grant.
+    const closed = !ok && player.startsWith('closed:')
+    if (closed) requireThat(!info && order.paid_at,400,20)
+    else if (okQuote || player !== playerKey(config.app, order.network, data.user_id, sandbox)) {
       requireThat(ok && (await db.query('SELECT 1 FROM guardians.ok_payments WHERE item=$1 AND ok_app=$2 AND payer_hash=$3',
         [order.item,config.ok.app,okPayer(config,order.item,data.user_id)])).rowCount === 1,400,20)
     }
@@ -144,7 +150,7 @@ export async function callback(pool, config, body) {
       // The unique index also prevents two parallel purchases of the same permanent benefit.
       await db.query(refund ? 'UPDATE guardians.orders SET refunded_at=now() WHERE id=$1'
         : 'UPDATE guardians.orders SET paid_at=now() WHERE id=$1', [id])
-      if (quantity(sku)) await db.query('UPDATE guardians.players SET reserve=reserve+$2 WHERE player=$1',
+      if (!closed && quantity(sku)) await db.query('UPDATE guardians.players SET reserve=reserve+$2 WHERE player=$1',
         [player, (refund ? -1 : 1) * quantity(sku)])
     }
     return { response: { order_id: Number(data.order_id), app_order_id: id } }

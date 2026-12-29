@@ -1,7 +1,10 @@
 import { webOffers, showOrder, submitRobokassa } from './web-market.js'
 import { loginControls } from './web-login.js'
 import { passRubles, towerRubles } from './products.js'
-import { Account } from './account.js'
+import { Account, mergeProfiles } from './account.js'
+import { restore, snapshot } from './save.js'
+import { accessible } from './progress.js'
+import { beginVK, profileData, removed, reopenProfile, resumeVK } from './vk-privacy.js'
 import { socialProducts as productIds, quantity } from './products.js'
 
 async function post(method, body, token, network = 'vk', scope) {
@@ -10,7 +13,7 @@ async function post(method, body, token, network = 'vk', scope) {
   if (token && token !== 'session') headers.Authorization = 'Bearer ' + token
   const response = await fetch('/api/' + network + '/' + method, {
     method: 'POST', headers, body: JSON.stringify(body), signal: AbortSignal.timeout(5500),
-    credentials: network === 'web' ? 'same-origin' : 'omit', referrerPolicy: 'same-origin', redirect: 'error',
+    credentials: network === 'web' ? 'same-origin' : 'omit', referrerPolicy: network === 'web' ? 'same-origin' : 'no-referrer', redirect: 'error',
   })
   if (!response.ok) throw Object.assign(Error('Service unavailable'), { status: response.status })
   return response.json()
@@ -160,14 +163,27 @@ export class WebAccount extends Account {
   }
 }
 
+// PostgreSQL jsonb reorders keys. Opening an unchanged battle should not
+// advance its revision and invalidate a second device.
+function checkpoint({ stars,records,battle }) {
+  return JSON.stringify([stars,records,battle],(_,value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]]))
+  })
+}
+
 export class VKAccount extends Account {
   constructor(sdk, uid, launch, order) {
     super(sdk, false)
     this.order = order
     this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
     this.adSafe = !launch
+    if (sdk.vkEmbedded) {
+      this.launchedAt = Number(new URLSearchParams(launch).get('vk_ts')) * 1000
+      this.prepare = () => beginVK(consent => launch ? post('session',{ launch,consent }) : null)
+    }
     this.sdk.getPlayer = async () => {
-      const session = launch ? await post('session', { launch }).catch(() => null) : null
+      const session = this.prepare ? this.initial : launch ? await post('session', { launch }).catch(() => null) : null
       return {
         getUniqueID: () => uid + (session?.state.sandbox ? ':test' : launch && !session ? ':offline' : ':live'),
         getData: async () => {
@@ -175,21 +191,165 @@ export class VKAccount extends Account {
           this.token = session.token
           this.contact = session.contact
           this.revision = session.revision
+          if (this.prepare && session.profile) this.committed = checkpoint(session.profile)
           this.apply(session.state)
           return { guardiansProgress: session.profile }
         },
         setData: async ({ guardiansProgress: profile }) => {
-          const result = await post('save', { revision: this.revision, profile }, this.token)
+          const snapshot = this.prepare && checkpoint(profile)
+          if (snapshot && snapshot === this.committed) return
+          const result = await this.request('save', { revision: this.revision, profile })
           this.revision = result.revision
+          this.committed = snapshot
         },
       }
     }
   }
 
   async open() {
+    if (this.prepare) {
+      const { data,session,demo } = await this.prepare()
+      this.notice = data
+      if (data) {
+        this.contact = data.contact
+        this.openPrivacy = current => profileData(this,current)
+      }
+      if (demo) {
+        this.demo = true
+        this.adSafe = false
+        this.storageKey = 'demo-' + crypto.randomUUID()
+        this.id = 'ДЕМО'
+        return null
+      }
+      this.initial = session
+    }
     const profile = await super.open()
+    if (this.initial) {
+      if (!this.player || !this.storageKey) throw Error('Не удалось открыть профиль')
+      this.epoch = this.initial.epoch
+      this.legacy = this.storageKey
+      this.storageEpoch = this.initial.storageEpoch || this.epoch
+      this.storageKey += '-' + this.storageEpoch
+      this.spareKey = 'vk-spare-' + this.storageKey
+      if (this.initial.migrateLocal) {
+        try {
+          for (const prefix of ['', 'realm-nick-']) {
+            const old = localStorage.getItem(prefix + this.legacy)
+            if (!old || localStorage.getItem(prefix + this.storageKey)) continue
+            if (!prefix && profile && !localStorage.getItem(this.spareKey)) {
+              const other = JSON.parse(old)
+              if (other?.battle && checkpoint(other) !== this.committed)
+                localStorage.setItem(this.spareKey,JSON.stringify({other}))
+            }
+            localStorage.setItem(prefix + this.storageKey,old)
+            // Only retire a legacy slot after this device has persisted its copy.
+            if (localStorage.getItem(prefix + this.storageKey) === old) localStorage.removeItem(prefix + this.legacy)
+          }
+        } catch { this.localError = true }
+      }
+      this.initial = null
+      window.addEventListener('storage',event => {
+        if (event.key === 'vk-erased' && event.newValue === this.storageEpoch) {
+          this.forget()
+          removed()
+        }
+      })
+    }
     this.commerce = Boolean(this.catalog.length || this.reserve || this.owned.size)
     return profile
+  }
+
+  spare() {
+    try {
+      const slot = JSON.parse(localStorage.getItem(this.spareKey))
+      if (!slot?.other) return null
+      // If the response was lost after a successful swap, the new cloud
+      // profile identifies which of the two copies to offer next.
+      const copy = slot.previous && checkpoint(slot.other) === this.committed ? slot.previous : slot.other
+      return restore(copy.battle) ? copy : null
+    } catch { return null }
+  }
+
+  async swap(current,other) {
+    if (!current.battle || !this.active || !this.token || this.busy || this.pending || this.retryDebit || this.syncError ||
+        this.queued || this.saving || JSON.stringify(this.spare()) !== JSON.stringify(other)) {
+      this.flush()
+      throw Error('Save not ready')
+    }
+    const profile = mergeProfiles(current,other)
+    const game = restore(other.battle)
+    if (!game || !(accessible(profile.stars,game.level.index) || this.owned.has('campaign_pass')))
+      throw Error('Unavailable battle')
+    profile.battle = snapshot(game)
+    profile.time = Date.now()
+    // Stage both copies before the conditional save. Never write to the wallet.
+    localStorage.setItem(this.spareKey,JSON.stringify({other:profile,previous:current}))
+    this.swapping = this.busy = true
+    try {
+      await this.enqueue(() => this.request('save',{ revision:this.revision,profile }))
+      if (!this.active) return
+      this.stop()
+      try { localStorage.setItem(this.spareKey,JSON.stringify({other:current})) } catch { /* Both copies staged. */ }
+      resumeVK(this.launchedAt,true)
+    } finally { this.swapping = this.busy = false }
+  }
+
+  schedule(profile,urgent) {
+    if (!this.swapping) super.schedule(profile,urgent)
+  }
+
+  async request(method,body) {
+    if (!this.active || !this.token) throw Error('Inactive profile')
+    try {
+      return await post(method,body,this.token)
+    } catch (error) {
+      const conflict = error.status === 409 && (method === 'save' || method === 'withdraw')
+      if (this.active && this.epoch && (conflict || error.status === 401)) {
+        let stored = false
+        if (conflict && !this.swapping) {
+          const other = this.queued ?? body.profile
+          if (other.battle) try {
+            localStorage.setItem(this.spareKey,JSON.stringify({other}))
+            stored = true
+          } catch { this.localError = true }
+        }
+        this.stop()
+        reopenProfile(conflict,stored,this.launchedAt)
+      }
+      throw error
+    }
+  }
+
+  stop() {
+    this.active = false
+    clearTimeout(this.timer)
+    this.token = this.queued = this.player = this.remote = null
+    this.sdk.closeProfile?.()
+  }
+
+  forget() {
+    this.stop()
+    try { localStorage.removeItem(this.spareKey) } catch { this.localError = true }
+    for (const key of [this.storageKey,this.legacy]) {
+      try {
+        localStorage.removeItem(key)
+        localStorage.removeItem('realm-nick-' + key)
+      } catch { this.localError = true }
+    }
+  }
+
+  async erase() {
+    if (!this.active || !this.token || this.busy || this.retryDebit || this.pending)
+      throw Object.assign(Error('Pending operation'),{ status:409 })
+    await this.enqueue(async () => {
+      const result = await this.request('erase',{ confirm:this.epoch })
+      if (!result.removed) throw Error('Deletion not confirmed')
+      this.forget()
+      try {
+        localStorage.setItem('vk-erased',this.storageEpoch)
+        localStorage.removeItem('vk-erased')
+      } catch { this.localError = true }
+    })
   }
 
   apply(state) {
@@ -212,7 +372,8 @@ export class VKAccount extends Account {
   async refresh() {
     if (!this.token || !this.active || this.retryDebit) return false
     try {
-      const data = await post('state', { item: this.pendingItem }, this.token)
+      const data = await this.request('state', { item: this.pendingItem })
+      if (!this.active) return false
       this.apply(data)
       return data.paid
     } catch {
@@ -230,7 +391,7 @@ export class VKAccount extends Account {
     try {
       let item
       try {
-        const data = await post('checkout', { sku: id, price: product.priceValue }, this.token)
+        const data = await this.request('checkout', { sku: id, price: product.priceValue })
         item = data.item
       } catch (error) {
         await this.refresh()
@@ -269,7 +430,8 @@ export class VKAccount extends Account {
       return await this.enqueue(async () => {
         this.retryDebit ??= { revision: this.revision, requestId: crypto.randomUUID(), profile }
         try {
-          const data = await post('withdraw', this.retryDebit, this.token)
+          const data = await this.request('withdraw', this.retryDebit)
+          this.committed = null
           this.reserve = data.reserve
           this.revision = data.revision
           this.retryDebit = null
