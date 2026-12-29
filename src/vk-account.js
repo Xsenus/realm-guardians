@@ -334,6 +334,7 @@ export class VKAccount extends Account {
       try {
         localStorage.removeItem(key)
         localStorage.removeItem('realm-nick-' + key)
+        localStorage.removeItem('realm-tutorial-' + key)
       } catch { this.localError = true }
     }
   }
