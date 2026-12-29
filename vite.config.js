@@ -30,7 +30,7 @@ export default ({ mode }) => ({
         return html
           .replace('<html lang="ru">', '<html>')
           .replace('<title>Стражи рубежа</title>', '<title>…</title>')
-          .replace('<head>', '<head>\n    <script src="/sdk.js"></script>')
+          .replace('<head>', '<head>\n    <script async id="yandex-sdk" src="/sdk.js"></script>')
       },
       generateBundle() {
         if (mode === 'yandex' || mode === 'vk' || (mode === 'android' && androidStore)) {

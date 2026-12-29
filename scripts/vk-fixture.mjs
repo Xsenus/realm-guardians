@@ -22,6 +22,7 @@ export async function click(page, selector) {
 }
 export async function acceptVK(page) {
   await page.locator('#vkAgree').check()
+  await page.locator('#vkConsent').check()
   await page.locator('#vkEnter').click()
 }
 export async function ready(page) {

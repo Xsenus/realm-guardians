@@ -37,6 +37,11 @@ assert {'server/vk-privacy.js','server/nginx-limits.conf','server/grants.sql'} <
 assert deploy.read('README.md') == project.read('docs/VK.md')
 assert deploy.read('ROBOKASSA.md') == project.read('docs/ROBOKASSA.md')
 assert {'cover.png','trailer.mp4','vertical.mp4','store-ru.txt','icon.png'} <= set(assets.namelist())
+card=json.loads(assets.read('store-ru.json'))
+listing=assets.read('store-ru.txt').decode()
+assert 'обучение' in card['howToPlay'] and '«Как играть»' in card['howToPlay']
+assert all(card[k] in listing for k in ('title','shortDescription','about','howToPlay','keywords'))
+assert not re.search(r'https?://|Яндекс|RuStore|Robokassa|ЮKassa',listing,re.I)
 vk=zipfile.ZipFile(io.BytesIO(project.read('release/vk-game.zip')))
 assert {name[9:] for name in deploy.namelist() if name.startswith('build/vk/')} == set(vk.namelist())
 for name in vk.namelist():
@@ -46,6 +51,8 @@ for name in project.namelist():
 for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml',
            '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'scripts/browser.mjs'):
     assert required in project.namelist()
+for audit in ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'):
+    assert 'docs/' + audit + '.md' in project.namelist()
 guide = project.read('PUBLISHING.md').decode()
 chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
 assert 'docs/publishing/template.md' in chapters

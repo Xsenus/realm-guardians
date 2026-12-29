@@ -59,6 +59,51 @@ test('Android external checkout cannot unlock from browser return alone',async()
   assert.equal(shop.reserve,100)
   assert(!shop.available)
 })
+test('Android recovery cannot replace a code during checkout or when the linked wallet is offline',async()=>{
+  const disk = storage()
+  const previous = 'a'.repeat(32)
+  let state = {...wallet,known:false,owned:[],reserve:0}
+  let online = true
+  const request = async req=>{
+    if (!online) unavailable()
+    if (req.url.endsWith('/checkout')) return {status:200,data:{url:'https://yookassa.ru/test'}}
+    return {status:200,data:req.headers.Authorization==='Bearer '+previous ? wallet : state}
+  }
+  const shop = new AndroidShop('test',{browser:async()=>{}},request,disk)
+  await shop.open()
+  const original = shop.code
+  assert(await shop.refresh())
+  assert.equal(await shop.buy('reserve_100',confirm),'pending')
+  assert(!await shop.refresh(true,previous))
+  assert.equal(shop.code,original)
+  online = false
+  const restart = new AndroidShop('test',{},request,disk)
+  await restart.open()
+  online = true
+  assert(!await restart.refresh(true,previous))
+  assert.equal(restart.code,original)
+  state = {...wallet,owned:[]}
+  assert(await restart.refresh())
+  assert.equal(restart.reserve,100)
+  assert(!restart.owned.has('tower_pass'))
+  assert(!await restart.refresh(true,previous))
+})
+test('Android validates restored inventory before persisting a different purchase code',async()=>{
+  const disk = storage()
+  const previous = 'b'.repeat(32)
+  let state = {...wallet,test:false}
+  const shop = new AndroidShop('test',{},async()=>({status:200,data:state}),disk)
+  await shop.open()
+  const original = shop.code
+  assert(!await shop.refresh(true,previous))
+  assert.equal(shop.code,original)
+  assert.equal(shop.read('code'),original)
+  assert.equal(shop.reserve,0)
+  state = wallet
+  assert(await shop.refresh(true,previous))
+  assert.equal(shop.read('code'),previous)
+  assert.equal(shop.reserve,100)
+})
 test('Android code recovery and repeat after lost debit response use one transfer',async()=>{
   const disk = storage()
   const previous = 'c'.repeat(32)

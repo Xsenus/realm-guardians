@@ -7,10 +7,12 @@ import './profile.css'
 import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { frontier, accessible, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
+import { frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import './interface.css'
 import './polish.css'
+import { lesson } from './tutorial.js'
+import './tutorial.css'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
 import { definitions, heart, coin, swords, shield, meteor, star, icon } from './icons'
@@ -77,7 +79,7 @@ const close = `<button aria-label="${tr('Закрыть', 'Close')}" class="x">`
 function card(k) {
   const i = types.indexOf(k) // Shortcuts and illustration sizes belong to the tower, not its tray slot.
   return `<button aria-label="${stats[k].name}, ${stats[k].cost} ${tr('монет', 'coins')}" data-type="${k}" class="card${i>=12?' smallArt':''}" style="--back:${back[i]}">
-  <img src="${view.icons[k]}" alt=""><kbd>${hotkeys[i] || '⇧'+(i-11)}</kbd><span class="label">${stats[k].name}</span>${cost(stats[k].cost)}</button>`
+  <img alt=""><kbd>${hotkeys[i] || '⇧'+(i-11)}</kbd><span class="label">${stats[k].name}</span>${cost(stats[k].cost)}</button>`
 }
 document.body.insertAdjacentHTML(
   'beforeend',
@@ -100,6 +102,7 @@ document.body.insertAdjacentHTML(
       <button id="pause" aria-label="${tr('Пауза', 'Pause')}" title="${tr('Пауза (Esc)', 'Pause (Esc)')}" class="panel slot">${icon('pause')}</button>
     </div>
   </div>
+  <div id="guideRing" hidden aria-hidden="true"></div>
   <div id="bottom">
     <button id="spell" aria-label="${tr('Метеорит', 'Meteor')}"><span class="panel orb">${meteor}<span id="cool"></span><kbd>Q</kbd></span><span>${tr('Метеорит', 'Meteor')}</span></button>
     <section id="shop" data-page="0" class="panel" aria-label="${tr('Башни', 'Towers')}">
@@ -110,7 +113,7 @@ document.body.insertAdjacentHTML(
     </section>
     <button class="panel" id="launch">${icon('play')}${tr('Начать волну', 'Start wave')}</button>
     <div id="progress" title="${tr('Время волны и оставшиеся враги', 'Wave time and enemies left')}" class="panel" hidden><span></span><span class="track"><i></i></span></div>
-    <div id="tip" hidden></div><div id="hint" hidden></div>
+    <div id="tip" hidden></div><div id="hint" role="status" hidden></div>
   </div>
   <div id="alert" role="status" hidden></div><div id="inspect" hidden class="panel"></div><div id="toast" role="status" hidden></div>
 </main>
@@ -121,7 +124,15 @@ const modal = $('#modal'),
   dialog = $('.dialog'),
   inspect = $('#inspect'),
   tip = $('#tip'),
-  hint = $('#hint')
+  hint = $('#hint'),
+  ring = $('#guideRing'),
+  launch = $('#launch'),
+  cooldown = $('#cool'),
+  spell = $('#spell'),
+  waveProgress = $('#progress span'),
+  waveBar = $('.track i'),
+  weatherAlert = $('#alert')
+let training = false, tutorialKey, tutorialPreference, prompt, guided
 let game,
   speed = 1,
   chosen = null,
@@ -336,7 +347,7 @@ function unlocked(index) {
   return accessible(stars, index) || (account.owned.has('campaign_pass') && Number.isInteger(index) && !!levels[index])
 }
 
-function init(index, saved = null) {
+function init(index, saved = null, replay = false) {
   dismiss()
   $('#toast').hidden = true
   sum = 0
@@ -345,7 +356,11 @@ function init(index, saved = null) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
-  if (platform.sdk?.vkEmbedded && (game.wave > 0 || summary(records,stars).completed)) {
+  const eligible = index === 0 && game.wave <= 3
+  if (replay) rememberTutorial('replay')
+  else if (tutorialPreference === 'replay' && (!saved || !eligible)) rememberTutorial('closed')
+  training = eligible && (tutorialPreference === 'replay' || (!tutorialPreference && !stars.some(Boolean)))
+  if (platform.sdk?.vkEmbedded && (game.wave > 1 || (game.wave && game.phase === 'ready') || summary(records,stars).completed)) {
     account.played = true
     updateMarket()
   }
@@ -358,7 +373,6 @@ function init(index, saved = null) {
   $('#level small').textContent = tr('Уровень ', 'Level ') + (index + 1)
   $('#level span').textContent = game.level.name
   clear()
-  sync()
   if (index >= 10 && !saved)
     toast(
       index >= 90
@@ -375,6 +389,84 @@ function updateText(el, value) {
 function visible(el, show) {
   if (el.hidden !== !show) el.hidden = !show
 }
+function rememberTutorial(preference) {
+  tutorialPreference = preference
+  try { if (!account.demo) localStorage.setItem(tutorialKey, JSON.stringify(preference)) } catch {}
+}
+function stopTraining() {
+  training = false
+  rememberTutorial('closed')
+}
+
+function positionRing() {
+  if (prompt?.aim) {
+    const lead = game.enemies[0]
+    if (!lead) {
+      ring.hidden = true
+      return
+    }
+    const [x, z] = game.road.at(lead.d + lead.speed * 0.44)
+    placeRing(view.screen(x, z), Math.max(32, view.px * 1.6))
+  } else if (prompt?.site != null) {
+    const [x, z] = game.level.pads[prompt.site]
+    placeRing(view.screen(x, z, prompt.tower ? 0.94 : 0.29), Math.max(36, view.px * 2.1))
+  } else ring.hidden = true
+}
+
+function placeRing([x, y], size) {
+  ring.style.transform = 'translate(' + x + 'px,' + y + 'px)'
+  const width = Math.round(size) + 'px'
+  if (ring.style.width !== width) ring.style.width = width
+  visible(ring, true)
+}
+
+function syncHint() {
+  prompt = training && lesson(game, { pad, chosen, focus, page: Number($('#shop').dataset.page) })
+  if (training && (prompt?.done || game.wave > 3)) {
+    if (prompt?.done) toast(tr('Обучение пройдено! Отбейте все 6 волн.', 'Tutorial complete! Repel all 6 waves.'), 3500)
+    stopTraining()
+    prompt = null
+  }
+  $('#hud').toggleAttribute('data-preparing', training && !game.wave)
+  const instruction = $('#inspectGuide')
+  if (instruction) {
+    const message = prompt?.instruction || ''
+    if (instruction.textContent !== message) {
+      visible(instruction, message)
+      instruction.textContent = message
+      if (focus) info(true)
+    }
+  }
+  const target = prompt?.target ? $(prompt.target) : null
+  if (guided !== target) {
+    guided?.classList.remove('guided')
+    guided = target
+    guided?.classList.add('guided')
+    if (guided && prompt?.instruction) guided.scrollIntoView({ block: 'nearest' })
+  }
+  positionRing()
+  let text = prompt?.text
+  if (!text) {
+    if (chosen === 'meteor') text = tr('Укажите место удара', 'Choose a target')
+    else if (chosen) text = stats[chosen].name + ' · ' + stats[chosen].desc
+    else if (pad >= 0) text = tr('Выберите башню для постройки', 'Choose a tower to build')
+  }
+  const coaching = !!prompt?.text
+  hint.toggleAttribute('data-coach', coaching)
+  visible(hint, text)
+  if (!text) return
+  const label = coaching ? prompt.step + '/' + text : text
+  if (hint.dataset.label === label) return
+  hint.dataset.label = label
+  hint.innerHTML = coaching
+    ? `<b>${prompt.step}/6</b><span>${text}</span><button>${tr('Пропустить', 'Skip')}</button>`
+    : text + close
+  hint.querySelector('button').onclick = () => {
+    if (coaching) stopTraining()
+    clear()
+  }
+}
+
 function sync() {
   updateText($('#gold'), game.gold)
   updateText($('#lives'), game.lives)
@@ -387,61 +479,47 @@ function sync() {
     b.classList.toggle('poor', game.rank(k)>0 && game.gold < game.price(k))
     b.classList.toggle('on', k === chosen)
   })
-  $('#spell').classList.toggle('on', chosen === 'meteor')
-  let text = ''
-  const coaching = platform.sdk?.vkEmbedded && !account.coachClosed && !focus &&
-    game.level.index === 0 && !game.wave && !account.played && !chosen && pad < 0
-  if (chosen === 'meteor') text = tr('Укажите место удара', 'Choose a target')
-  else if (chosen) text = stats[chosen].name + ' · ' + stats[chosen].desc
-  else if (pad >= 0) text = tr('Выберите башню для постройки', 'Choose a tower to build')
-  else if (coaching) text = game.towers.length > game.level.built.length
-    ? 'Башня готова. Начните волну!' : 'Нажмите «+» и постройте башню'
-  hint.toggleAttribute('data-coach',!!coaching)
-  visible(hint, text)
-  if (text && hint.dataset.label !== text) {
-    hint.dataset.label = text
-    hint.innerHTML = text + close
-    hint.querySelector('button').onclick = () => {
-      if (coaching) account.coachClosed = true
-      clear()
-    }
-  }
+  spell.classList.toggle('on', chosen === 'meteor')
   if (focus) info()
+  syncHint()
   progress()
 }
+// Only the label and bar depend on these counters. Skip formatting unchanged frames.
+let shownSeconds, shownEnemies, shownTotal
 function progress() {
   const ready = game.phase === 'ready'
-  const launch = $('#launch')
   const countdown = ready && game.wave ? Math.ceil(game.intermission / 60) : 0
   if (launch.dataset.seconds !== String(countdown)) {
     launch.dataset.seconds = String(countdown)
     launch.lastChild.textContent = countdown ? tr('Авто · ', 'Auto · ') + countdown + tr(' с', 's') : tr('Начать волну', 'Start wave')
     launch.title = countdown ? tr('Начать следующую волну досрочно', 'Start the next wave early') : tr('Первая волна запускается вручную', 'Start the first wave manually')
   }
-  const alert = $('#alert'), e = game.event
+  const e = game.event
   const active = game.weather
   const warn = game.phase === 'wave' && e && game.waveFrames < e.end && game.waveFrames >= e.start - 180
-  visible(alert, warn)
+  visible(weatherAlert, warn)
   if (warn) {
     const text = e.name + (active ? ' · ' + e.description + ' · ' : tr(' через ', ' in ')) +
       Math.ceil(((active ? e.end : e.start) - game.waveFrames) / 60) + tr(' с', 's')
-    if (alert.textContent !== text) alert.textContent = text
+    updateText(weatherAlert, text)
   }
   const cd = Math.ceil(game.cooldown)
-  if ($('#cool').textContent !== (cd ? String(cd) : '')) {
-    $('#cool').textContent = cd || ''
-    $('#spell').classList.toggle('cool', cd > 0)
+  if (cooldown.textContent !== (cd ? String(cd) : '')) {
+    cooldown.textContent = cd || ''
+    spell.classList.toggle('cool', cd > 0)
   }
-  $('#spell').classList.toggle('ready', game.phase === 'wave' && !cd)
+  spell.classList.toggle('ready', game.phase === 'wave' && !cd)
   if (game.phase !== 'wave') return
   const alive = game.enemies.length + game.queue.length
   const elapsed = Math.floor(game.waveFrames / 60)
+  if (shownSeconds === elapsed && shownEnemies === alive && shownTotal === game.total) return
+  shownSeconds = elapsed
+  shownEnemies = alive
+  shownTotal = game.total
   const clock = Math.floor(elapsed / 60) + ':' + String(elapsed % 60).padStart(2, '0')
   const label = clock + tr('　·　Врагов ', '　·　Enemies ') + alive
-  if ($('#progress span').textContent !== label) {
-    $('#progress span').textContent = label
-    $('.track i').style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
-  }
+  updateText(waveProgress, label)
+  waveBar.style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
 }
 function onEvent(key, o) {
   // Queue the save after the action has fully updated projectiles and enemies.
@@ -549,7 +627,13 @@ function setGroup(group) {
   const page = tr('. Набор ', '. Set ') + (current + 1) + tr(' из ', ' of ') + pages
   $('#swapPrev').setAttribute('aria-label',tr('Предыдущий набор башен', 'Previous set of towers') + page)
   $('#swap').setAttribute('aria-label',tr('Следующий набор башен', 'Next set of towers') + page)
-  document.querySelectorAll('.card').forEach((b, i) => (b.hidden = Math.floor(i / size) !== current))
+  document.querySelectorAll('.card').forEach((b, i) => {
+    b.hidden = Math.floor(i / size) !== current
+    if (!b.hidden) {
+      const image = b.querySelector('img')
+      if (!image.src) image.src = view.towerIcon(b.dataset.type)
+    }
+  })
 }
 function revealTower(type) {
   setGroup(Math.floor(towerOrder.indexOf(type) / groupSize()))
@@ -598,7 +682,7 @@ function select(id) {
     if (focus === t) return clear()
     clear()
     focus = t
-    info()
+    sync()
     sound('click')
   } else if (chosen) {
     if (!game.build(id, chosen)) toast(tr('Не хватает монет', 'Not enough coins'))
@@ -635,6 +719,7 @@ function info(reposition = false) {
     const hit = k === 'solar' && t.mod === 1 ? (t.damage * 1.2).toLocaleString(language) : t.damage
     inspect.innerHTML = `${close}<h3 style="color:${t.color}">${t.name}</h3><small>${tr('УРОВЕНЬ', 'LEVEL')} ${t.lvl} / 3</small>
       <p>${desc}</p><p>${tr('Урон', 'Damage')} ${hit}${price ? ' → ' + next.damage : ''} · ${tr('Радиус', 'Range')} ${t.range.toFixed(1)}</p>
+      <p id="inspectGuide" role="status" hidden></p>
       ${price ? `<button id="upgrade" class="button primary" ${locked || game.gold < price ? 'disabled' : ''}>${locked ? icon('lock')+tr(' Карт: ', ' Maps: ')+game.clears+' / '+unlocks[k][t.lvl] : tr('Улучшить ', 'Upgrade ')+cost(price)}</button>` : ''}
       ${t.mod ? `<p class="talent"><b>${mods[k][t.mod - 1][0]}</b> · ${mods[k][t.mod - 1][1]}</p>` : t.lvl === 3 ? `<small>${tr('ВЫБЕРИТЕ ОДИН БОНУС', 'CHOOSE ONE BONUS')}</small>${mods[k].map(([name, text], i) => `<button class="talent" data-mod="${i + 1}"><b>${name}</b>${text}</button>`).join('')}` : ''}
       <button id="sell" class="button">${tr('Продать', 'Sell')} ${cost(sellPrice(t))}</button>`
@@ -646,7 +731,10 @@ function info(reposition = false) {
     inspect.querySelectorAll('[data-mod]').forEach(
       (b) =>
         (b.onclick = () => {
-          if (game.specialize(t, +b.dataset.mod)) sync()
+          if (game.specialize(t, +b.dataset.mod)) {
+            if (prompt?.instruction) clear()
+            else sync()
+          }
         }),
     )
     $('#sell').onclick = () => {
@@ -706,7 +794,7 @@ canvas.onclick = (e) => {
 }
 function tooltip(el, text) {
   el.onpointerenter = (e) => {
-    if (e.pointerType !== 'mouse' || mode || chosen || pad >= 0) return
+    if (e.pointerType !== 'mouse' || mode || chosen || pad >= 0 || prompt) return
     const k = el.dataset.type
     tip.innerHTML = k && !game.rank(k) ? stats[k].name+tr(' · Пройдено карт: ', ' · Maps cleared: ')+game.clears+' / '+unlocks[k][0]+tr(' · Нажмите для просмотра', ' · Tap to preview') : text
     tip.hidden = false
@@ -939,23 +1027,17 @@ modal.onclick = (e) => {
 }
 const mapButton = [tr('Выбрать уровень', 'Select level'), 'map', campaign]
 let previous
-function loadLevel(index) {
+function loadLevel(index, replay = false) {
   if (!unlocked(index)) return
-  if (
-    ['won', 'lost'].includes(game.phase) ||
-    (!game.wave &&
-      game.towers.length === game.level.built.length &&
-      game.gold === game.level.startGold + (game.treasury ? 100 : 0))
-  )
-    return init(index)
-  previous = mode === 'campaign' ? () => campaign(page) : pause
+  if (!hasBattleProgress(game)) return init(index, null, replay)
+  previous = replay ? help : mode === 'campaign' ? () => campaign(page) : pause
   show(
     'confirm',
-    tr('Начать заново?', 'Restart?'),
+    replay ? tr('Начать обучение?', 'Start tutorial?') : tr('Начать заново?', 'Restart?'),
     levels[index].name,
     `<p>${tr('Текущий бой и его монеты будут потеряны. Звёзды за пройденные уровни сохранятся.', 'You will lose the current battle and its coins. Stars earned on completed maps are safe.')}</p>`,
     [
-      [tr('Начать', 'Start'), 'play', () => init(index), true],
+      [tr('Начать', 'Start'), 'play', () => init(index, null, replay), true],
       [tr('Отмена', 'Cancel'), 'close', previous],
     ],
   )
@@ -963,7 +1045,7 @@ function loadLevel(index) {
 function mainMenu() {
   inMainMenu = true
   const { level, wave } = game
-  const resume = wave > 0 || game.towers.length !== level.built.length || game.bonusWave === 0
+  const resume = hasBattleProgress(game)
   const { completed, total } = summary(records, stars)
   const position = wave ? tr('Волна ', 'Wave ') + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
     tr(' из ', ' of ') + level.waves : tr('Карта ', 'Map ') + (level.index + 1)
@@ -1054,6 +1136,7 @@ function help() {
     tr('Как играть', 'How to play'),
     gameTitle,
     `
+    <button id="tutorial" class="button primary">${icon('play')}${tr('Обучение · Уровень 1', 'Tutorial · Level 1')}</button>
     <p><b>${tr('Защитите замок.', 'Defend the castle.')}</b> ${tr('Враги идут из фиолетового портала. Каждый прорыв отнимает жизни. На картах 91–100 вожак разрушит замок с первой попытки.', 'Enemies emerge from the purple portal. Each one that gets through costs lives. On maps 91–100, a single boss can destroy the castle.')}</p>
     <p><b>${tr('Поставьте башню.', 'Build a tower.')}</b> ${tr('Нажмите на + и выберите башню. Она стреляет сама. На повороте под огнём могут оказаться сразу два участка дороги. Коснитесь башни, чтобы увидеть радиус стрельбы, улучшить её или продать за 70% вложенной суммы.', 'Tap a + and pick a tower. It fires automatically. A tower near a bend can cover two stretches of road. Tap the tower to see its range, upgrade it or sell it for 70% of your investment.')}</p>
     <p><b>${tr('Запустите первую волну.', 'Start the first wave.')}</b> ${tr('Следующие начнутся сами через 7 секунд. «Авто» пропускает ожидание. Меню останавливает таймер.', 'Each new wave begins after 7 seconds. Tap Auto to skip the wait. Opening a menu stops the timer.')}</p>
@@ -1065,6 +1148,7 @@ function help() {
     ${hasMainMenu() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
+  $('#tutorial').onclick = () => loadLevel(0, true)
   if (hasMainMenu() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
 }
 function starRow(n) {
@@ -1208,7 +1292,7 @@ function atlas(restoreScroll=false) {
   const cards = towerOrder.map(k=>{
     const s=stats[k],rank=game.rank(k)
     return `<article>
-      <div class="miniature" aria-hidden="true"><img alt="" src="${view.icons[k]}"><span>${icon('play')} 3D</span></div>
+      <div class="miniature" aria-hidden="true"><img alt="" src="${view.towerIcon(k)}"><span>${icon('play')} 3D</span></div>
       <div><h3>${s.name} ${cost(game.price(k))}</h3><p>${s.desc}</p>
       <small class="access">${rank===0?icon('lock')+tr(' Пройдите ', ' Clear ')+mapGoal(unlocks[k][0]):rank===3?tr('Все уровни доступны', 'All levels unlocked'):tr('Уровень ', 'Level ')+stages[rank-1]+' · '+stages[rank]+tr(' за ', ' after ')+mapGoal(unlocks[k][rank])}</small>
       <small>${mods[k].map(([name])=>name).join(' / ')}</small></div>
@@ -1404,7 +1488,10 @@ async function boot() {
   } else {
     saved = restore(readLocal(saveKey), onEvent)
   }
+  tutorialKey = 'realm-tutorial-' + (account.storageKey || 'local')
+  tutorialPreference = readLocal(tutorialKey)
   updateMarket()
+  sdk?.onOffersReady?.(updateMarket)
   if (saved && !unlocked(saved.level.index)) saved = null
   init(saved?.level.index ?? frontier(stars), saved)
   badge(account)
@@ -1445,6 +1532,7 @@ function loop(now) {
     resizePending = false
     updateBanner()
     view.resize()
+    positionRing()
     if (focus) info(true)
     if (suspended && view.dirty && view.input) view.draw(0)
   }
@@ -1473,6 +1561,7 @@ function loop(now) {
     sum -= 1 / 60
   }
   progress()
+  if (prompt?.aim) positionRing()
   view.input = { chosen, pad, focus, hover, aim }
   view.draw(sim)
   if (game.wave && now - checkpoint >= 2000) {
@@ -1480,4 +1569,16 @@ function loop(now) {
     checkpoint = now
   }
 }
-boot()
+boot().catch(error => {
+  const bootScreen = $('#boot')
+  if (!bootScreen) throw error
+  bootScreen.querySelector('span').textContent = tr(
+    'Не удалось открыть игру. Проверьте соединение и повторите попытку.',
+    'Could not start the game. Check your connection and try again.',
+  )
+  const retry = document.createElement('button')
+  retry.className = 'button primary'
+  retry.textContent = tr('Повторить', 'Retry')
+  retry.onclick = () => location.reload()
+  bootScreen.querySelector('i')?.replaceWith(retry)
+})

@@ -843,7 +843,6 @@ kbd {
 .unit img {
   width: 4.1rem;
   height: 4.1rem;
-  transform: scaleY(-1);
   background: radial-gradient(#667a9e9e, transparent 71%);
 }
 .unit span {

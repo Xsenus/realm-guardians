@@ -39,6 +39,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 20500
         if (online) versionCode 20501
+        if (store) versionCode 20502
         versionName gameVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

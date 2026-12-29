@@ -3,7 +3,7 @@ import { makeTerrain, Batch } from './terrain'
 import { castle, portal } from './landmarks'
 import { tower } from './towers'
 import { enemy } from './enemies'
-import { types, stats } from './game'
+import { stats } from './game'
 import { pose } from './strike.js'
 import { Effects } from './fx'
 const V = T.Vector3
@@ -84,7 +84,7 @@ export class View {
     this.camera = new T.OrthographicCamera(-12, 12, 7, -7, 0.1, 100)
     this.towerObjs = new Map()
     this.mobs = new Map()
-    this.icons = this.makeIcons()
+    this.icons = {}
     this.cache = document.createElement('canvas')
     this.cache.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1'
     canvas.before(this.cache)
@@ -116,24 +116,22 @@ export class View {
     this.resize()
     this.time = 0
   }
-  makeIcons() {
-    const scene = new T.Scene(),
-      icons = {}
+  // First paint needs only the visible tray. Other icons are generated once,
+  // on demand, offscreen so changing pages never resizes the battlefield.
+  towerIcon(type) {
+    if (this.icons[type]) return this.icons[type]
+    const scene = new T.Scene()
     const cam = new T.OrthographicCamera(-1.49, 1.49, 1.49, -1.49, 0.1, 50)
     cam.position.set(0, 5.6, 10)
     cam.lookAt(0, 1.15, 0)
     const sun = new T.DirectionalLight(0xfff3df, 2.45)
     sun.position.set(-6, 10, 5)
     scene.add(sun, new T.HemisphereLight(0xffffff, 0xfcd9ff, 2.14))
-    this.renderer.setSize(240, 240, false)
-    for (const k of types) {
-      const obj = tower(k)
-      scene.add(obj)
-      this.renderer.render(scene, cam)
-      icons[k] = this.canvas.toDataURL()
-      dispose(obj)
-    }
-    return icons
+    const obj = tower(type)
+    scene.add(obj)
+    this.icons[type] = this.thumbnail(scene, cam, 240)
+    dispose(obj)
+    return this.icons[type]
   }
   portraitOf(type) {
     if (this.icons[type]) return this.icons[type]
@@ -147,21 +145,33 @@ export class View {
     const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
     cam.position.set(0, 4, 9)
     cam.lookAt(0, h * 0.52, 0)
-    const r3 = this.renderer
-    const tile = new T.WebGLRenderTarget(152, 152, { samples: 4, colorSpace: T.SRGBColorSpace })
-    r3.setRenderTarget(tile)
-    r3.render(scene, cam)
-    const pixels = new Uint8Array(152 * 152 * 4)
-    r3.readRenderTargetPixels(tile, 0, 0, 152, 152, pixels)
-    const image = document.createElement('canvas')
-    image.width = image.height = 152
-    const ctx = image.getContext('2d')
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer), 152), 0, 0)
-    r3.setRenderTarget(null)
-    tile.dispose()
+    this.icons[type] = this.thumbnail(scene, cam, 152)
     m.userData.material.dispose()
-    this.icons[type] = image.toDataURL()
     return this.icons[type]
+  }
+  thumbnail(scene, cam, size) {
+    const r3 = this.renderer
+    const tile = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
+    const previous = r3.getRenderTarget()
+    const pixels = new Uint8Array(size * size * 4)
+    try {
+      r3.setRenderTarget(tile)
+      r3.render(scene, cam)
+      r3.readRenderTargetPixels(tile, 0, 0, size, size, pixels)
+    } finally {
+      r3.setRenderTarget(previous)
+      tile.dispose()
+    }
+    const image = document.createElement('canvas')
+    image.width = image.height = size
+    const ctx = image.getContext('2d')
+    const data = ctx.createImageData(size, size)
+    // WebGL returns scanlines bottom-up, ImageData starts at the top.
+    const stride = size * 4
+    for (let y = 0; y < size; y++)
+      data.data.set(pixels.subarray(y * stride, (y + 1) * stride), (size - y - 1) * stride)
+    ctx.putImageData(data, 0, 0)
+    return image.toDataURL()
   }
   resize() {
     const w = innerWidth, h = innerHeight, ratio = w / h

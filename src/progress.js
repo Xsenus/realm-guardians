@@ -13,6 +13,15 @@ export function frontier(stars) {
 export function accessible(stars, index) {
   return Number.isInteger(index) && index >= 0 && index <= frontier(stars)
 }
+// A purchase or a bonus can exactly offset an upgrade before the first wave.
+export function hasBattleProgress(game) {
+  if (game.phase === 'won' || game.phase === 'lost') return false
+  const { level, towers } = game
+  return game.wave > 0 || game.builds > 0 || game.reinforcements > 0 || game.bonusWave === 0 ||
+    game.gold !== level.startGold + (game.treasury ? 100 : 0) ||
+    towers.length !== level.built.length ||
+    towers.some(({ id, type, lvl }) => lvl !== 1 || !level.built.some(([pad, name]) => pad === id && name === type))
+}
 export function mergeRecords(a, b) {
   const records = {}
   for (let i = 0; i < count; i++) {

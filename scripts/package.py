@@ -28,6 +28,8 @@ sections = []
 for key, label, low, high in fields:
     value = meta[key]
     assert low <= len(value) <= high and f'\n\n{value}\n\n' in listing, key
+    heading = listing.split(f'\n\n{value}\n\n', 1)[0].splitlines()[-1]
+    assert f'({len(value)},' in heading, key
     variant = f' data-build="{comment_build[key]}"' if key in comment_build else ''
     sections.append(f'<div class="entry"{variant}><div><h3>{label}</h3>'
                     f'<button aria-live="polite">Копировать</button></div>'
@@ -151,6 +153,8 @@ entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/
            'docs/TECHNICAL.md', 'docs/previews/score.mp3', 'docs/VK.md', 'docs/ROBOKASSA.md', 'scripts/test-vk-local.ps1',
            'release/vk-game.zip', *backend]
 entries.extend('docs/' + name for name in docs)
+entries.extend(f'docs/{name}.md' for name in
+               ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'))
 entries.append('PUBLISHING.md')
 entries.extend(f'docs/publishing/{name}.md' for name in
                ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'xsenplay', 'yandex'))
@@ -187,11 +191,19 @@ deploy.update({'build/vk/' + k: v for k, v in build_files('build/vk', products=T
 deploy['README.md'] = project['docs/VK.md']
 deploy['ROBOKASSA.md'] = project['docs/ROBOKASSA.md']
 deploy['RUSTORE-MONETIZATION.md'] = project['docs/RUSTORE-MONETIZATION.md']
-card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'howToPlay', 'keywords')}
+card = {key: meta[key] for key in ('title', 'language', 'shortDescription', 'about', 'keywords')}
+card['howToPlay'] = (
+    'Нажмите «Играть». На первой карте начнётся обучение. Чтобы повторить его на этой карте, откройте «Как играть».\n\n'
+    'Выберите площадку с плюсом и постройте башню у дороги. Запустите волну. Башни стреляют сами. '
+    'За побеждённых врагов вы получаете монеты. Нажмите на башню, чтобы улучшить или продать её. '
+    'Во время боя выберите «Метеорит» и укажите точку перед отрядом. Удар придёт с задержкой.\n\n'
+    'Отбейте все волны, сохранив хотя бы одну жизнь замка. Победа откроет следующую карту. '
+    'В профиле можно посмотреть свои результаты и состояние сохранения.'
+)
 card['genre'] = 'Стратегии'
 card['platforms'] = ['Web', 'Mobile']
 vk_media = {'store-ru.json': json.dumps(card, ensure_ascii=False, indent=2).encode()}
-vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + meta[key] for key, label, _, _ in fields
+vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + card[key] for key, label, _, _ in fields
                                        if key in card).encode()
 for path in ['icon.png', 'cover.png', 'maskable.png', 'hero.png', 'trailer.mp4', 'vertical.mp4',
              *(f'screenshots/{kind}-{i}.jpg' for kind in ('desktop', 'mobile') for i in range(1, 4)),

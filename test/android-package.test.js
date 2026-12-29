@@ -7,14 +7,28 @@ const config = JSON.parse(read('capacitor.config.json'))
 const native = read('android/app/src/main/AndroidManifest.xml')
 const build = read('android/app/build.gradle')
 
-test('RuStore listing matches the current Android version and app identity', () => {
-  const listing = JSON.parse(read('promo/rustore/listing.json'))
-  assert.equal(listing.versionName, JSON.parse(read('package.json')).version)
-  assert.equal(listing.packageName, config.appId)
-  assert.equal(listing.versionCode, Number(build.match(/\bversionCode\s+(\d+)/)[1]))
+test('RuStore offline and store drafts match their own Android versions and app identity', () => {
+  const offline = JSON.parse(read('promo/rustore/listing.json'))
+  const store = JSON.parse(read('promo/rustore/listing-commerce.json'))
   const sdk = read('android/variables.gradle')
-  assert.equal(listing.minimumAndroidApi, Number(sdk.match(/minSdkVersion\s*=\s*(\d+)/)[1]))
-  assert.equal(listing.targetAndroidApi, Number(sdk.match(/targetSdkVersion\s*=\s*(\d+)/)[1]))
+  for (const listing of [offline, store]) {
+    assert.equal(listing.name, config.appName)
+    assert.equal(listing.versionName, JSON.parse(read('package.json')).version)
+    assert.equal(listing.packageName, config.appId)
+    assert.equal(listing.minimumAndroidApi, Number(sdk.match(/minSdkVersion\s*=\s*(\d+)/)[1]))
+    assert.equal(listing.targetAndroidApi, Number(sdk.match(/targetSdkVersion\s*=\s*(\d+)/)[1]))
+    assert.equal(listing.inAppPurchases, listing === store)
+    assert.equal(listing.advertising, listing === store)
+  }
+  assert.equal(offline.versionCode, Number(build.match(/\bversionCode\s+(\d+)/)[1]))
+  assert.equal(store.versionCode, Number(build.match(/if \(store\) versionCode\s+(\d+)/)[1]))
+  assert.ok(store.versionCode > 20501, 'The previous store submission already used 20501')
+  assert.equal(store.adSdk, 'Yandex Mobile Ads SDK ' + build.match(/com\.yandex\.android:mobileads:([\d.]+)/)[1])
+  const bridge = read('android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java')
+  for (const url of [store.privacyPolicy, store.purchaseTerms]) {
+    assert.ok(bridge.includes('"' + url + '"'))
+    assert.ok(read('src/android-market.js').includes("'" + url + "'"))
+  }
 })
 
 test('Android ships its own local origin and no remote start URL', () => {

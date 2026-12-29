@@ -71,7 +71,7 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
       `<button id="login" class="button" type="submit">${tr('Войти по коду', 'Sign in with code')}</button><div id="codeNotice" role="status"></div></form></details>` : ''
   show('cabinet', tr('Профиль игрока', 'Player profile'), provider + ' · ID ' + a.label,
     '<div class="profileSummary"><div class="identity">' + shield + '<div><strong>' + tiers[tier] + '</strong>' +
-    `<form id="rename"><input id="nick" maxlength="18" autocomplete="off" aria-label="${tr('Имя игрока', 'Player name')}" placeholder="${tr('Ваше имя', 'Your name')}">` +
+    `<form id="rename"><input id="nick" maxlength="18" autocomplete="off" aria-label="${tr('Игровой псевдоним', 'Nickname')}" placeholder="${tr('Псевдоним', 'Nickname')}">` +
     `<button type="submit" aria-label="${tr('Сохранить имя', 'Save name')}">${tr('Сохранить', 'Save')}</button></form></div></div>` +
     '<div class="medals"><div><b>' + rating + `</b>${tr('Рейтинг', 'Rating')}</div><div><b>` + info.total +
     ` / 300</b>${tr('Звёзды', 'Stars')}</div><div><b>` + info.completed + ` / 100</b>${tr('Карты', 'Maps')}</div></div>` +

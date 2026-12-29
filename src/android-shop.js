@@ -42,6 +42,10 @@ export class AndroidShop extends Account {
     this.sdk = {adv:nativeAds(bridge,() => this.consent && this.adSafe && !this.owned.has('no_ads'))}
     this.consent = false
     this.adSafe = false
+    this.unusedCode = false
+  }
+  get canRecover() {
+    return this.unusedCode && !this.busy && !this.retryDebit && !this.pending && !this.owned.size && !this.reserve
   }
 
   read(key) {
@@ -65,7 +69,10 @@ export class AndroidShop extends Account {
       }
       this.owned = new Set((this.read('permanent') || []).filter(id => socialProducts.includes(id) && !quantity(id)))
       if (this.demo || this.read('linked')) await this.refresh(false)
-      else this.adSafe = true
+      else {
+        this.unusedCode = true
+        this.adSafe = true
+      }
     } catch { this.available = false }
     return null
   }
@@ -81,9 +88,14 @@ export class AndroidShop extends Account {
       throw Object.assign(Error('Check the order'),{ status:response.status })
     return response.data
   }
-  apply(info) {
+  apply(info, code = this.code) {
     if (!Number.isSafeInteger(info.reserve) || info.reserve < 0 || !Array.isArray(info.owned) ||
       !Array.isArray(info.pending) || info.test !== this.sandbox) throw Error('Bad inventory')
+    if (code !== this.code) {
+      this.write('code',code)
+      this.code = code
+    }
+    this.unusedCode = info.known === false
     this.owned = new Set(info.owned.filter(id => socialProducts.includes(id) && !quantity(id)))
     this.write('permanent',[...this.owned])
     this.reserve = info.reserve
@@ -106,14 +118,11 @@ export class AndroidShop extends Account {
   }
   async refresh(restore = true, code = this.code) {
     try {
+      if (code !== this.code && !this.canRecover) return false
       const state = this.demo ? this.demoState() : await this.remote('state',{restore},code)
-      if (code !== this.code) {
-        if (!state.known || this.retryDebit || this.info?.known || this.owned.size || this.reserve) return false
-        this.write('code',code)
-        this.code = code
-      }
+      if (code !== this.code && (state.known !== true || !this.canRecover)) return false
+      this.apply(state,code)
       this.write('linked',true)
-      this.apply(state)
       return true
     } catch {
       this.available = false
@@ -141,6 +150,8 @@ export class AndroidShop extends Account {
       const before = this.reserve
       const pending = this.read('order-'+id) || crypto.randomUUID()
       this.write('order-'+id,pending)
+      // A lost checkout reply may still have created an order for this code.
+      this.unusedCode = false
       const result = await this.remote('checkout',{
         requestId:pending, sku:id, provider:this.info.provider, test:this.sandbox,
         rubles:fields.rubles, email:fields.email, terms:'rustore-1', savedCode:true,

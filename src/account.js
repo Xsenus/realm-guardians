@@ -5,6 +5,16 @@ import { mergeStars, mergeRecords } from './progress.js'
 const PROFILE = 'guardiansProgress'
 const WALLET = 'guardiansWallet'
 const delayLimit = 6500
+// The same cloud store is shared by both ZIPs. Reserve room for up to
+// 1800 receipt hashes even in the ads-only client that never reads a wallet.
+const byteLimit = { [PROFILE]: 79_000, [WALLET]: 121_000 }
+
+function takeSlot(calls, limit) {
+  const now = Date.now()
+  while (calls.length && now - calls[0] >= 300_000) calls.shift()
+  if (calls.length >= limit) throw new Error('SDK request limit')
+  calls.push(now)
+}
 
 async function bounded(request) {
   let timer
@@ -52,7 +62,7 @@ export function mergeProfiles(local, remote) {
 }
 
 export class Account {
-  constructor(sdk, commerce) {
+  constructor(sdk, commerce, { yandex = true } = {}) {
     this.sdk = sdk
     this.commerce = commerce
     this.owned = new Set()
@@ -61,6 +71,7 @@ export class Account {
     this.adSafe = !commerce || !sdk
     this.sequence = Promise.resolve()
     this.nextWrite = 0
+    this.yandexQuota = yandex && sdk ? { reads: [] } : null
     this.writes = []
     this.active = true
     this.storageKey = null
@@ -77,7 +88,7 @@ export class Account {
       const uid = player.getUniqueID()
       if (!uid) throw new Error('No player ID')
       this.storageKey = 'guardians-profile-' + (await digest(uid))
-      const data = await bounded(player.getData(this.commerce ? [PROFILE, WALLET] : [PROFILE]))
+      const data = await this.readPlayerData(player, this.commerce ? [PROFILE, WALLET] : [PROFILE])
       if (this.commerce) this.reserve = wallet(data[WALLET]).gold
       this.player = player
       this.remote = data[PROFILE]
@@ -99,12 +110,21 @@ export class Account {
     return next
   }
 
+  async readPlayerData(player, keys) {
+    if (!this.active) throw new Error('Player changed')
+    if (this.yandexQuota) takeSlot(this.yandexQuota.reads, 100)
+    return bounded(player.getData(keys))
+  }
+
   async write(data) {
     if (!this.active || !this.player) throw new Error('Unavailable')
-    const now = Date.now()
-    this.writes = this.writes.filter((t) => now - t < 300000)
-    if (this.writes.length >= (data[WALLET] ? 95 : 76)) throw new Error('Write limit')
-    this.writes.push(now)
+    if (this.yandexQuota) {
+      for (const [key, value] of Object.entries(data)) {
+        const bytes = new TextEncoder().encode(JSON.stringify({ [key]: value })).length
+        if (bytes > byteLimit[key]) throw new Error('Cloud save too large')
+      }
+    }
+    takeSlot(this.writes, data[WALLET] ? 95 : 76)
     await bounded(this.player.setData(data, true))
   }
 
@@ -183,7 +203,7 @@ export class Account {
     const token = purchase.purchaseToken
     const key = await digest(token)
     return this.enqueue(async () => {
-      const data = await bounded(this.player.getData([WALLET]))
+      const data = await this.readPlayerData(this.player, [WALLET])
       const next = wallet(data[WALLET])
       if (!next.receipts.includes(key)) {
         next.gold += quantity(purchase.productID)
@@ -274,7 +294,7 @@ export class Account {
         // After a failed flush, getData() can still expose a locally
         // debited wallet. Retry that exact balance, never subtract twice.
         if (!this.retryDebit) {
-          const data = await bounded(this.player.getData([WALLET]))
+          const data = await this.readPlayerData(this.player, [WALLET])
           const next = wallet(data[WALLET])
           this.reserve = next.gold
           if (next.gold < 100) return false

@@ -31,7 +31,7 @@ const cloud = (method, data, token, scope) => post(method, data, token, 'web', s
 
 export class WebAccount extends Account {
   constructor(sdk) {
-    super(sdk, false)
+    super(sdk, false, { yandex: false })
     this.web = true
     this.webOffers = webOffers
     this.showOrder = showOrder
@@ -174,7 +174,7 @@ function checkpoint({ stars,records,battle }) {
 
 export class VKAccount extends Account {
   constructor(sdk, uid, launch, order) {
-    super(sdk, false)
+    super(sdk, false, { yandex: false })
     this.order = order
     this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
     this.adSafe = !launch
@@ -334,6 +334,7 @@ export class VKAccount extends Account {
       try {
         localStorage.removeItem(key)
         localStorage.removeItem('realm-nick-' + key)
+        localStorage.removeItem('realm-tutorial-' + key)
       } catch { this.localError = true }
     }
   }
