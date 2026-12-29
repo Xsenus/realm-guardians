@@ -33,9 +33,11 @@ export function decorate(element, details, action, redraw) {
   const refresh = element.querySelector('#restore')
   if (refresh && !shop.available && !shop.info) refresh.textContent = 'Загрузить цены и проверить покупки'
   if (refresh && shop.pending) element.querySelector('.notice').after(refresh)
-  if (!shop.owned.has('no_ads')) {
+  if (!shop.owned.has('no_ads') || shop.consent) {
     const settings = document.createElement('details')
     settings.innerHTML = '<summary>Настройки рекламы</summary><p>РСЯ показывает неперсонализированную рекламу за бонус и после боя. При запросе рекламы Яндекс получает технические данные устройства и сети. Разрешение можно отозвать здесь в любой момент.</p>'
+    if (shop.owned.has('no_ads')) settings.querySelector('p').textContent =
+      'Покупка «Без рекламы в игре» отключила показы. Здесь можно также отозвать ранее данное разрешение на рекламу.'
     settings.append(documentButton('Политика Яндекса','https://yandex.ru/legal/confidential/'),button(shop.consent ? 'Запретить рекламу' : 'Разрешить рекламу',()=>action('adsConsent')))
     tools.append(settings)
     const reward = element.querySelector('#reward')
@@ -53,7 +55,7 @@ export function decorate(element, details, action, redraw) {
     key.setAttribute('aria-label','Мой код покупок')
     key.onclick = () => key.select()
     profile.append(key)
-    if (!shop.info?.known && !shop.owned.size && !shop.reserve) {
+    if (shop.canRecover) {
       const input = document.createElement('input')
       input.placeholder = 'Код с другого устройства'
       input.type = 'password'
@@ -67,6 +69,10 @@ export function decorate(element, details, action, redraw) {
         }
       }))
       input.oninput = () => input.setCustomValidity('')
+    } else if (!shop.info?.known && !shop.owned.size && !shop.reserve) {
+      const hint = document.createElement('p')
+      hint.textContent = 'Сначала проверьте заказы текущего кода при подключении к сети. Сменить код можно только до первой покупки.'
+      profile.append(hint)
     }
     tools.append(profile,terms())
   }

@@ -7,13 +7,15 @@ const origin = 'http://127.0.0.1:38473'
 const browser = await launchBrowser(['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
 const page = await browser.newPage({ viewport:{width:844,height:390}, hasTouch:true, isMobile:true })
 page.setDefaultTimeout(7000)
+page.setDefaultNavigationTimeout(45000)
 const errors = []
 page.on('pageerror', error => errors.push(error.message))
 await mkdir('test-results/android-shop',{recursive:true})
-const capture = name => page.screenshot({path:'test-results/android-shop/'+name+'.png'})
+const capture = name => page.screenshot({path:'test-results/android-shop/'+name+'.png',animations:'disabled'})
 
 async function checkStoreForm() {
   const store = await browser.newPage({viewport:{width:568,height:320},hasTouch:true,isMobile:true})
+  store.setDefaultNavigationTimeout(45000)
   store.on('pageerror',error=>errors.push(error.message))
   await serveBuild(store,origin,'build/android',errors)
   await store.addInitScript(prices => {
@@ -54,9 +56,11 @@ async function checkStoreForm() {
   await store.locator('.home [data-action]').filter({hasText:'Магазин'}).tap({timeout:45000})
   await store.getByRole('button',{name:'Загрузить цены и проверить покупки'}).tap()
   await store.locator('[data-buy="no_ads"]').waitFor()
+  assert.equal(await store.locator('.androidTools [type=password]').count(),1)
   assert.equal(await store.locator('[data-buy]').count(),8)
   await store.locator('[data-buy="no_ads"]').tap()
   const form = store.locator('.androidOrder')
+  assert.equal(await form.locator('strong').textContent(),'Разовый платёж '+androidRubles.no_ads+' ₽ через ЮKassa')
   const privacy = store.getByRole('button',{name:'Политика конфиденциальности'})
   await privacy.tap()
   await store.getByRole('button',{name:'Условия покупки и возврата'}).tap()
@@ -75,12 +79,29 @@ async function checkStoreForm() {
   await store.waitForFunction(()=>window.opened.includes('https://yookassa.ru/mock'))
   await store.locator('#restore').waitFor()
   assert.equal(await store.locator('.product.purchased').count(),0)
+  assert.equal(await store.locator('.androidTools [type=password]').count(),0)
   await store.evaluate(()=>{window.granted=true})
   await store.locator('#restore').tap()
   await store.locator('.product.purchased').waitFor()
   await privacy.tap()
   const base = 'https://strazhi-rubezha.ru/api/rustore/'
   assert.deepEqual(await store.evaluate(()=>window.opened),[base+'privacy',base+'terms','https://yookassa.ru/mock',base+'privacy'])
+  // An interrupted withdrawal must not lock the privacy or consent controls.
+  await store.evaluate(()=>{
+    localStorage.setItem('rg-android-store-transfer',JSON.stringify(crypto.randomUUID()))
+    localStorage.setItem('rg-android-store-ads-1','true')
+  })
+  await store.reload()
+  await store.locator('.home [data-action]').filter({hasText:'Магазин'}).tap({timeout:45000})
+  await store.getByRole('button',{name:'Повторить перевод'}).waitFor()
+  await store.getByText('Настройки рекламы',{exact:true}).tap()
+  await store.getByRole('button',{name:'Запретить рекламу'}).tap()
+  await store.getByText('Показы отключены на этом устройстве.').waitFor()
+  assert.equal(await store.evaluate(()=>localStorage.getItem('rg-android-store-ads-1')),'false')
+  assert.equal(await store.locator('[data-buy]').count(),0)
+  assert.equal(await store.locator('.androidTools [type=password]').count(),0)
+  await privacy.tap()
+  assert.deepEqual(await store.evaluate(()=>window.opened),[base+'privacy'])
   await store.close()
   console.log('PASS Android store fixture: documents, required fields, pending order and confirmed restore')
 }
@@ -136,12 +157,14 @@ try {
     assert(await page.locator('#offers').evaluate(el => el.scrollWidth<=el.clientWidth+1))
     await capture('restored-'+width)
   }
+  await page.close()
   await checkStoreForm()
   assert.deepEqual(errors,[])
   console.log('PASS Android demo: consent, reward, 8 items, repeat, reserve, reload and narrow layouts')
 } catch (error) {
-  await capture('error')
-  console.error(errors.slice(0,3),(await page.locator('body').innerText()).slice(0,350))
+  // Never capture the purchase code or e-mail from the checkout fixture.
+  if (!page.isClosed()) await capture('error').catch(()=>{})
+  console.error(errors.slice(0,3))
   throw error
 } finally {
   await browser.close()
