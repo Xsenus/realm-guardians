@@ -471,3 +471,48 @@ test('switching players while checking a YAN price never opens checkout for the 
   assert.deepEqual(s.calls.consumes, [])
   assert.equal(a.busy, false)
 })
+
+test('cloud quotas count reads and writes separately and free slots after five minutes', async (t) => {
+  const s = shop()
+  const a = await s.open()
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  // open() already read the profile once. Repeated empty withdrawals read the wallet.
+  let reads = 0
+  const get = a.player.getData
+  a.player.getData = keys => {
+    reads++
+    return get(keys)
+  }
+  for (let i = 0; i < 99; i++) {
+    a.reserve = 100
+    assert.equal(await a.withdraw(profile(i)), false)
+  }
+  a.reserve = 100
+  await assert.rejects(a.withdraw(profile(99)), /request limit/)
+  assert.equal(reads, 99)
+  for (let i = 0; i < 76; i++) await a.write({ [profileKey]: profile(i) })
+  await assert.rejects(a.write({ [profileKey]: profile(76) }), /request limit/)
+  for (let i = 0; i < 19; i++) await a.write({ [walletKey]: { gold: 0, receipts: [] } })
+  await assert.rejects(a.write({ [walletKey]: { gold: 0, receipts: [] } }), /request limit/)
+  assert.equal(s.calls.writes.length, 95)
+  t.mock.timers.tick(300000)
+  assert.equal(await a.withdraw(profile(100)), false)
+  assert.equal(reads, 100)
+  await a.write({ [profileKey]: profile(101) })
+  assert.equal(s.server[profileKey].time, 101)
+})
+
+test('Yandex ZIPs share the 200 KB cloud allowance, measured in UTF-8 bytes', async () => {
+  const s = shop()
+  const a = await s.open()
+  const wallet = { gold: Number.MAX_SAFE_INTEGER, receipts: Array(1800).fill('a'.repeat(64)) }
+  const maxProfile = { ...profile(1), padding: 'ф'.repeat(38000) }
+  const data = { [walletKey]: wallet, [profileKey]: maxProfile }
+  assert.ok(Buffer.byteLength(JSON.stringify(data)) <= 200000)
+  await a.write(data)
+  const lite = await s.open(false)
+  await assert.rejects(lite.write({ [profileKey]: { padding: 'ф'.repeat(40000) } }), /too large/)
+  await assert.rejects(a.write({ [walletKey]: { ...wallet, padding: 'x'.repeat(1000) } }), /too large/)
+  assert.deepEqual(s.server, data)
+  assert.equal(s.calls.writes.length, 1)
+})

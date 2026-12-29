@@ -80,6 +80,8 @@ try {
   await done()
   assert.deepEqual(await log(), ['init', 'lang', 'ready'])
   assert.equal(await page.title(), 'Wardens of the Frontier')
+  assert.equal(await page.getAttribute('meta[name="application-name"]', 'content'), await page.title())
+  assert.match(await page.getAttribute('meta[name="description"]', 'content'), /100 maps/)
   assert.match(await page.innerText('.pause'), /Resume/)
   assert.deepEqual(await readSave(), before, 'switching the portal language changed the saved battle')
   await page.click('.pause .primary')
@@ -89,9 +91,38 @@ try {
   await page.screenshot({ path: 'test-results/yandex-mobile.png' })
   assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
   assert.equal(await page.textContent('#lives'), '20')
+  // A hung init must offer a way out without accepting a late profile in
+  // the middle of a local game. The retry uses a fresh page and one init.
+  await page.clock.install()
+  const slow = `
+    window.calls = []
+    window.YaGames = { init() {
+      calls.push('init')
+      return new Promise(resolve => {
+        window.finishInit = () => resolve({getPlayer() {calls.push('profile')}})
+      })
+    }}
+  `
+  await page.route('**/sdk.js', route => route.fulfill({ contentType: 'text/javascript', body: slow }), { times: 2 })
+  await page.goto('http://games.test/index.html', { waitUntil: 'commit' })
+  await page.waitForFunction(() => window.finishInit)
+  await page.clock.fastForward(11000)
+  await page.click('#boot button:not(.primary)')
+  await done()
+  await page.evaluate(() => window.finishInit())
+  assert.deepEqual(await log(), ['init'])
+  assert.ok(await page.isDisabled('#marketBtn'))
+  assert.ok(await page.isVisible('.pause'))
+  assert.equal((await readSave()).wave, before.wave)
+  await page.reload({ waitUntil: 'commit' })
+  await page.waitForFunction(() => window.finishInit)
+  await page.clock.fastForward(11000)
+  await Promise.all([page.waitForEvent('framenavigated'), page.click('#boot button.primary')])
+  await done()
+  assert.deepEqual(await log(), ['init', 'lang', 'ready'])
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · extracted game.zip · SDK init, language, ready, gameplay, events, saves, pause, portrait',
+    'PASS · extracted game.zip · SDK init, language, ready, gameplay, events, saves, pause, portrait, SDK timeout and retry',
   )
 } finally {
   await browser.close()

@@ -2,12 +2,50 @@
 // language once, before any of those modules (or the HUD) can be evaluated.
 const mode = import.meta.env?.MODE
 const onYandex = mode === 'yandex' || mode === 'yandex-ads'
+// Download in parallel with the client. Do not initialize a late SDK after
+// the player has chosen to continue without a cloud account.
 async function connect() {
+  const events = new AbortController()
+  let timer
   try {
-    return await YaGames.init()
-  } catch (error) {
-    console.warn('Yandex Games SDK unavailable', error)
-    return null
+    const loaded = window.YaGames ? Promise.resolve() : new Promise((resolve, reject) => {
+      const script = document.getElementById('yandex-sdk')
+      const options = { signal: events.signal }
+      script.addEventListener('load', resolve, options)
+      script.addEventListener('error', () => reject(new Error('SDK load failed')), options)
+    })
+    return await Promise.race([
+      loaded.then(() => YaGames.init()),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('SDK timeout')), 10000)
+      }),
+    ])
+  } catch {
+    const ru = languageOf(null, navigator.language) === 'ru'
+    const boot = document.getElementById('boot')
+    boot.querySelector('strong').textContent = ru ? 'Нет связи с Яндекс Играми' : 'Cannot reach Yandex Games'
+    boot.querySelector('span').textContent = ru
+      ? 'Повторите подключение или играйте в этом браузере без облака и покупок.'
+      : 'Retry the connection or play in this browser without cloud saves or purchases.'
+    const retry = document.createElement('button')
+    retry.className = 'button primary'
+    retry.textContent = ru ? 'Повторить' : 'Retry'
+    retry.onclick = () => location.reload()
+    const local = document.createElement('button')
+    local.className = 'button'
+    local.textContent = ru ? 'Играть локально' : 'Play locally'
+    const progress = boot.querySelector('i')
+    progress.replaceWith(retry, local)
+    return new Promise(resolve => {
+      local.onclick = () => {
+        retry.replaceWith(progress)
+        local.remove()
+        resolve(null)
+      }
+    })
+  } finally {
+    clearTimeout(timer)
+    events.abort()
   }
 }
 
@@ -20,3 +58,8 @@ export function languageOf(portal, browser) {
 export const language = onYandex ? languageOf(yandexSDK?.environment?.i18n?.lang, navigator.language) : 'ru'
 export const tr = (ru, en) => language === 'en' ? en : ru
 export const gameTitle = tr('Стражи рубежа', 'Wardens of the Frontier')
+if (onYandex && language === 'en') {
+  document.querySelector('meta[name="application-name"]').content = gameTitle
+  document.querySelector('meta[name="description"]').content =
+    'Defend your castle across 100 maps. Build and upgrade 20 types of towers, choose specializations and fend off waves of enemies.'
+}
