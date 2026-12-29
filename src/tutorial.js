@@ -38,7 +38,8 @@ export function lesson(game, { pad, chosen, focus, page }) {
       step: 2, target: '#swapPrev',
       text: tr('Вернитесь к первому набору башен.', 'Go back to the first tower set.'),
     }
-    if (!game.builds && site >= 0 && game.gold >= game.price('archer')) return {
+    const hasNewTower = game.towers.some(t => !game.level.built.some(([id]) => id === t.id))
+    if (!hasNewTower && site >= 0 && game.gold >= game.price('archer')) return {
       step: 1, site,
       text: tr('Защитите замок! Нажмите «+» у дороги.', 'Defend the castle! Tap a + by the road.'),
     }

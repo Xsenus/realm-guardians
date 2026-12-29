@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Game, levels } from '../src/game.js'
+import { Game } from '../src/game.js'
 import { snapshot, restore } from '../src/save.js'
 import { lesson } from '../src/tutorial.js'
 
@@ -60,5 +60,8 @@ test('alternate build order, locked upgrades, quick start and resume do not trap
   early.start()
   assert.equal(next(early).step, 4)
   assert.equal(next(new Game(1)), null)
-  assert.equal(levels.length, 100)
+  const selling = new Game(0)
+  selling.build(next(selling).site, 'archer')
+  selling.sell(selling.towers.at(-1))
+  assert.equal(next(selling).step, 1)
 })

@@ -51,6 +51,8 @@ for name in project.namelist():
 for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml',
            '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'scripts/browser.mjs'):
     assert required in project.namelist()
+for audit in ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'):
+    assert 'docs/' + audit + '.md' in project.namelist()
 guide = project.read('PUBLISHING.md').decode()
 chapters = set(re.findall(r'\]\((docs/publishing/[\w-]+\.md)\)', guide))
 assert 'docs/publishing/template.md' in chapters

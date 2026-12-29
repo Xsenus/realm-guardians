@@ -28,6 +28,8 @@ sections = []
 for key, label, low, high in fields:
     value = meta[key]
     assert low <= len(value) <= high and f'\n\n{value}\n\n' in listing, key
+    heading = listing.split(f'\n\n{value}\n\n', 1)[0].splitlines()[-1]
+    assert f'({len(value)},' in heading, key
     variant = f' data-build="{comment_build[key]}"' if key in comment_build else ''
     sections.append(f'<div class="entry"{variant}><div><h3>{label}</h3>'
                     f'<button aria-live="polite">Копировать</button></div>'
@@ -151,6 +153,8 @@ entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/
            'docs/TECHNICAL.md', 'docs/previews/score.mp3', 'docs/VK.md', 'docs/ROBOKASSA.md', 'scripts/test-vk-local.ps1',
            'release/vk-game.zip', *backend]
 entries.extend('docs/' + name for name in docs)
+entries.extend(f'docs/{name}.md' for name in
+               ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'))
 entries.append('PUBLISHING.md')
 entries.extend(f'docs/publishing/{name}.md' for name in
                ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'xsenplay', 'yandex'))

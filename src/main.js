@@ -425,18 +425,22 @@ function syncHint() {
     stopTraining()
     prompt = null
   }
-  $('#hud').toggleAttribute('data-preparing', !!prompt && !game.wave)
+  $('#hud').toggleAttribute('data-preparing', training && !game.wave)
   const instruction = $('#inspectGuide')
   if (instruction) {
-    visible(instruction, prompt?.instruction)
-    updateText(instruction, prompt?.instruction || '')
+    const message = prompt?.instruction || ''
+    if (instruction.textContent !== message) {
+      visible(instruction, message)
+      instruction.textContent = message
+      if (focus) info(true)
+    }
   }
   const target = prompt?.target ? $(prompt.target) : null
   if (guided !== target) {
     guided?.classList.remove('guided')
     guided = target
     guided?.classList.add('guided')
-    if (guided && prompt.instruction) guided.scrollIntoView({ block: 'nearest' })
+    if (guided && prompt?.instruction) guided.scrollIntoView({ block: 'nearest' })
   }
   positionRing()
   let text = prompt?.text
@@ -724,7 +728,7 @@ function info(reposition = false) {
       (b) =>
         (b.onclick = () => {
           if (game.specialize(t, +b.dataset.mod)) {
-            if (training) clear()
+            if (prompt?.instruction) clear()
             else sync()
           }
         }),
@@ -1567,4 +1571,16 @@ function loop(now) {
     checkpoint = now
   }
 }
-boot()
+boot().catch(error => {
+  const bootScreen = $('#boot')
+  if (!bootScreen) throw error
+  bootScreen.querySelector('span').textContent = tr(
+    'Не удалось открыть игру. Проверьте соединение и повторите попытку.',
+    'Could not start the game. Check your connection and try again.',
+  )
+  const retry = document.createElement('button')
+  retry.className = 'button primary'
+  retry.textContent = tr('Повторить', 'Retry')
+  retry.onclick = () => location.reload()
+  bootScreen.querySelector('i')?.replaceWith(retry)
+})
