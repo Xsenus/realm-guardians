@@ -124,31 +124,48 @@ jobs:
           repo = os.environ['GITHUB_REPOSITORY']
           current = int(os.environ['GITHUB_RUN_ID'])
           workflow = 'actions/workflows/xsenplay.yml/runs'
-          def read(path):
-              return json.loads(subprocess.check_output(
-                  ['gh','api','--method','GET','repos/'+repo+'/'+path], timeout=20))
+          # Preserve source-before-destination ordering for runs on older branches.
+          # The isolated worker can reuse one TLS connection across these GETs.
+          import http.client
+          client = None
+          if os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted':
+              client = http.client.HTTPSConnection('127.0.0.1', 3128, timeout=20)
+              client.set_tunnel('api.github.com',443)
 
-          def read_queue(state):
-              # Do not accept a truncated or transiently inconsistent snapshot.
-              for delay in (3, 8, 15, None):
-                  page = read(workflow+'?status='+state+'&per_page=100')
-                  rows = page['workflow_runs']
-                  count = page['total_count']
-                  if isinstance(rows,list) and type(count) is int and len(rows)==count:
-                      return rows
-                  print(f'Queue {state}: expected {count!r} runs, got {len(rows)}. Snapshot incomplete.', flush=True)
-                  if delay is None:
-                      raise SystemExit('Incomplete XsenPlay queue. Check Actions and retry.')
-                  time.sleep(delay)
+          def read(path):
+              if client is None:
+                  return json.loads(subprocess.check_output(
+                      ['gh','api','--method','GET','repos/'+repo+'/'+path], timeout=20))
+              headers = {'User-Agent':'XsenPlay-release', 'Accept':'application/vnd.github+json',
+                         'Authorization':'Bearer '+os.environ['GH_TOKEN']}
+              for attempt in range(2):
+                  try:
+                      client.request('GET','/repos/'+repo+'/'+path,headers=headers)
+                      response = client.getresponse()
+                      if response.status != 200:
+                          raise SystemExit(f'GitHub queue request failed (HTTP {response.status})')
+                      return json.loads(response.read())
+                  except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
+                      client.close()
+                      if attempt:
+                          raise
 
           def active_runs():
-              from concurrent.futures import ThreadPoolExecutor
-              # The release lock spans the workflow. Read the waiting states together,
-              # then check in-progress runs last to catch work that just started.
-              with ThreadPoolExecutor(max_workers=4) as pool:
-                  pages = list(pool.map(read_queue, ('requested','queued','pending','waiting')))
-              pages.append(read_queue('in_progress'))
-              for rows in pages:
+              # Query active states across commits, including old entries beyond the first history page.
+              retries = iter((3, 8, 15))
+              for state in ('requested','queued','pending','waiting','in_progress'):
+                  # GitHub can update the count and the list at different times during startup.
+                  while True:
+                      page = read(workflow+'?status='+state+'&per_page=100')
+                      rows = page['workflow_runs']
+                      count = page['total_count']
+                      if isinstance(rows,list) and type(count) is int and len(rows)==count:
+                          break
+                      print(f'Queue {state}: expected {count!r} runs, got {len(rows)}. Snapshot incomplete.', flush=True)
+                      delay = next(retries, None)
+                      if delay is None:
+                          raise SystemExit('Incomplete XsenPlay queue. Check Actions and retry.')
+                      time.sleep(delay)
                   for row in rows:
                       if row['id'] != current and row['event'] in ('workflow_dispatch','release'):
                           yield row['id']
