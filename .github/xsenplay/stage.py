@@ -34,8 +34,9 @@ def source(event):
     publishing = event == 'release' or (event == 'workflow_dispatch' and os.environ.get('XSP_MODE') == 'publish')
     compatible = False
     if publishing or (event == 'push' and os.environ.get('GITHUB_REF') == 'refs/heads/main'):
-        # XsenPlay serves the web API separately. VK profile migrations stay out of this client release.
-        for part, expected in {'server': '8ebe7c20c97f8e768dc95b504d495642ad358029'}.items():
+        # Client tested with the e16af2f API and schema. The separate XsenPlay
+        # web API is unchanged. VK/OK order state and the Yandex ledger stay server-side.
+        for part, expected in {'server': 'b8781610a963177527f72e3fb4efca45569a2f03'}.items():
             try:
                 actual = git('rev-parse', '--verify', '--quiet', 'HEAD:' + part)
             except subprocess.CalledProcessError:
