@@ -147,7 +147,7 @@ for link in links:
 # modules one level deep and the explicit documentation/release artifacts.
 backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'rustore-docs.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf', 'vk-privacy.js', 'nginx-limits.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml',
-           '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'AGENTS.md',
+           '.github/workflows/xsenplay.yml', '.github/workflows/xsenplay-health.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',
            'release/TowerDefense.html', 'release/game.zip', 'release/game-ads-only.zip',
            'docs/TECHNICAL.md', 'docs/previews/score.mp3', 'docs/VK.md', 'docs/ROBOKASSA.md', 'scripts/test-vk-local.ps1',

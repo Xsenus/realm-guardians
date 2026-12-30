@@ -49,7 +49,7 @@ for name in vk.namelist():
 for name in project.namelist():
     assert project.read(name)==Path(name).read_bytes(), name
 for required in ('AGENTS.md', 'scripts/archives.py', '.github/workflows/check.yml',
-           '.github/workflows/xsenplay.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'scripts/browser.mjs'):
+           '.github/workflows/xsenplay.yml', '.github/workflows/xsenplay-health.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'scripts/browser.mjs'):
     assert required in project.namelist()
 for audit in ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'):
     assert 'docs/' + audit + '.md' in project.namelist()
