@@ -53,6 +53,51 @@ test('Yandex retries consumption through restore after a committed order',async(
   assert.deepEqual(calls,['open','restore','purchase','restore','consume'])
 })
 
+test('Yandex does not reopen checkout after a lost SDK reply until signed restore succeeds',async()=>{
+  const {account,payments} = fixture()
+  await account.open()
+  let orders = 0
+  payments.purchase = async()=>{ orders++; throw Error('lost SDK reply') }
+  assert.equal(await account.buy(sku),'pending')
+  assert.equal(await account.buy(sku),'unavailable')
+  const get = payments.getPurchases
+  payments.getPurchases = async()=>{ throw Error('offline') }
+  await account.refresh()
+  assert.equal(await account.buy(sku),'unavailable')
+  assert.equal(orders,1)
+  assert.equal(account.pending,true)
+  payments.getPurchases = get
+  await account.refresh()
+  assert.equal(account.pending,false)
+  assert.equal(account.available,true)
+})
+
+test('Yandex validates a purchase response before changing entitlements or consuming tokens',async()=>{
+  for (const change of [{consume:[]},{consume:['a','a']},{owned:['no_ads']},{reserve:null}]) {
+    const {account,calls} = fixture()
+    await account.open()
+    account.request = async()=>Response.json({reserve:500,owned:[],consume:['a'],...change})
+    assert.equal(await account.buy(sku),'pending')
+    assert.equal(account.reserve,0)
+    assert.equal(account.owned.size,0)
+    assert.ok(!calls.includes('consume'))
+  }
+})
+
+test('Yandex does not request another payment or show ads while no_ads is unverified',async()=>{
+  const {account,payments} = fixture()
+  payments.getCatalog = async()=>[{...item,id:'no_ads'}]
+  await account.open()
+  payments.purchase = async()=>{ throw Error('reply lost') }
+  assert.equal(await account.buy('no_ads'),'pending')
+  assert.equal(account.adSafe,false)
+  assert.equal(await account.buy('no_ads'),'unavailable')
+  account.request = async()=>Response.json({reserve:0,owned:['no_ads'],consume:[]})
+  await account.refresh()
+  assert.ok(account.owned.has('no_ads'))
+  assert.equal(await account.buy('no_ads'),'unavailable')
+})
+
 test('Yandex refreshes player proof without changing the owner of the saved profile',async()=>{
   const {account} = fixture()
   await account.open()

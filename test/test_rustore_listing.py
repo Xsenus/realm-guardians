@@ -31,6 +31,11 @@ class ListingTests(unittest.TestCase):
             self.assertIn('SHA256SUMS.txt', files)
             with self.assertRaisesRegex(ValueError, 'планшета'):
                 prepare('support@example.org', folder, folder)
+            extra = folder / 'frames.jpg'
+            extra.write_bytes((folder / 'desktop-1.jpg').read_bytes() + (folder / 'desktop-2.jpg').read_bytes())
+            with self.assertRaisesRegex(ValueError, 'одно статическое'):
+                prepare('support@example.org', folder)
+            extra.unlink()
             shutil.copy(folder / 'desktop-1.jpg', folder / 'repeat.jpg')
             with self.assertRaisesRegex(ValueError, 'повтор'):
                 prepare('support@example.org', folder)

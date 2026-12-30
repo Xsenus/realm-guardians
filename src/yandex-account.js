@@ -1,5 +1,5 @@
 import { Account, bounded } from './account.js'
-import { productIds } from './products.js'
+import { productIds, quantity } from './products.js'
 
 // Dedicated full-store build. The SDK supplies signed objects, the server owns
 // the reserve and progress revision. No fallback to a client-written balance.
@@ -69,6 +69,14 @@ export class YandexAccount extends Account {
   async fulfill(action, receipt, sku) {
     if (!receipt?.signature) throw Error('Missing signed purchase')
     const result = await this.enqueue(() => this.post(action, {receipt:receipt.signature,sku}))
+    if (!Number.isSafeInteger(result.reserve) || result.reserve < 0 ||
+        !Array.isArray(result.owned) || !result.owned.every(id => productIds.includes(id) && !quantity(id)) ||
+        !Array.isArray(result.consume) || !result.consume.every(t => typeof t === 'string' && t.length) ||
+        new Set(result.consume).size !== result.consume.length) throw Error('Invalid inventory')
+    if (action === 'purchase' && (quantity(sku)
+      ? result.consume.length !== 1 || result.owned.length !== 0
+      : result.consume.length !== 0 || result.owned.length !== 1 || result.owned[0] !== sku))
+      throw Error('Order not confirmed')
     this.reserve = result.reserve
     if (action === 'restore') this.owned = new Set(result.owned)
     else for (const id of result.owned) this.owned.add(id)
@@ -110,15 +118,20 @@ export class YandexAccount extends Account {
         return 'repriced'
       }
       if (!this.active || this.conflict) return 'unavailable'
-      const receipt = await this.payments.purchase({id,developerPayload:'rg1.' + this.key})
       try {
+        // A lost SDK reply can follow an actual payment. Reconcile signed
+        // inventory before offering another purchase, even after a rejection.
+        const receipt = await this.payments.purchase({id,developerPayload:'rg1.' + this.key})
         await this.fulfill('purchase', receipt, id)
         return this.pending ? 'pending' : 'ok'
       } catch {
+        if (id === 'no_ads') this.adSafe = false
+        this.available = false
+        this.catalog = []
         this.pending = true
         return 'pending'
       }
-    } catch { return 'unknown' }
+    } catch { return 'unavailable' }
     finally { this.busy = false }
   }
 

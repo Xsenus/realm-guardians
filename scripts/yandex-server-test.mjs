@@ -115,6 +115,37 @@ try {
   assert.equal(inventory.length,0)
   console.log('PASS two Yandex clients: lost response, concurrent top-up and no stale debit')
 
+  const delayed = []
+  let attempts = 0
+  const interrupted = new YandexAccount({
+    getPlayer:async()=>sign('player','interrupted'),
+    getPayments:async()=>({
+      getCatalog:async()=>[{id:pack,priceCurrencyCode:'YAN',priceValue:40,getPriceCurrencyImage:()=>''}],
+      getPurchases:async()=>sign('restore','interrupted',delayed),
+      purchase:async()=>{
+        attempts++
+        delayed.push(receipt())
+        throw Error('SDK response lost after payment')
+      },
+      consumePurchase:async token=>{
+        assert.equal(token,delayed[0].purchaseToken)
+        const row = await post('open',{player:sign('player','interrupted').signature})
+        assert.equal(row.reserve,500)
+        delayed.shift()
+      },
+    }),
+  },base,send)
+  await interrupted.open()
+  assert.equal(await interrupted.buy(pack),'pending')
+  assert.equal(await interrupted.buy(pack),'unavailable')
+  assert.equal(attempts,1)
+  await interrupted.refresh()
+  await interrupted.refresh()
+  assert.equal(interrupted.pending,false)
+  assert.equal(interrupted.reserve,500)
+  assert.equal(delayed.length,0)
+  console.log('PASS lost SDK reply: one purchase, one server credit and two restores')
+
   if (process.argv.includes('--browser')) {
     browser = await launchBrowser()
     const page = await browser.newPage({viewport:{width:390,height:844},hasTouch:true})

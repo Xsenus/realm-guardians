@@ -152,3 +152,48 @@ test('OK cancellation releases the item and a different network cannot supply it
   assert.throws(() => a.apply({network:'vk', paid:true, reserve:100}), /network/)
   assert.equal(a.reserve, 0)
 })
+
+test('VK and OK ignore a delayed balance or network error after a newer restore', async () => {
+  for (const network of ['vk','ok']) {
+    for (const lost of [false,true]) {
+      const { VKAccount } = await import('../src/vk-account.js')
+      const a = new VKAccount({},network+':3:20','fixture',async()=>({}))
+      a.token = 'fixture'
+      const previous = Promise.withResolvers()
+      const state = {network,owned:[],catalog:{reserve_100:1},awaiting:[],reserve:100}
+      a.request = () => previous.promise
+      const stale = a.refresh()
+      a.request = async () => state
+      await a.refresh()
+      if (lost) previous.reject(Error('offline'))
+      else previous.resolve({...state,reserve:0,awaiting:['reserve_100']})
+      await stale
+      assert.equal(a.reserve,100)
+      assert.equal(a.available,true)
+      assert.equal(a.awaiting.size,0)
+    }
+  }
+})
+
+test('VK keeps the order when both the dialog and server reply are lost', async () => {
+  const { VKAccount } = await import('../src/vk-account.js')
+  const a = new VKAccount({},'vk:3:20','fixture',async()=>{ throw Error('offline') })
+  const state = {network:'vk',owned:[],catalog:{reserve_100:1},awaiting:[],reserve:0}
+  a.token = 'fixture'
+  a.player = {}
+  a.apply(state)
+  a.request = async method => {
+    if (method === 'checkout') return {item:'first'}
+    throw Error('offline')
+  }
+  assert.equal(await a.buy('reserve_100'),'pending')
+  assert.equal(await a.buy('reserve_100'),'unavailable')
+  a.request = async (method,body) => {
+    assert.equal(method,'state')
+    assert.equal(body.item,'first')
+    return {...state,paid:true,reserve:100}
+  }
+  assert.equal(await a.refresh(),true)
+  assert.equal(a.reserve,100)
+  assert.equal(a.pending,false)
+})

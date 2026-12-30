@@ -381,12 +381,16 @@ export class VKAccount extends Account {
 
   async refresh() {
     if (!this.token || !this.active || this.retryDebit) return false
+    const item = this.pendingItem
+    const check = Symbol()
+    this.lastCheck = check
     try {
-      const data = await this.request('state', { item: this.pendingItem })
-      if (!this.active) return false
+      const data = await this.request('state', { item })
+      if (!this.active || this.lastCheck !== check || this.pendingItem !== item) return false
       this.apply(data)
       return data.paid === true
     } catch {
+      if (!this.active || this.lastCheck !== check || this.pendingItem !== item) return false
       this.available = false
       this.catalog = []
       return false
@@ -422,6 +426,10 @@ export class VKAccount extends Account {
         if (!this.active) return 'unknown'
         if (await this.refresh()) return 'ok'
         if ((!uncertainOK && receipt?.status !== 'success') || !this.available) break
+      }
+      if (!this.available) {
+        this.pending = true
+        return 'pending'
       }
       if (this.awaiting.has(id)) {
         this.pendingItem = null
