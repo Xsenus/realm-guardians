@@ -52,8 +52,11 @@ def wait_for(label, name, tap=False, package=PACKAGE):
     deadline = time.monotonic() + 55
     labels = []
     dump_retries = 2
+    delay = 0.5
     while time.monotonic() < deadline:
-        time.sleep(2)
+        # Check promptly after a tap, but back off while Android is busy.
+        time.sleep(delay)
+        delay = 2
         # Android can kill the short-lived UI dumper while the app is loading.
         # Only retry the read. Never replay a tap or reuse the preceding XML.
         try:
@@ -91,12 +94,14 @@ def wait_for(label, name, tap=False, package=PACKAGE):
 def run(phase):
     if os.getenv('GITHUB_ACTIONS') != 'true' or adb('emu', 'avd', 'name').splitlines()[0] != b'guardians-ci':
         raise RuntimeError('Use the isolated guardians-ci emulator in Actions')
-    for _ in range(90):
+    started = time.monotonic()
+    while time.monotonic() - started < 180:
         if shell('getprop', 'sys.boot_completed') == '1':
             break
-        time.sleep(2)
+        time.sleep(0.5)
     else:
         raise RuntimeError('Android did not finish booting')
+    print('Android boot complete after adb', phase, round(time.monotonic() - started, 2), flush=True)
     shell('wm', 'dismiss-keyguard')
     shell('settings', 'put', 'secure', 'immersive_mode_confirmations', 'confirmed')
     shell('cmd', 'connectivity', 'airplane-mode', 'enable')

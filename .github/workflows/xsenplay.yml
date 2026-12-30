@@ -49,6 +49,9 @@ jobs:
       contents: read
       id-token: write
     outputs:
+      local: ${{ steps.reuse.outputs.local }}
+      bound_id: ${{ steps.bind.outputs.artifact-id }}
+      bound_digest: ${{ steps.bind.outputs.artifact-digest }}
       reused: ${{ steps.reuse.outputs.ready }}
       digest: ${{ steps.reuse.outputs.digest }}
       source: ${{ steps.reuse.outputs.source }}
@@ -368,6 +371,9 @@ jobs:
                               attempt=env['GITHUB_RUN_ATTEMPT'], files={k:m['files'][k] for k in web})
               (dest/'candidate.json').write_text(json.dumps(envelope), 'utf8')
               with open(env['GITHUB_OUTPUT'], 'a') as out:
+                  if cached:
+                      binding = dict(origin=origin, manifest=hashlib.sha256(json.dumps(envelope).encode()).hexdigest())
+                      print('local='+json.dumps(binding), file=out)
                   print('source='+m['version'], 'digest='+web_hash, 'ready=true', sep='\n', file=out)
               print(f'Verified main {run}/{attempt} artifact {a["id"]} web {web_hash}')
               with open(env['GITHUB_STEP_SUMMARY'], 'a') as out:
@@ -377,6 +383,7 @@ jobs:
           if not select():
               print('No reusable candidate for this commit. Running the full build.')
       - name: Bind verified web files to this dispatch
+        id: bind
         if: steps.reuse.outputs.ready == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -746,6 +753,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           XSP_GAME: guardians
           XSP_PLAN: ${{ (needs.queue.outputs.plan || needs.plan.outputs.plan || needs.plan_backup.outputs.plan || needs.plan_last.outputs.plan) }}
+          XSP_LOCAL: ${{ needs.queue.outputs.local }}
+          XSP_BOUND_ID: ${{ needs.queue.outputs.bound_id }}
+          XSP_BOUND_DIGEST: ${{ needs.queue.outputs.bound_digest }}
           XSP_RELEASE: ${{ needs.mark.outputs.release_id }}
         shell: python
         run: |
@@ -807,29 +817,38 @@ jobs:
               return result
 
           def current():
-              require(api("git/ref/heads/main")["object"]["sha"] == sha,"main has changed")
-              if live:
-                  release = api("releases/"+str(int(env["XSP_RELEASE"] if auto else event["release"]["id"])))
+              # Parallel reads only. Keep the final branch lookup and all writes in order.
+              if not live:
+                  require(api("git/ref/heads/main")["object"]["sha"] == sha,"main has changed")
+                  return
+              from concurrent.futures import ThreadPoolExecutor
+              with ThreadPoolExecutor(max_workers=4) as pool:
+                  refcheck = pool.submit(api, "git/ref/heads/main")
+                  published = pool.submit(api, "releases/"+str(int(env["XSP_RELEASE"] if auto else event["release"]["id"])))
+                  tagged = pool.submit(api, "git/ref/tags/"+tag)
+                  builds = pool.submit(api, "actions/workflows/xsenplay.yml/runs?head_sha="+sha+"&event=push&per_page=100")
+                  require(refcheck.result()["object"]["sha"] == sha,"main has changed")
+                  release = published.result()
                   publisher = release["author"]["login"]=="github-actions[bot]" if auto else str(release["author"]["id"])=="21234953"
                   require(publisher and release["tag_name"] == tag
                           and release["published_at"] and not (release["draft"] or release["prerelease"]), "Release unavailable")
-                  target = api("git/ref/tags/"+tag)["object"]
+                  target = tagged.result()["object"]
                   if target["type"]=="tag":
                       target=api("git/tags/"+target["sha"])["object"]
                   require(target["type"]=="commit" and target["sha"]==sha, "Tag changed")
-                  runs = api("actions/workflows/xsenplay.yml/runs?head_sha="+sha+"&event=push&per_page=100")["workflow_runs"]
+                  runs = builds.result()["workflow_runs"]
                   require(any(r["conclusion"]=="success" and r["head_sha"]==sha and r["head_branch"]=="main"
                               for r in runs), "Wait for a successful main build before releasing")
-                  # Publishing a new tag can start the tag checks at the same time.
-                  until=time.monotonic()+360
-                  while True:
-                      jobs=required_checks()
-                      if all(c["status"]=="completed" for c in jobs) or time.monotonic()>=until:
-                          break
-                      time.sleep(12)
-                  require(all(c["conclusion"] in ("success","skipped","neutral") for c in jobs),
+              # A tag build can appear while the parallel metadata reads are in flight.
+              # Always obtain a fresh verdict once the release and tag have been checked.
+              jobs = required_checks()
+              until=time.monotonic()+360
+              while not all(c["status"]=="completed" for c in jobs) and time.monotonic()<until:
+                  time.sleep(12)
+                  jobs=required_checks()
+              require(all(c["conclusion"] in ("success","skipped","neutral") for c in jobs),
                       "Other checks are pending or failed")
-                  require(api("git/ref/heads/main")["object"]["sha"] == sha,"main has changed")
+              require(api("git/ref/heads/main")["object"]["sha"] == sha,"main has changed")
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self,*args):
                   return None
@@ -911,17 +930,83 @@ jobs:
                   "Unknown delivery event")
           current()
           label=f"xsenplay-{game}-{sha}-{attempt}"
-          items=api("actions/runs/"+run+"/artifacts?per_page=100")["artifacts"]
+          listing=api("actions/runs/"+run+"/artifacts?per_page=100")
+          items=listing["artifacts"]
+          require(listing["total_count"]==len(items),"Incomplete dispatch list")
           items=[a for a in items if a["name"]==label and not a["expired"]]
           require(len(items)==1,"Re-run all jobs to produce a fresh artifact")
           a=items[0]
           require(0<a["size_in_bytes"]<550*1024**2 and str(a["workflow_run"]["id"])==run
                   and a["workflow_run"]["head_sha"]==sha,"Artifact identity")
-          bundle=api("actions/artifacts/"+str(a["id"])+"/zip",True)
-          require("sha256:"+digest(bundle)==a["digest"],"Artifact checksum")
-          with zipfile.ZipFile(BytesIO(bundle)) as z:
+          # A dispatch keeps its own GitHub artifact for audit and failover. Only the
+          # already verified main ZIP crosses the local socket. Never share a writable path.
+          def local_dispatch(bound):
+              import socket, struct
+              receipt = env.get('XSP_LOCAL')
+              if manual or env.get('RUNNER_ENVIRONMENT') != 'self-hosted' or not receipt:
+                  return None
+              if not env.get('XSP_BOUND_ID') or not env.get('XSP_BOUND_DIGEST'):
+                  return None
+              require(str(bound['id']) == env['XSP_BOUND_ID'] and
+                      bound['digest'] == 'sha256:'+env['XSP_BOUND_DIGEST'].removeprefix('sha256:'),
+                      'Dispatch artifact changed')
+              data = json.loads(receipt)
+              src = data['origin']
+              try:
+                  a = api('actions/artifacts/'+str(int(src['artifact'])))
+              except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+                  # The main copy can expire after our per-dispatch copy was uploaded.
+                  # Discard the local shortcut. The bound GitHub ZIP is still verified below.
+                  print('Main metadata unavailable. Checking the dispatch archive instead.')
+                  return None
+              size = a['size_in_bytes']
+              require(a['id'] == src['artifact'] and a['digest'] == src['digest']
+                      and str(a['workflow_run']['id']) == src['run'] and a['workflow_run']['head_sha'] == sha
+                      and re.fullmatch('sha256:[a-f0-9]{64}', a['digest']), 'Main artifact changed')
+              if a['expired'] or not 0 < size <= 80*1024**2:
+                  return None
+              key = digest(json.dumps([repo,game,sha,src['run'],src['attempt'],a['id'],a['digest'],size]).encode())
+              try:
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                      peer.settimeout(4)
+                      peer.connect('/xsen-web-cache.sock')
+                      peer.sendall(struct.pack('!c32s32sQ',b'R',bytes.fromhex(key),bytes.fromhex(a['digest'][7:]),size))
+                      if peer.recv(1) != b'1':
+                          return None
+                      raw = BytesIO()
+                      while raw.tell() < size:
+                          block = peer.recv(min(262144, size-raw.tell()))
+                          if not block:
+                              return None
+                          raw.write(block)
+              except OSError:
+                  return None
+              if 'sha256:'+digest(raw.getbuffer()) != a['digest']:
+                  return None
+              # Bind the exact candidate prepared by the queue to this run and attempt.
+              with zipfile.ZipFile(raw) as z:
+                  m = json.loads(z.read('candidate.json'))
+                  require(m['event']=='push' and m['run']==src['run'] and m['attempt']==src['attempt']
+                          and 'publication' not in m and m['tag'] is None, 'Wrong main provenance')
+                  web = ['site.zip','web.zip'] if game == 'guardians' else ['web.zip']
+                  envelope = dict(m, origin=src, event=env['GITHUB_EVENT_NAME'], run=run, attempt=attempt,
+                                  files={k:m['files'][k] for k in web})
+                  require(digest(json.dumps(envelope).encode()) == data['manifest'], 'Dispatch manifest mismatch')
+              return raw, envelope
+
+          started = time.monotonic()
+          direct = local_dispatch(a)
+          if direct is None:
+              bundle=api("actions/artifacts/"+str(a["id"])+"/zip",True)
+              require(len(bundle)==a["size_in_bytes"] and "sha256:"+digest(bundle)==a["digest"],"Artifact checksum")
+              stream, prepared = BytesIO(bundle), None
+          else:
+              stream, prepared = direct
+          print('XsenPlay channel source', 'VPS' if direct else 'GitHub', 'artifact', a['id'],
+                'seconds', round(time.monotonic()-started,3))
+          with zipfile.ZipFile(stream) as z:
               require(len(z.infolist())<=6 and z.getinfo("candidate.json").file_size<=16384,"Invalid package")
-              manifest=json.loads(z.read("candidate.json"))
+              manifest=prepared if direct else json.loads(z.read("candidate.json"))
               require(manifest["repository"]==repo and manifest["game"]==game and manifest["commit"]==sha
                       and manifest["run"]==run and manifest["attempt"]==attempt and manifest["tag"]==(tag if manual else None)
                       and manifest["event"]==env["GITHUB_EVENT_NAME"] and manifest["production"] is False,
@@ -942,7 +1027,9 @@ jobs:
                           require(digest(data)==manifest["files"][name],"Client checksum")
                           target.writestr(name,data)
           current()
+          t0=time.monotonic()
           status=send("receive",payload.getvalue())
+          print('XsenPlay receiver seconds',round(time.monotonic()-t0,3))
           require(status.get("game")==game and status.get("sha")==sha,"Incorrect delivery receipt")
           print("XsenPlay",game,status["phase"],status["version"])
           if live:
