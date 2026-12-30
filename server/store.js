@@ -26,10 +26,15 @@ export async function transaction(pool, work) {
     db.release()
   }
 }
+// Both providers can settle an order once its signed quote has been bound.
+// The player key namespaces the app, network and test/live scope.
+const awaitingQuote = `paid_at IS NULL AND order_id IS NOT NULL
+  AND created_at > now() - interval '90 minutes'`
 export async function state(db, user, item = null) {
   const { rows: [row] } = await db.query(
     "SELECT p.reserve, ARRAY(SELECT sku FROM guardians.orders WHERE player=p.player AND paid_at IS NOT NULL " +
     "AND refunded_at IS NULL AND sku IN ('no_ads','royal_treasury','campaign_pass','tower_pass')) AS owned, " +
+    `ARRAY(SELECT DISTINCT sku FROM guardians.orders WHERE player=p.player AND ${awaitingQuote} ORDER BY sku) AS awaiting, ` +
     'EXISTS (SELECT 1 FROM guardians.orders WHERE player=p.player AND item=$2 AND paid_at IS NOT NULL ' +
     'AND refunded_at IS NULL) AS paid FROM guardians.players p WHERE player=$1', [user.player, item])
   requireThat(row, 401)
@@ -85,6 +90,7 @@ export async function checkout(pool, config, user, { sku, price }) {
     await db.query('SELECT player FROM guardians.players WHERE player=$1 FOR UPDATE', [user.player])
     const existing = await state(db, user)
     requireThat(!existing.owned.includes(sku), 422)
+    requireThat(!existing.awaiting?.includes(sku), 423)
     requireThat(!quantity(sku) || existing.reserve >= 0, 422)
     const recent = await db.query("SELECT 1 FROM guardians.orders WHERE player=$1 AND created_at>now()-interval '1 minute' LIMIT 15", [user.player])
     requireThat(recent.rowCount < 15, 429)
@@ -135,6 +141,14 @@ export async function callback(pool, config, body) {
     }
     if (info) {
       requireThat(!order.paid_at, 400, 20)
+      if (!order.order_id) {
+        // Two tabs may both have received an item before either dialog opened.
+        await db.query('SELECT player FROM guardians.players WHERE player=$1 FOR UPDATE', [player])
+        const other = await db.query(`SELECT 1 FROM guardians.orders WHERE player=$1 AND sku=$2
+          AND ((${awaitingQuote}) OR ($3 AND paid_at IS NOT NULL AND refunded_at IS NULL)) LIMIT 1`,
+          [player, sku, !quantity(sku)])
+        requireThat(!other.rowCount, 400, 20)
+      }
       await db.query('UPDATE guardians.orders SET order_id=$2 WHERE id=$1', [id, quoteId])
       return { response: { title: titles[sku], price, item_id: ok ? order.item : sku } }
     }

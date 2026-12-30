@@ -14,6 +14,7 @@
     "start:vk": "node server/start.js",
     "offline": "vite build && node scripts/bundle.mjs",
     "yandex": "vite build --mode yandex && python3 scripts/yandex.py && vite build --mode yandex-ads && python3 scripts/yandex.py --ads-only",
+    "yandex:server": "vite build --mode yandex-server && python3 scripts/yandex.py --server",
     "test:yandex": "node scripts/sdk-test.mjs && node scripts/money-test.mjs && node scripts/language-test.mjs",
     "package": "npm run offline && npm run yandex && npm run vk && npm run guide && python3 scripts/package.py",
     "guide": "node scripts/guide.mjs && node scripts/guide-test.mjs",

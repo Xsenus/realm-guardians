@@ -30,6 +30,12 @@ def check(name):
 project=check('Project')
 kit=check('Yandex')
 deploy=check('VK-Deploy')
+assert 'server/yandex.js' in deploy.namelist()
+assert {'server/yandex.js','src/yandex-account.js','scripts/yandex-server-test.mjs','test/yandex-account.test.js','test/yandex-signature.test.js'} <= set(project.namelist())
+for archive in (kit, project):
+    assert not any(Path(name).name in {'game-server.zip', 'game-server-review.zip'} for name in archive.namelist())
+for name in ('game-server.zip', 'game-server-review.zip'):
+    assert not Path('release', name).exists(), 'Move server candidates outside release before packaging'
 assets=check('VK-Media')
 assert {'server/auth.js','server/rustore.js','server/rustore-docs.js','server/schema.sql','server/start.js','src/products.js','build/vk/index.html'} <= set(deploy.namelist())
 assert 'scripts/test-vk-local.ps1' not in deploy.namelist()
@@ -60,7 +66,7 @@ assert 'docs/publishing/accounts.md' in chapters
 assert 'docs/publishing/xsenplay.md' in chapters and chapters <= set(project.namelist())
 assert {'docs/publishing/kit.md', 'docs/publishing/rustore.md'} <= chapters
 assert {'docs/publishing/inventory.tsv', 'scripts/publication.py'} <= set(project.namelist())
-for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py',
+for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py', 'scripts/rustore_listing.py', 'scripts/rustore_apk.py', 'test/test_rustore_apk.py',
                  'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
                  'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',
                  'android/app/src/offline/java/ru/xsenus/realmguardians/StoreBridge.java',

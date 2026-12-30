@@ -1,3 +1,4 @@
+import { yandexRequest } from './yandex.js'
 import { createIdentity, webOrigin } from './identity.js'
 import { checkoutService } from './checkout.js'
 import { androidShop } from './rustore.js'
@@ -91,6 +92,21 @@ export function gameServer(pool, config) {
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     try {
+      if (path.startsWith('/api/yandex/')) {
+        const channel = config.yandex
+        requireThat(channel && channel.origin && channel.origin === req.headers.origin,403)
+        res.setHeader('Access-Control-Allow-Origin',channel.origin)
+        res.setHeader('Vary','Origin')
+        if (req.method === 'OPTIONS') {
+          res.setHeader('Access-Control-Allow-Methods','POST')
+          res.setHeader('Access-Control-Allow-Headers','Content-Type')
+          res.statusCode = 204
+          return res.end()
+        }
+        requireThat(req.method === 'POST' && !req.headers.cookie,405)
+        const result = await yandexRequest(pool,channel,path.slice('/api/yandex/'.length),await readBody(req,false))
+        return res.end(JSON.stringify(result))
+      }
       if (['/api/vk/notice','/api/vk/privacy','/api/vk/terms'].includes(path)) {
         requireThat(req.method === 'GET' || req.method === 'HEAD',405)
         if (path === '/api/vk/notice') return res.end(JSON.stringify(notice(config)))

@@ -87,6 +87,7 @@ async function launch(build, state, viewport = { width: 1280, height: 720 }) {
   await p.exposeFunction('server', (operation, value) => {
     if (operation === 'read') return structuredClone(state.cloud)
     if (operation === 'write') {
+      if (state.failDebit && value.data.guardiansWallet && value.data.guardiansProgress) throw Error('offline')
       if (!value.flush) errors.push('unconfirmed write')
       Object.assign(state.cloud, structuredClone(value.data))
       return
@@ -283,6 +284,25 @@ try {
   await p.close()
   console.log('PASS · level 10 win, statistics, chapter unlock and cross-build cloud profile on mobile')
 
+  const interrupted = shop()
+  interrupted.cloud.guardiansWallet = { gold: 100, receipts: [] }
+  interrupted.failDebit = true
+  p = await launch(full, interrupted)
+  await open(p)
+  await click(p, '#withdraw')
+  await p.locator('#resync').waitFor()
+  assert.equal(await p.locator('#withdraw, .market .x').count(), 0)
+  assert.ok(await p.locator('#resync').evaluate(el => el === document.activeElement))
+  await p.keyboard.press('Escape')
+  assert.ok(await p.isVisible('#resync'))
+  interrupted.cloud.guardiansWallet.gold = 600
+  interrupted.failDebit = false
+  await p.locator('#resync').click()
+  await p.waitForSelector('#marketBtn', { state:'visible' })
+  await open(p)
+  assert.equal(await p.textContent('#reserve'), '600')
+  await p.close()
+
   const adsOnly = shop()
   const battle = new Game(0)
   battle.start()
@@ -297,7 +317,7 @@ try {
   await p.waitForSelector('.dialog.lost')
   assert.ok(!(await logs(p)).includes('interstitial'))
   await click(p, '.lost [data-action="0"]')
-  assert.ok((await logs(p)).includes('interstitial'))
+  assert.ok(!(await logs(p)).includes('interstitial'))
   await click(p, '#pause')
   await p.locator('.pause').getByText('Бонусы', { exact: true }).click()
   assert.equal(await p.locator('.product,#restore').count(), 0)
@@ -310,7 +330,7 @@ try {
   await p.close()
   assert.deepEqual(errors, [])
   console.log(
-    'PASS · ads-only game, interstitial after result, rewarded ad from pause, zero payment requests, mobile layouts',
+    'PASS · ads-only game, no delayed interstitial after result, rewarded ad from pause, zero payment requests, mobile layouts',
   )
 } finally {
   await browser.close()

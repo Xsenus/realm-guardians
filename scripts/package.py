@@ -145,7 +145,7 @@ for link in links:
 
 # Keep source exports usable outside a Git checkout. Only include source
 # modules one level deep and the explicit documentation/release artifacts.
-backend = ['server/' + name for name in ('auth.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'rustore-docs.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf', 'vk-privacy.js', 'nginx-limits.conf')]
+backend = ['server/' + name for name in ('auth.js', 'yandex.js', 'http.js', 'web.js', 'identity.js', 'checkout.js', 'receipts.js', 'robokassa.js', 'rustore.js', 'rustore-docs.js', 'start.js', 'store.js', 'schema.sql', 'grants.sql', 'nginx.conf', 'vk-privacy.js', 'nginx-limits.conf')]
 entries = ['.oxlintrc.json', '.gitignore', '.gitattributes', '.github/workflows/check.yml',
            '.github/workflows/xsenplay.yml', '.github/workflows/xsenplay-health.yml', '.github/xsenplay/release.json', '.github/xsenplay/stage.py', 'AGENTS.md',
            'README.md', 'index.html', 'package.json', 'package-lock.json', 'vite.config.js',

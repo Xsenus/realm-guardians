@@ -16,7 +16,7 @@ function takeSlot(calls, limit) {
   calls.push(now)
 }
 
-async function bounded(request) {
+export async function bounded(request) {
   let timer
   try {
     return await Promise.race([
@@ -280,7 +280,7 @@ export class Account {
   }
 
   async withdraw(profile) {
-    if (!this.commerce || !this.player || !this.active || this.busy || this.reserve < 100 || !profile.battle)
+    if (!this.commerce || !this.player || !this.active || this.busy || this.retryDebit || this.reserve < 100 || !profile.battle)
       return false
     this.busy = true
     this.withdrawing = true
@@ -291,22 +291,19 @@ export class Account {
       this.queued = null
       this.priority = false
       return await this.enqueue(async () => {
-        // After a failed flush, getData() can still expose a locally
-        // debited wallet. Retry that exact balance, never subtract twice.
-        if (!this.retryDebit) {
-          const data = await this.readPlayerData(this.player, [WALLET])
-          const next = wallet(data[WALLET])
-          this.reserve = next.gold
-          if (next.gold < 100) return false
-          next.gold -= 100
-          this.retryDebit = next
-        }
-        const next = this.retryDebit
+        const data = await this.readPlayerData(this.player, [WALLET])
+        const next = wallet(data[WALLET])
+        this.reserve = next.gold
+        if (next.gold < 100) return false
+        next.gold -= 100
         const battle = {
           ...profile.battle,
           gold: profile.battle.gold + 100,
           reinforcements: (profile.battle.reinforcements ?? 0) + 100,
         }
+        // A failed flush leaves the SDK cache ambiguous. Never replay a wallet
+        // snapshot in this session, even if getData returns that same snapshot.
+        this.retryDebit = { reloadOnly: true }
         await this.write({ [WALLET]: next, [PROFILE]: { ...profile, battle } })
         this.retryDebit = null
         this.reserve = next.gold

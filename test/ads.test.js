@@ -242,3 +242,16 @@ test('banner API failures do not interrupt play or expose a rejected promise', a
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(pauses, [])
 })
+
+test('disabling interstitials prevents even a late SDK request but keeps rewarded video', async t => {
+  const tick = clock(t)
+  const calls = []
+  const ads = createAds({
+    showFullscreenAdv({callbacks}) { calls.push('auto'); callbacks.onClose() },
+    showRewardedVideo({callbacks}) { callbacks.onRewarded(); callbacks.onClose() },
+  }, () => {}, { interstitials: false })
+  tick(91000)
+  await ads.interstitial()
+  assert.equal(await ads.rewarded(() => calls.push('reward')), true)
+  assert.deepEqual(calls, ['reward'])
+})

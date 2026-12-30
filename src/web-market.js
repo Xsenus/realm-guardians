@@ -1,4 +1,4 @@
-import { icon } from './icons'
+import { icon } from './icons.js'
 import { passRubles, towerRubles } from './products.js'
 
 const provider = a => a.robo ? 'Robokassa' : 'ЮKassa'

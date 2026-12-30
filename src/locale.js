@@ -1,7 +1,7 @@
 // Maps, towers and music are named while their modules load. Resolve the portal
 // language once, before any of those modules (or the HUD) can be evaluated.
 const mode = import.meta.env?.MODE
-const onYandex = mode === 'yandex' || mode === 'yandex-ads'
+const onYandex = mode === 'yandex' || mode === 'yandex-ads' || mode === 'yandex-server'
 // Download in parallel with the client. Do not initialize a late SDK after
 // the player has chosen to continue without a cloud account.
 async function connect() {
