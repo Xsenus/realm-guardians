@@ -124,9 +124,31 @@ jobs:
           repo = os.environ['GITHUB_REPOSITORY']
           current = int(os.environ['GITHUB_RUN_ID'])
           workflow = 'actions/workflows/xsenplay.yml/runs'
+          # Preserve source-before-destination ordering for runs on older branches.
+          # The isolated worker can reuse one TLS connection across these GETs.
+          import http.client
+          client = None
+          if os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted':
+              client = http.client.HTTPSConnection('127.0.0.1', 3128, timeout=20)
+              client.set_tunnel('api.github.com',443)
+
           def read(path):
-              return json.loads(subprocess.check_output(
-                  ['gh','api','--method','GET','repos/'+repo+'/'+path], timeout=20))
+              if client is None:
+                  return json.loads(subprocess.check_output(
+                      ['gh','api','--method','GET','repos/'+repo+'/'+path], timeout=20))
+              headers = {'User-Agent':'XsenPlay-release', 'Accept':'application/vnd.github+json',
+                         'Authorization':'Bearer '+os.environ['GH_TOKEN']}
+              for attempt in range(2):
+                  try:
+                      client.request('GET','/repos/'+repo+'/'+path,headers=headers)
+                      response = client.getresponse()
+                      if response.status != 200:
+                          raise SystemExit(f'GitHub queue request failed (HTTP {response.status})')
+                      return json.loads(response.read())
+                  except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError):
+                      client.close()
+                      if attempt:
+                          raise
 
           def active_runs():
               # Query active states across commits, including old entries beyond the first history page.
