@@ -500,7 +500,7 @@ jobs:
       !cancelled() && needs.queue.outputs.reused != 'true' &&
       ((github.event_name != 'workflow_dispatch' && github.event_name != 'release') || needs.queue.result == 'success') &&
       github.repository == 'Xsenus/realm-guardians' && !github.event.deleted && (github.event_name != 'release' || (startsWith(github.ref, 'refs/tags/xsenplay-v') && !github.event.release.prerelease && github.event.release.author.id == 21234953))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Xsenus/realm-guardians' && github.actor == github.triggering_actor && ((github.actor_id == '21234953' && github.actor == 'Xsenus') || (github.actor_id == '251302129' && github.actor == 'yuliagrozovenko')) && vars.XSEN_MAIN_RUNNER == 'enabled' && 'xp-main-guardians' || 'ubuntu-24.04' }}
     timeout-minutes: 35
     outputs:
       digest: ${{ steps.collect.outputs.digest }}
@@ -512,16 +512,20 @@ jobs:
       NEW_TAG: ${{ github.event.created }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        if: runner.environment != 'self-hosted'
         with:
           fetch-depth: ${{ github.ref_type == 'tag' && '0' || '1' }}
           persist-credentials: false
       - name: Check revision and version
+        if: runner.environment != 'self-hosted'
         run: python3 -I -B .github/xsenplay/stage.py check
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        if: runner.environment != 'self-hosted'
         with:
           node-version: '24'
           package-manager-cache: false
       - name: Test and rebuild native channels
+        if: runner.environment != 'self-hosted'
         shell: bash
         run: |
           set -euo pipefail
@@ -532,7 +536,16 @@ jobs:
           git diff --exit-code HEAD -- .github README.md package.json package-lock.json release/vk-game.zip
       - name: Validate and collect only client files
         id: collect
-        run: python3 -I -B .github/xsenplay/stage.py collect --out "$RUNNER_TEMP/candidate"
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$RUNNER_ENVIRONMENT" == self-hosted ]]; then
+            # Build and check this exact main revision in a clean environment
+            # with no runner registration, release access or signing keys.
+            python3 -IB /main-client.py
+          else
+            python3 -I -B .github/xsenplay/stage.py collect --out "$RUNNER_TEMP/candidate"
+          fi
       - name: Keep a reviewable candidate
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -554,7 +567,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Xsenus/realm-guardians' && github.actor == github.triggering_actor && ((github.actor_id == '21234953' && github.actor == 'Xsenus') || (github.actor_id == '251302129' && github.actor == 'yuliagrozovenko')) && vars.XSEN_MAIN_RUNNER == 'enabled' && 'xp-main-guardians' || 'ubuntu-24.04' }}
     timeout-minutes: 6
     outputs:
       retry: ${{ steps.preview.outputs.retry }}
