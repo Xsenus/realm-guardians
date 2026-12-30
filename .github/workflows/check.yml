@@ -242,15 +242,24 @@ jobs:
           echo "JAVA_HOME=${JAVA_HOME_21_X64:?JDK 21 is required}" >> "$GITHUB_ENV"
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
-          sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
       - name: Launch the installed APK offline on Android 15
         timeout-minutes: 15
         run: |
           sdk="$ANDROID_HOME"
           export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
           image='system-images;android-35;google_apis;x86_64'
-          sdkmanager --sdk_root="$sdk" "$image" emulator > "$RUNNER_TEMP/sdk-install.log" || { tail -c 1600 "$RUNNER_TEMP/sdk-install.log"; exit 1; }
+          # Android's image and the host graphics tools are independent.
+          # Wait for both installations before opening the AVD or using Mesa.
+          started=$SECONDS
+          (
+            sudo apt-get update -qq && sudo apt-get install -y ffmpeg xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+          ) > "$RUNNER_TEMP/graphics-install.log" 2>&1 &
+          graphics=$!
+          sdk_status=0
+          sdkmanager --sdk_root="$sdk" "$image" emulator > "$RUNNER_TEMP/sdk-install.log" 2>&1 || sdk_status=$?
+          wait "$graphics" || { tail -c 1600 "$RUNNER_TEMP/graphics-install.log"; exit 1; }
+          if ((sdk_status)); then tail -c 1600 "$RUNNER_TEMP/sdk-install.log"; exit "$sdk_status"; fi
+          echo "Android image and host tools ready in $((SECONDS-started)) s"
           # Recent command-line tools may default to a different AVD root than the emulator.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME" test-results/android
@@ -274,6 +283,7 @@ jobs:
               opts=(-gpu "$gpu" -feature -Vulkan)
               if [[ "$phase" == play ]]; then opts+=(-wipe-data); fi
               log="$RUNNER_TEMP/avd-$phase-$gpu.log"
+              echo "Starting Android cold boot $phase ($gpu)"
               emulator @guardians-ci -port 5580 -no-window -no-snapshot -no-boot-anim -no-audio "${opts[@]}" -camera-back none -camera-front none > "$log" 2>&1 &
               pid=$!
               for i in {1..60}; do
