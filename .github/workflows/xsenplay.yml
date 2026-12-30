@@ -155,19 +155,24 @@ jobs:
 
           def active_runs():
               # Query active states across commits, including old entries beyond the first history page.
-              retries = iter((3, 8, 15))
+              # Keep the 26 s total sleep budget. Re-read a transient count/list
+              # mismatch quickly without trusting partial or previously cached data.
+              retries = iter((0.25, 0.75, 1.5, 3.5, 7, 13))
               for state in ('requested','queued','pending','waiting','in_progress'):
                   # GitHub can update the count and the list at different times during startup.
                   while True:
                       page = read(workflow+'?status='+state+'&per_page=100')
                       rows = page['workflow_runs']
                       count = page['total_count']
-                      if isinstance(rows,list) and type(count) is int and len(rows)==count:
+                      if (isinstance(rows,list) and type(count) is int and len(rows)==count
+                              and all(type(row.get('id')) is int for row in rows)
+                              and len({row['id'] for row in rows})==count):
                           break
                       print(f'Queue {state}: expected {count!r} runs, got {len(rows)}. Snapshot incomplete.', flush=True)
                       delay = next(retries, None)
                       if delay is None:
                           raise SystemExit('Incomplete XsenPlay queue. Check Actions and retry.')
+                      print(f'Reading {state} again in {delay} s', flush=True)
                       time.sleep(delay)
                   for row in rows:
                       if row['id'] != current and row['event'] in ('workflow_dispatch','release'):
@@ -233,9 +238,11 @@ jobs:
                       return
               raise SystemExit(f'Another XsenPlay run needs attention: https://github.com/{repo}/actions/runs/{number}')
 
+          started = time.monotonic()
           for number in sorted(set(active_runs())):
               inspect(int(number))
           print('XsenPlay queue checked. No competing delivery found.')
+          print(f'Fresh queue check took {time.monotonic()-started:.3f} s')
 
       - name: Verify the successful main artifact
         id: reuse

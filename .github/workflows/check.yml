@@ -71,15 +71,6 @@ jobs:
             if [[ -z "$tool" ]]; then echo "Android command-line tools missing in $sdk_root" >&2; exit 1; fi
             "$tool" --sdk_root="$sdk_root" 'platforms;android-36' 'build-tools;36.0.0'
           fi
-      - name: Verify offline Android web bundle
-        run: |
-          npm run android:sync
-          npm run test:android
-          ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
-          npm run test:android:smoke
-        env:
-          REQUIRE_ANDROID_BUILD: '1'
-          CHROMIUM: bundled
       - name: Cache Gradle dependencies and wrapper
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -87,17 +78,40 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: gradle-linux-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+      - name: Restore offline Gradle task outputs
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: rg-tasks-v1-offline-Linux-jdk21-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/app/src/main/java/**', 'package-lock.json') }}
       - name: Build Android APK and unsigned AAB
-        working-directory: android
         shell: bash
         run: |
-          build() { bash ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease; }
-          if ! build 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
-            grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log" || exit 1
+          set -euo pipefail
+          npm run android:sync
+          REQUIRE_ANDROID_BUILD=1 npm run test:android
+          # Gradle consumes the synchronized copy. Chromium reads build/android only.
+          # Join both tasks before any signature, checksum or upload step.
+          start=$SECONDS
+          (
+            ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+            CHROMIUM=bundled npm run test:android:smoke
+            echo "Android browser checks passed in $((SECONDS-start)) s"
+          ) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          build() { (cd android && bash ./gradlew --no-daemon --max-workers=2 --build-cache :app:assembleDebug :app:bundleRelease); }
+          status=0
+          build 2>&1 | tee "$RUNNER_TEMP/gradle.log" || status=$?
+          if ((status)) && grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log"; then
             echo "Dependency repository rate limited the build. Retrying once in 60 seconds."
             sleep 60
-            build
+            status=0
+            build || status=$?
           fi
+          echo "Android Gradle exit $status in $((SECONDS-start)) s"
+          web=0
+          wait "$browser" || web=$?
+          cat "$RUNNER_TEMP/browser.log"
+          if ((status || web)); then echo "Gradle=$status browser=$web" >&2; exit 1; fi
       - name: Verify APK and package RuStore review kit
         run: |
           sudo apt-get update -qq
@@ -156,8 +170,6 @@ jobs:
             if [[ -z "$tool" ]]; then echo "Android command-line tools missing in $sdk_root" >&2; exit 1; fi
             "$tool" --sdk_root="$sdk_root" 'platforms;android-36' 'build-tools;36.0.0'
           fi
-      - name: Prepare browser for the isolated commerce checks
-        run: ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
       - name: Cache Gradle dependencies and wrapper
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -165,18 +177,40 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: gradle-linux-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
+      - name: Restore demo Gradle task outputs
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: rg-tasks-v1-demo-Linux-jdk21-${{ hashFiles('android/**/*.gradle', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/app/src/main/java/**', 'package-lock.json') }}
       - name: Build isolated Android commerce demo
         shell: bash
         run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          set -euo pipefail
           npm run android:shop
-          CHROMIUM=bundled npm run test:android:shop
-          build_demo() { (cd android && bash ./gradlew --no-daemon --max-workers=2 -PrgChannel=demo :app:assembleDebug); }
-          if ! build_demo 2>&1 | tee "$RUNNER_TEMP/demo.log"; then
-            grep -q 'Received status code 429' "$RUNNER_TEMP/demo.log" || exit 1
+          # Gradle consumes the synchronized copy. Chromium reads build/android only.
+          # Join both tasks before any signature, checksum or upload step.
+          start=$SECONDS
+          (
+            ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+            CHROMIUM=bundled npm run test:android:shop
+            echo "Android browser checks passed in $((SECONDS-start)) s"
+          ) > "$RUNNER_TEMP/browser.log" 2>&1 &
+          browser=$!
+          build() { (cd android && bash ./gradlew --no-daemon --max-workers=2 --build-cache -PrgChannel=demo :app:assembleDebug); }
+          status=0
+          build 2>&1 | tee "$RUNNER_TEMP/gradle.log" || status=$?
+          if ((status)) && grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log"; then
+            echo "Dependency repository rate limited the build. Retrying once in 60 seconds."
             sleep 60
-            build_demo
+            status=0
+            build || status=$?
           fi
+          echo "Android Gradle exit $status in $((SECONDS-start)) s"
+          web=0
+          wait "$browser" || web=$?
+          cat "$RUNNER_TEMP/browser.log"
+          if ((status || web)); then echo "Gradle=$status browser=$web" >&2; exit 1; fi
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo.badging"
