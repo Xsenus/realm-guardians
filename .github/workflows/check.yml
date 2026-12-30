@@ -279,27 +279,60 @@ jobs:
       - name: Launch the installed APK offline on Android 15
         timeout-minutes: 15
         run: |
+          set -euo pipefail
           sdk="$ANDROID_HOME"
           export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
           image='system-images;android-35;google_apis;x86_64'
-          # Android's image and the host graphics tools are independent.
-          # Wait for both installations before opening the AVD or using Mesa.
           started=$SECONDS
+          # Do not spend minutes installing dependencies on a host without KVM.
+          if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+          [[ -r /dev/kvm && -w /dev/kvm ]]
+          # Prefer the runner's installed tools. Try the local package index first.
+          # Bound both network paths separately so a stuck mirror is diagnosable.
           (
-            sudo apt-get update -qq && sudo apt-get install -y ffmpeg xvfb libgl1-mesa-dri libegl-mesa0 mesa-utils
+            packages=()
+            for pair in ffmpeg:ffmpeg Xvfb:xvfb glxinfo:mesa-utils; do
+              command -v "${pair%%:*}" >/dev/null || packages+=("${pair#*:}")
+            done
+            for lib in libgl1-mesa-dri libegl-mesa0; do
+              dpkg-query -W -f='${Status}' "$lib" 2>/dev/null | grep -qx 'install ok installed' || packages+=("$lib")
+            done
+            if (( ${#packages[@]} )); then
+              opts=(-o Acquire::Retries=1 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15)
+              if ! sudo timeout -k 10s 90s apt-get "${opts[@]}" install --no-install-recommends -y "${packages[@]}"; then
+                sudo timeout -k 10s 100s apt-get "${opts[@]}" update -qq
+                sudo timeout -k 10s 100s apt-get "${opts[@]}" install --no-install-recommends -y "${packages[@]}"
+              fi
+            fi
+            ffmpeg -version >/dev/null
+            command -v Xvfb glxinfo >/dev/null
+            echo "Android host tools ready in $((SECONDS-started)) s"
           ) > "$RUNNER_TEMP/graphics-install.log" 2>&1 &
           graphics=$!
-          sdk_status=0
-          sdkmanager --sdk_root="$sdk" "$image" emulator > "$RUNNER_TEMP/sdk-install.log" 2>&1 || sdk_status=$?
-          wait "$graphics" || { tail -c 1600 "$RUNNER_TEMP/graphics-install.log"; exit 1; }
-          if ((sdk_status)); then tail -c 1600 "$RUNNER_TEMP/sdk-install.log"; exit "$sdk_status"; fi
-          echo "Android image and host tools ready in $((SECONDS-started)) s"
-          # Recent command-line tools may default to a different AVD root than the emulator.
+          # Keep the exact API, ABI and Google APIs flavour. No shared AVD or user data.
+          system="$sdk/system-images/android-35/google_apis/x86_64"
+          packages=()
+          if [[ ! -s "$system/system.img" || ! -s "$system/package.xml" ]]; then packages+=("$image"); fi
+          if [[ ! -x "$sdk/emulator/emulator" || ! -s "$sdk/emulator/package.xml" ]]; then packages+=(emulator); fi
+          if (( ${#packages[@]} )); then
+            sdk_status=0
+            timeout -k 10s 240s sdkmanager --sdk_root="$sdk" "${packages[@]}" > "$RUNNER_TEMP/sdk-install.log" 2>&1 || sdk_status=$?
+            if ((sdk_status)); then
+              echo "::error::Android SDK installation failed after $((SECONDS-started)) s (exit $sdk_status)"
+              tail -c 1600 "$RUNNER_TEMP/sdk-install.log"
+              exit "$sdk_status"
+            fi
+          fi
+          echo "Android SDK ready in $((SECONDS-started)) s"
+          # AVD creation and adb startup need only the SDK. Overlap the remaining graphics setup.
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
           mkdir -p "$ANDROID_AVD_HOME" test-results/android
-          echo no | avdmanager create avd --name guardians-ci --package "$image" --device pixel_2
+          echo no | timeout 45s avdmanager create avd --name guardians-ci --package "$image" --device pixel_2
           emulator -list-avds | grep -Fx guardians-ci
           adb start-server
+          wait "$graphics" || { echo "::error::Android host tools unavailable"; tail -c 1600 "$RUNNER_TEMP/graphics-install.log"; exit 1; }
+          tail -n 1 "$RUNNER_TEMP/graphics-install.log"
+          echo "Android image and host tools ready in $((SECONDS-started)) s"
           # Render through Mesa directly. The ANGLE/Vulkan translation in
           # headless emulators can repeat 254px tiles of WebView content.
           export DISPLAY=:98 LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe
@@ -314,7 +347,7 @@ jobs:
             for gpu in host swiftshader; do
               # A runner may re-create the KVM device between cold boots.
               if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
-              opts=(-gpu "$gpu" -feature -Vulkan)
+              opts=(-accel on -gpu "$gpu" -feature -Vulkan)
               if [[ "$phase" == play ]]; then opts+=(-wipe-data); fi
               log="$RUNNER_TEMP/avd-$phase-$gpu.log"
               echo "Starting Android cold boot $phase ($gpu)"
@@ -327,6 +360,7 @@ jobs:
               if python3 scripts/android-device.py "$phase"; then
                 adb -s emulator-5580 emu kill
                 wait "$pid" || true
+                echo "Android $phase phase ready in $((SECONDS-started)) s from start"
                 break
               fi
               grep -E 'ERROR|WARNING|FATAL|PANIC|acceleration status|Graphics Adapter' "$log" | tail -30 || true
