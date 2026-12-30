@@ -128,22 +128,27 @@ jobs:
               return json.loads(subprocess.check_output(
                   ['gh','api','--method','GET','repos/'+repo+'/'+path], timeout=20))
 
+          def read_queue(state):
+              # Do not accept a truncated or transiently inconsistent snapshot.
+              for delay in (3, 8, 15, None):
+                  page = read(workflow+'?status='+state+'&per_page=100')
+                  rows = page['workflow_runs']
+                  count = page['total_count']
+                  if isinstance(rows,list) and type(count) is int and len(rows)==count:
+                      return rows
+                  print(f'Queue {state}: expected {count!r} runs, got {len(rows)}. Snapshot incomplete.', flush=True)
+                  if delay is None:
+                      raise SystemExit('Incomplete XsenPlay queue. Check Actions and retry.')
+                  time.sleep(delay)
+
           def active_runs():
-              # Query active states across commits, including old entries beyond the first history page.
-              retries = iter((3, 8, 15))
-              for state in ('requested','queued','pending','waiting','in_progress'):
-                  # GitHub can update the count and the list at different times during startup.
-                  while True:
-                      page = read(workflow+'?status='+state+'&per_page=100')
-                      rows = page['workflow_runs']
-                      count = page['total_count']
-                      if isinstance(rows,list) and type(count) is int and len(rows)==count:
-                          break
-                      print(f'Queue {state}: expected {count!r} runs, got {len(rows)}. Snapshot incomplete.', flush=True)
-                      delay = next(retries, None)
-                      if delay is None:
-                          raise SystemExit('Incomplete XsenPlay queue. Check Actions and retry.')
-                      time.sleep(delay)
+              from concurrent.futures import ThreadPoolExecutor
+              # The release lock spans the workflow. Read the waiting states together,
+              # then check in-progress runs last to catch work that just started.
+              with ThreadPoolExecutor(max_workers=4) as pool:
+                  pages = list(pool.map(read_queue, ('requested','queued','pending','waiting')))
+              pages.append(read_queue('in_progress'))
+              for rows in pages:
                   for row in rows:
                       if row['id'] != current and row['event'] in ('workflow_dispatch','release'):
                           yield row['id']
