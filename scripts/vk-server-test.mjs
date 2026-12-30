@@ -84,6 +84,7 @@ async function checkOK(session,live=false) {
   let reserve = 0
   for (const [index,[sku,price]] of Object.entries(state.catalog).entries()) {
     const {item} = await api('checkout',{sku,price},token)
+    const duplicate = index === 0 ? await api('checkout',{sku,price},token) : null
     const info = {...orderData(item,index+100),site:'OK',notification_type:live ? 'get_item' : 'get_item_test'}
     const data = okData(item,price,1000+index)
     await okNotify(data,1001)
@@ -106,6 +107,11 @@ async function checkOK(session,live=false) {
     assert.equal((await api('state',{item},token)).paid,false)
     assert.equal(response.price,price)
     assert.equal(response.item_id,item)
+    if (duplicate) {
+      assert.deepEqual((await session('ok')).state.awaiting,[sku])
+      await api('checkout',{sku,price},token,423)
+      assert.ok((await notify({...native,item:duplicate.item})).error.critical)
+    }
     assert.ok((await notify({...vkChange(info,response),notification_type:live ? 'order_status_change' : 'order_status_change_test'})).error)
     await okNotify(data,104,live ? secret : okSecret)
     if (live) await okNotify({...data,application_key:'OTHERAPPLICATION'},1001)
@@ -123,6 +129,7 @@ async function checkOK(session,live=false) {
       await api('checkout',{sku,price},token,422)
     }
     const resumed = (await session('ok')).state
+    assert.deepEqual(resumed.awaiting,[])
     assert.equal(resumed.reserve,reserve)
     assert.deepEqual(resumed.owned.sort(),owned.slice().sort())
     assert.deepEqual((await session('vk')).state,vk)
@@ -192,6 +199,7 @@ async function run() {
   await api('checkout', product, guest.token, 403)
   await api('checkout', { ...product, price: 1 }, token, 409)
   const { item } = await api('checkout', product, token)
+  const secondTab = await api('checkout', product, token)
   const info = orderData(item, 1)
   const charge = change(info, product.sku, product.price)
   assert.ok((await notify({...info,order_id:''})).error.critical)
@@ -201,6 +209,10 @@ async function run() {
     { ...info, receiver_id:'222' }, { ...info, app_id: '1' }, { ...info, vk_client:'ok' }, charge]) {
     assert.ok((await notify(invalid)).error.critical)
   }
+  assert.equal((await notify(info)).response.price, 4)
+  assert.deepEqual((await session()).state.awaiting, [product.sku])
+  assert.ok((await notify(orderData(secondTab.item, 19))).error.critical)
+  await api('checkout', product, token, 423)
   assert.equal((await notify(info)).response.price, 4)
   for (const invalid of [{ ...charge, item_price:'1' }, { ...charge, item_id:'no_ads' },
     { ...charge, order_id:'9' }, { ...charge, status:'paid' }, { ...charge, notification_type:'order_status_change' }]) {
@@ -281,7 +293,7 @@ async function run() {
     assert.ok((await notify({...charge,user_id:uid,receiver_id:uid})).error.critical)
     assert.ok((await notify({...charge,notification_type:'order_status_change'})).error.critical)
     assert.ok((await notify({...charge,item_price:String(price+1)})).error.critical)
-    assert.deepEqual(await again(),before)
+    assert.deepEqual(await again(),{...before,awaiting:[sku]})
     const replies = await Promise.all([notify(charge),notify(charge)])
     assert.equal(replies[0].response?.order_id,100+index)
     assert.ok(Number.isSafeInteger(replies[0].response.app_order_id))
@@ -593,6 +605,15 @@ async function browserTest(session) {
       assert.ok(await page.locator('.card.locked').count() > 0)
       await click(page, '[data-buy=reserve_500]')
       assert.equal(await page.textContent('#reserve'), '0')
+      {
+        await page.reload()
+        if (network === 'vk') await acceptVK(page)
+        await ready(page)
+        await click(page, '.home .primary')
+        await click(page, '#marketBtn')
+        assert.equal(await page.locator('[data-buy=reserve_500]').count(),0)
+        assert.match(await page.textContent('.notice'), /Ожидаем подтверждение/)
+      }
       await waiting()
       await click(page, '#restore')
       assert.equal(await page.textContent('#reserve'), '500')

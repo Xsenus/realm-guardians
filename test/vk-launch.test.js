@@ -100,3 +100,55 @@ test('millisecond timestamps require signed OK parameters and the same ten-minut
     valid.replace('vk_ok_app_id=1', 'vk_ok_app_id=2'),
   ]) assert.throws(() => openSession(config, launch), { status: 401 })
 })
+
+async function okShop(order, check) {
+  const { VKAccount } = await import('../src/vk-account.js')
+  const account = new VKAccount({}, 'ok:3:20', 'fixture', order)
+  const state = { network: 'ok', reserve: 0, owned: [], catalog: { reserve_100: 7 }, paid: false }
+  account.player = {}
+  account.token = 'fixture'
+  account.apply(state)
+  account.request = async (method, body) => {
+    if (method === 'checkout') {
+      assert.deepEqual(body, { sku: 'reserve_100', price: 7 })
+      return { item: 'test-order' }
+    }
+    assert.equal(method, 'state')
+    assert.equal(body.item, 'test-order')
+    return { ...state, ...check() }
+  }
+  return account
+}
+
+test('OK reconciles a delayed callback without a success status or another payment', async () => {
+  let polls = 0
+  const a = await okShop(async () => ({}), () => ++polls === 1 ? {} : { paid: true, reserve: 100 })
+  assert.equal(await a.buy('reserve_100'), 'ok')
+  assert.equal(polls, 2)
+  assert.equal(a.pending, false)
+  assert.equal(a.reserve, 100)
+})
+
+test('OK lost dialog and offline state keep the original item until restore', async () => {
+  let online = false
+  const a = await okShop(async () => { throw Error('timeout') }, () => {
+    if (!online) throw Error('offline')
+    return { paid: true, reserve: 100 }
+  })
+  assert.equal(await a.buy('reserve_100'), 'pending')
+  assert.equal(a.pending, true)
+  assert.equal(await a.buy('reserve_100'), 'unavailable')
+  assert.equal(a.reserve, 0)
+  online = true
+  assert.equal(await a.refresh(), true)
+  assert.equal(a.reserve, 100)
+  assert.equal(a.pendingItem, null)
+})
+
+test('OK cancellation releases the item and a different network cannot supply its balance', async () => {
+  const a = await okShop(async () => ({ status: 'cancel' }), () => ({}))
+  assert.equal(await a.buy('reserve_100'), 'cancelled')
+  assert.equal(a.pending, false)
+  assert.throws(() => a.apply({network:'vk', paid:true, reserve:100}), /network/)
+  assert.equal(a.reserve, 0)
+})

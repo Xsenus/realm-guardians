@@ -158,3 +158,14 @@ BEGIN
     RETURN true;
 END $$;
 REVOKE ALL ON FUNCTION guardians.erase_vk_profile(text,uuid) FROM PUBLIC;
+
+-- Only the signed Yandex channel uses this ledger. A token may be credited
+-- once per application even if the SDK retries it from a different device.
+CREATE TABLE IF NOT EXISTS guardians.yandex_receipts (
+    app text NOT NULL,
+    receipt_hash text NOT NULL,
+    player text NOT NULL REFERENCES guardians.players(player),
+    sku text NOT NULL CHECK (sku IN ('reserve_100','reserve_500','reserve_1500','reserve_4000')),
+    credited_at timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (app, receipt_hash)
+);

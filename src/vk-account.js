@@ -176,7 +176,8 @@ export class VKAccount extends Account {
   constructor(sdk, uid, launch, order) {
     super(sdk, false, { yandex: false })
     this.order = order
-    this.network = uid.startsWith('ok:') ? 'Одноклассники' : 'ВКонтакте'
+    this.client = uid.startsWith('ok:') ? 'ok' : 'vk'
+    this.network = this.client === 'ok' ? 'Одноклассники' : 'ВКонтакте'
     this.adSafe = !launch
     if (sdk.vkEmbedded) {
       this.launchedAt = Number(new URLSearchParams(launch).get('vk_ts')) * 1000
@@ -255,7 +256,7 @@ export class VKAccount extends Account {
         }
       })
     }
-    this.commerce = Boolean(this.catalog.length || this.reserve || this.owned.size)
+    this.commerce = Boolean(this.catalog.length || this.reserve || this.owned.size || this.awaiting?.size)
     return profile
   }
 
@@ -354,14 +355,22 @@ export class VKAccount extends Account {
   }
 
   apply(state) {
+    if (state.network !== this.client) throw Error('Unexpected game network')
     this.sandbox = state.sandbox
     this.refundReview = state.reserve < 0
     this.reserve = Math.max(0, state.reserve)
     this.owned = new Set(state.owned)
     this.adSafe = true
     this.available = true
-    this.pending = Boolean(this.pendingItem && !state.paid)
-    if (state.paid) this.pendingItem = null
+    this.awaiting = new Set(state.awaiting ?? [])
+    this.pending = Boolean(this.pendingItem && state.paid !== true)
+    if (Array.isArray(state.awaiting) && !this.busy) {
+      // After an explicit refresh use the server's active quotes, including
+      // expiration and transactions completed in another game window.
+      this.pending = false
+      this.pendingItem = null
+    }
+    if (state.paid === true) this.pendingItem = null
     this.catalog = !this.order ? [] : productIds
       .filter((id) => Number.isSafeInteger(state.catalog[id]) && state.catalog[id] > 0 &&
         (state.reserve >= 0 || !quantity(id)))
@@ -376,7 +385,7 @@ export class VKAccount extends Account {
       const data = await this.request('state', { item: this.pendingItem })
       if (!this.active) return false
       this.apply(data)
-      return data.paid
+      return data.paid === true
     } catch {
       this.available = false
       this.catalog = []
@@ -386,7 +395,7 @@ export class VKAccount extends Account {
 
   async buy(id) {
     const product = this.catalog.find((p) => p.id === id)
-    if (!product || !this.active || !this.player || !this.available || this.owned.has(id) ||
+    if (!product || this.awaiting?.has(id) || !this.active || !this.player || !this.available || this.owned.has(id) ||
         this.busy || this.retryDebit || this.pending) return 'unavailable'
     this.busy = true
     try {
@@ -396,6 +405,7 @@ export class VKAccount extends Account {
         item = data.item
       } catch (error) {
         await this.refresh()
+        if (error.status === 423) return 'pending'
         return error.status === 409 ? 'repriced' : 'unavailable'
       }
       if (!this.active) return 'unavailable'
@@ -403,13 +413,22 @@ export class VKAccount extends Account {
       try {
         receipt = await this.order(item)
       } catch { /* The callback may still arrive after the dialog is closed. */ }
+      // OK can close the dialog without a VK-style success status. Only
+      // confirmation for this item on our server proves delivery.
+      const uncertainOK = this.client === 'ok' && receipt?.status !== 'cancel'
       this.pendingItem = item
       for (let attempt = 0; attempt < 4; attempt++) {
         if (attempt) await new Promise((resolve) => setTimeout(resolve, 650 * attempt))
+        if (!this.active) return 'unknown'
         if (await this.refresh()) return 'ok'
-        if (receipt?.status !== 'success' || !this.available) break
+        if ((!uncertainOK && receipt?.status !== 'success') || !this.available) break
       }
-      if (receipt?.status !== 'success') {
+      if (this.awaiting.has(id)) {
+        this.pendingItem = null
+        this.pending = false
+        return 'pending'
+      }
+      if (!uncertainOK && receipt?.status !== 'success') {
         this.pendingItem = null
         this.pending = false
         return receipt ? 'cancelled' : 'unknown'

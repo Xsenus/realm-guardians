@@ -163,6 +163,7 @@ try {
     })
     assert.ok((await page.locator('#top').boundingBox()).y >= 31)
     assert.match(await page.textContent('.home .primary'), /Играть/)
+    assert.match(await page.innerText('.home'), /Защитите замок · 6 волн/)
     assert.ok(await page.locator('#hud').evaluate(el => el.inert))
     for (const [name, view] of [['Кампания','campaign'], ['Башни','atlas'], ['Профиль','cabinet'],
       ['Магазин','market'], ['Звук','mixer'], ['Как играть','help']]) {

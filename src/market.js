@@ -39,7 +39,7 @@ export function canWatch(account) {
 export function hasMarket(account) {
   return (
     account.android || account.web || canWatch(account) ||
-    account.reserve > 0 ||
+    account.reserve > 0 || account.awaiting?.size ||
     account.catalog.length > 0 ||
     (account.commerce && account.sdk && (!account.available || account.pending))
   )
@@ -54,6 +54,22 @@ export function drawMarket(element, account, game, message, action) {
     'Без рекламы в игре', 'Навсегда отключает показы. Бонус перед волной доступен без просмотра ролика.',
   ] } : details
   const androidTools = () => account.decorate(element, catalogue, action, () => drawMarket(element,account,game,'',action))
+  if (account.serverProfile && account.conflict) {
+    element.innerHTML = `<p role="alert">${tr(
+      'Данные профиля изменились или не подтверждены. Перезагрузите игру, чтобы сверить прогресс и покупки.',
+      'Profile data changed or could not be verified. Reload to check progress and purchases.',
+    )}</p><button id="resync" class="button primary">${tr('Перезагрузить игру', 'Reload game')}</button>`
+    element.querySelector('#resync').onclick = () => action('resync')
+    return
+  }
+  if (account.retryDebit?.reloadOnly) {
+    element.innerHTML = `<p role="alert">${tr(
+      'Результат перевода неизвестен. Сохранение приостановлено. Перезагрузите игру и проверьте резерв и монеты в бою перед новым переводом.',
+      'Transfer status unknown. Saving is paused. Reload and check both your reserve and battle balance before another transfer.',
+    )}</p><button id="resync" class="button primary">${tr('Перезагрузить игру', 'Reload game')}</button>`
+    element.querySelector('#resync').onclick = () => action('resync')
+    return
+  }
   if (account.retryDebit) {
     element.innerHTML = `<p>${tr('Сервер не подтвердил перевод. Сохранение временно приостановлено. Повторите тот же перевод или перезагрузите игру для проверки баланса.', 'The server has not confirmed the transfer. Saving is paused. Retry the same transfer or reload to check your balance.')}</p>
       <div class="market-actions"><button id="withdraw" class="button primary">${tr('Повторить перевод', 'Retry transfer')}</button>
@@ -88,7 +104,7 @@ export function drawMarket(element, account, game, message, action) {
       const { id } = product
       const [name, description] = catalogue[id]
       const owned = account.owned.has(id)
-      const pending = !account.android && (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending
+      const pending = account.awaiting?.has(id) || (!account.android && (import.meta.env.MODE === 'vk' || quantity(id)) && account.pending)
       return `<article class="product ${owned ? 'purchased' : ''}">
       ${id === 'campaign_pass' || id === 'tower_pass'
         ? '<div class="passArt">' + icon(id === 'tower_pass' ? 'tower' : 'map') + '</div>'
@@ -104,12 +120,14 @@ export function drawMarket(element, account, game, message, action) {
     </article>`
     })
     .join('')
-  const retry = account.commerce && (products || !account.available || account.pending || account.reserve)
+  const retry = account.commerce && (products || !account.available || account.pending || account.awaiting?.size || account.reserve)
   const notice =
     message ||
     (account.android && !account.available ? 'Для загрузки цен и восстановления покупок нужен интернет. Кампания работает без сети.' :
     account.commerce && !account.android && !account.player
       ? tr('Облако недоступно. Для проверки покупок перезагрузите игру.', 'Cloud unavailable. Reload to check purchases.')
+      : account.awaiting?.size
+        ? 'Ожидаем подтверждение оплаты. Не платите повторно. Нажмите «Восстановить покупки» для проверки.'
       : account.pending
         ? tr('Завершите выдачу кнопкой «Восстановить покупки».', 'Select Restore purchases to claim your items.')
         : account.commerce && !account.available

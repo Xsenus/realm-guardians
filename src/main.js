@@ -175,7 +175,7 @@ function profile() {
 function persist(urgent = false) {
   if (!game || !account?.active || account.demo || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
-  if (import.meta.env.MODE === 'vk' && account.player) data.serverRevision = account.revision
+  if ((import.meta.env.MODE === 'vk' || account.serverProfile) && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
     data.unverified = true
     data.baseTime = account.baseTime
@@ -279,7 +279,7 @@ async function trade(id, receipt) {
     } else if (id === 'restore') {
       await account.refresh()
       message =
-        account.available && !account.pending
+        account.available && !account.pending && !account.awaiting?.size
           ? tr('Покупки проверены.', 'Purchases checked.')
           : tr('Проверка не завершена. Повторите позже.', 'Could not verify purchases. Try again later.')
     } else {
@@ -291,7 +291,9 @@ async function trade(id, receipt) {
             ? tr('Казна открыта. Добавлено 100 монет.', 'Treasury unlocked. Added 100 coins.')
             : id === 'campaign_pass' ? tr('Все 100 карт открыты.', 'All 100 maps unlocked.')
               : id === 'tower_pass' ? tr('Все 20 башен и их улучшения открыты.', 'All 20 towers and their upgrades unlocked.') : tr('Реклама в игре отключена.', 'In-game ads disabled.'),
-        pending: tr('Для завершения нажмите «Восстановить покупки».', 'Select Restore purchases to finish.'),
+        pending: account.client === 'ok' || account.client === 'vk'
+          ? 'Платёж пока не подтверждён. Не платите повторно. Нажмите «Восстановить покупки» для проверки.'
+          : tr('Для завершения нажмите «Восстановить покупки».', 'Select Restore purchases to finish.'),
         repriced: tr('Цена изменилась. Проверьте новую стоимость перед покупкой.', 'The price changed. Check the new price before buying.'),
         unavailable: tr('Товар временно недоступен.', 'This item is temporarily unavailable.'),
         cancelled: tr('Оплата не подтверждена. Если деньги списались, восстановите покупки.', 'Payment not confirmed. If you were charged, restore your purchases.'),
@@ -326,12 +328,16 @@ async function trade(id, receipt) {
       if (cash) persist()
       dialog.querySelector('h2').textContent = marketTitle(account)
       drawMarket($('#offers'), account, game, message, trade)
+      if (account.retryDebit?.reloadOnly) {
+        dialog.querySelector('.x')?.remove()
+        $('#resync').focus()
+      }
       const sheet = dialog.querySelector('.sheet')
       if (message) {
         const notice = sheet.querySelector('.notice')
         if (notice) notice.scrollIntoView({ block: 'nearest' })
       }
-      dialog.querySelector('.x').focus({ preventScroll: true })
+      dialog.querySelector('.x')?.focus({ preventScroll: true })
     }
   }
 }
@@ -972,7 +978,7 @@ function dismiss() {
   canvas.focus({ preventScroll: true })
 }
 function backModal() {
-  if (marketBusy || changingLevel) return
+  if (marketBusy || changingLevel || (mode === 'market' && account.retryDebit?.reloadOnly)) return
   if (mode === 'home') return
   if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
   if (mode === 'promo') return endEvent()
@@ -1049,12 +1055,15 @@ function mainMenu() {
   const { completed, total } = summary(records, stars)
   const position = wave ? tr('Волна ', 'Wave ') + Math.min(wave + Number(game.phase === 'ready'), level.waves) +
     tr(' из ', ' of ') + level.waves : tr('Карта ', 'Map ') + (level.index + 1)
+  const objective = training && !resume
+    ? tr('Защитите замок · 6 волн', 'Defend the castle · 6 waves')
+    : position + ' · ' + level.name
   const label = resume ? tr('Продолжить бой', 'Resume battle') : completed ? tr('Продолжить', 'Continue') : tr('Играть', 'Play')
   show('home', `${tr('Стражи', 'Wardens of')} <em>${tr('рубежа', 'the Frontier')}</em>`,
     `${shield} <span>${tr('Карты', 'Maps')} ${completed} / 100</span> ${star} <span>${total} / 300</span>`,
     '<div class="homeSave" id="homeSave"></div>' +
-      (platform.sdk?.vkEmbedded ? `<div class="homeMap">${position} · ${level.name}</div>` : ''), [
-      [platform.sdk?.vkEmbedded ? label : `<span>${label}<small>${position} · ${level.name}</small></span>`, 'play', dismiss, true],
+      (platform.sdk?.vkEmbedded ? `<div class="homeMap">${objective}</div>` : ''), [
+      [platform.sdk?.vkEmbedded ? label : `<span>${label}<small>${objective}</small></span>`, 'play', dismiss, true],
       [tr('Кампания', 'Campaign'), 'map', campaign],
       [tr('Башни', 'Towers'), 'tower', atlas],
       [tr('Профиль', 'Profile'), 'person', openProfile],
@@ -1448,12 +1457,18 @@ async function boot() {
     })
   }
   const sdk = platform.sdk
-  ads = createAds(sdk?.adv, platform.block)
+  ads = createAds(sdk?.adv, platform.block, {
+    // The portal cannot cancel an already requested late interstitial.
+    interstitials: !['yandex', 'yandex-ads', 'yandex-server'].includes(import.meta.env.MODE),
+  })
   if (sdk?.vkEmbedded) sdk.closeProfile = () => {
     ads.setDisabled(true)
     platform.block('deleted',true)
   }
-  account = import.meta.env.MODE === 'vk' || (androidGame && sdk?.createAccount) ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
+  if (import.meta.env.MODE === 'yandex-server') {
+    const { YandexAccount } = await import('./yandex-account.js')
+    account = new YandexAccount(sdk, import.meta.env.RG_YANDEX_API_ORIGIN)
+  } else account = import.meta.env.MODE === 'vk' || (androidGame && sdk?.createAccount) ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
   if (sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED, () => {
       account.active = false
@@ -1470,12 +1485,12 @@ async function boot() {
     let local
     try {
       local = JSON.parse(localStorage.getItem(account.storageKey))
-      if (import.meta.env.MODE === 'vk' && remote && local && local.serverRevision < account.revision) {
+      if ((import.meta.env.MODE === 'vk' || account.serverProfile) && remote && local && local.serverRevision < account.revision) {
         // Keep completed stars and records but prefer the battle committed on the server.
         local.time = 0
       }
       // Only the first player can import progress from the old, unscoped version.
-      if (import.meta.env.MODE !== 'vk' && !local && !remote && !localStorage.getItem('guardians-imported')) {
+      if (!account.serverProfile && import.meta.env.MODE !== 'vk' && !local && !remote && !localStorage.getItem('guardians-imported')) {
         local = { stars, records, battle: readLocal(saveKey) }
       }
       if (import.meta.env.MODE !== 'vk') localStorage.setItem('guardians-imported', '1')

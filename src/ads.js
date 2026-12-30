@@ -2,7 +2,7 @@ import { tr } from './locale.js'
 const INTERVAL = 90_000
 const OPEN_TIMEOUT = 12_000
 
-export function createAds(adv, block) {
+export function createAds(adv, block, { interstitials = true } = {}) {
   let disabled = false
   let busy = false
   let nextInterstitial = Date.now() + INTERVAL
@@ -111,7 +111,7 @@ export function createAds(adv, block) {
   async function interstitial() {
     // This action leaves the results screen, even if no ad is eligible.
     banner(false)
-    if (Date.now() >= nextInterstitial) await fullscreen('showFullscreenAdv')
+    if (interstitials && Date.now() >= nextInterstitial) await fullscreen('showFullscreenAdv')
   }
 
   banner(false)

@@ -529,3 +529,45 @@ test('the server-backed adapter skips the Yandex cloud quotas', async () => {
   await a.write(data)
   assert.equal(saved, data)
 })
+
+for (const committed of [false, true]) test('ambiguous withdrawal cannot erase a second device purchase, committed=' + committed, async () => {
+  const s = shop()
+  s.server[walletKey] = { gold: 100, receipts: [] }
+  const first = await s.open()
+  const p = profile(4)
+  s.beforeCommit = data => {
+    if (committed) Object.assign(s.server, structuredClone(data))
+    throw Error('Lost response')
+  }
+  await assert.rejects(first.withdraw(p), /Lost response/)
+  delete s.beforeCommit
+  const second = await s.open()
+  assert.equal(await second.buy(pack), 'ok')
+  const afterPurchase = structuredClone(s.server)
+  assert.equal(await first.withdraw(p), false)
+  first.schedule(profile(10), true)
+  await drain()
+  assert.deepEqual(s.server, afterPurchase)
+  assert.equal(first.retryDebit.reloadOnly, true)
+  const fresh = await s.open()
+  assert.equal(fresh.reserve, committed ? 500 : 600)
+  if (!committed) assert.equal(await fresh.withdraw(p), true)
+  assert.equal(s.server[walletKey].gold, 500)
+  assert.equal(s.server[walletKey].receipts.length, 1)
+  assert.equal(s.server[profileKey].battle.gold, p.battle.gold + 100)
+})
+
+test('uncertain Yandex balance offers reload only, without retry or another order', async () => {
+  const { drawMarket } = await import('../src/market.js')
+  const button = {}
+  const element = {querySelector(selector) {
+    assert.equal(selector, '#resync')
+    return button
+  }}
+  const actions = []
+  drawMarket(element, {retryDebit: {reloadOnly:true}}, {}, '', action => actions.push(action))
+  assert.doesNotMatch(element.innerHTML, /withdraw|data-buy/)
+  assert.match(element.innerHTML, /role="alert"/)
+  button.onclick()
+  assert.deepEqual(actions, ['resync'])
+})

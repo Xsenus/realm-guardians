@@ -9,3 +9,4 @@ GRANT SELECT, INSERT ON guardians.web_identities TO :"app_role";
 GRANT SELECT, INSERT, DELETE ON guardians.web_sessions TO :"app_role";
 GRANT SELECT, INSERT, UPDATE ON guardians.web_orders TO :"app_role";
 GRANT USAGE ON ALL SEQUENCES IN SCHEMA guardians TO :"app_role";
+GRANT SELECT, INSERT ON guardians.yandex_receipts TO :"app_role";
