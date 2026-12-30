@@ -84,17 +84,62 @@ jobs:
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: gradle-linux-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
-      - name: Build Android APK and unsigned AAB
-        working-directory: android
+      - name: Build offline APK and AAB alongside isolated Android commerce demo
         shell: bash
         run: |
-          build() { bash ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease; }
-          if ! build 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
-            grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log" || exit 1
-            echo "Dependency repository rate limited the build. Retrying once in 60 seconds."
-            sleep 60
-            build
+          # Both builders must finish successfully before either APK is used.
+          demo="$RUNNER_TEMP/demo-src"
+          mkdir -p "$demo" "$RUNNER_TEMP/demo-gradle/caches"
+          git archive HEAD | tar -x -C "$demo"
+          # Copy restored dependencies before either Gradle process can change them.
+          if [[ -d "$HOME/.gradle/caches/modules-2" ]]; then
+            cp -a "$HOME/.gradle/caches/modules-2" "$RUNNER_TEMP/demo-gradle/caches/"
           fi
+          if [[ -d "$HOME/.gradle/wrapper/dists" ]]; then
+            mkdir -p "$RUNNER_TEMP/demo-gradle/wrapper"
+            cp -a "$HOME/.gradle/wrapper/dists" "$RUNNER_TEMP/demo-gradle/wrapper/"
+          fi
+          (
+            set -euo pipefail
+            cd "$demo"
+            export GRADLE_USER_HOME="$RUNNER_TEMP/demo-gradle"
+            export ANDROID_USER_HOME="$RUNNER_TEMP/demo-android"
+            mkdir -p "$ANDROID_USER_HOME"
+            npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+            apk=android/app/build/outputs/apk/debug/app-debug.apk
+            npm run android:shop
+            CHROMIUM=bundled npm run test:android:shop
+            build_demo() { (cd android && bash ./gradlew --no-daemon --max-workers=2 -PrgChannel=demo :app:assembleDebug); }
+            if ! build_demo 2>&1 | tee "$RUNNER_TEMP/demo.log"; then
+              grep -q 'Received status code 429' "$RUNNER_TEMP/demo.log" || exit 1
+              sleep 60
+              build_demo
+            fi
+            tools="$ANDROID_HOME/build-tools/36.0.0"
+            "$tools/apksigner" verify "$apk"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo.badging"
+            grep -F "name='ru.xsenus.realmguardians.demo' versionCode='20501'" "$RUNNER_TEMP/demo.badging"
+            grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/demo.badging"
+            if grep -E 'permission\.(AD_ID|BILLING)' "$RUNNER_TEMP/demo.badging"; then exit 1; fi
+            cp "$apk" "$RUNNER_TEMP/Guardians-demo.apk"
+          ) &
+          demo_pid=$!
+          (
+            set -euo pipefail
+            cd android
+            build() { bash ./gradlew --no-daemon --max-workers=2 :app:assembleDebug :app:bundleRelease; }
+            if ! build 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              grep -q 'Received status code 429' "$RUNNER_TEMP/gradle.log" || exit 1
+              echo "Dependency repository rate limited the build. Retrying once in 60 seconds."
+              sleep 60
+              build
+            fi
+          ) &
+          offline_pid=$!
+          status=0
+          wait "$offline_pid" || status=1
+          wait "$demo_pid" || status=1
+          exit "$status"
       - name: Verify APK and package RuStore review kit
         run: |
           sudo apt-get update -qq
@@ -116,27 +161,6 @@ jobs:
             release/Realm-Guardians-RuStore-*.zip
           if-no-files-found: error
           retention-days: 14
-      - name: Build isolated Android commerce demo
-        shell: bash
-        run: |
-          apk=android/app/build/outputs/apk/debug/app-debug.apk
-          cp "$apk" "$RUNNER_TEMP/offline.apk"
-          npm run android:shop
-          CHROMIUM=bundled npm run test:android:shop
-          build_demo() { (cd android && bash ./gradlew --no-daemon --max-workers=2 -PrgChannel=demo :app:assembleDebug); }
-          if ! build_demo 2>&1 | tee "$RUNNER_TEMP/demo.log"; then
-            grep -q 'Received status code 429' "$RUNNER_TEMP/demo.log" || exit 1
-            sleep 60
-            build_demo
-          fi
-          tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" verify "$apk"
-          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/demo.badging"
-          grep -F "name='ru.xsenus.realmguardians.demo' versionCode='20501'" "$RUNNER_TEMP/demo.badging"
-          grep -F 'android.permission.INTERNET' "$RUNNER_TEMP/demo.badging"
-          if grep -E 'permission\.(AD_ID|BILLING)' "$RUNNER_TEMP/demo.badging"; then exit 1; fi
-          cp "$apk" "$RUNNER_TEMP/Guardians-demo.apk"
-          cp "$RUNNER_TEMP/offline.apk" "$apk"
       - name: Preserve demo APK separately
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

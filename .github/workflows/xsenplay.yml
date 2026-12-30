@@ -265,6 +265,36 @@ jobs:
               with source:
                   return hashlib.file_digest(source, 'sha256').hexdigest()
 
+          # Only the immutable main ZIP is cached. Metadata always comes from GitHub.
+          def local_copy(operation, raw, a, run, attempt):
+              import socket, struct
+              size = a['size_in_bytes']
+              if env.get('RUNNER_ENVIRONMENT') != 'self-hosted' or not 0 < size <= 80*1024**2:
+                  return False
+              key = hashlib.sha256(json.dumps([repo,game,sha,run,attempt,a['id'],a['digest'],size]).encode()).digest()
+              try:
+                  with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+                      peer.settimeout(4)
+                      peer.connect('/xsen-web-cache.sock')
+                      peer.sendall(struct.pack('!c32s32sQ',operation,key,bytes.fromhex(a['digest'][7:]),size))
+                      if operation == b'W':
+                          raw.seek(0)
+                          for block in iter(lambda: raw.read(262144), b''):
+                              peer.sendall(block)
+                          return peer.recv(1) == b'1'
+                      if peer.recv(1) != b'1':
+                          return False
+                      while raw.tell() < size:
+                          block = peer.recv(min(262144, size-raw.tell()))
+                          if not block:
+                              return False
+                          raw.write(block)
+                  raw.seek(0)
+                  return 'sha256:'+hashlib.file_digest(raw,'sha256').hexdigest() == a['digest']
+              except OSError:
+                  return False
+
+
           def select():
               require(get('git/ref/heads/main')['object']['sha'] == sha, 'main changed')
               rows = get('actions/workflows/xsenplay.yml/runs?event=push&branch=main&head_sha='+sha+'&per_page=1')['workflow_runs']
@@ -287,8 +317,14 @@ jobs:
               a = matches[0]
               require(str(a['workflow_run']['id']) == run and a['workflow_run']['head_sha'] == sha
                       and 0 < a['size_in_bytes'] < 550*1024**2, 'Artifact identity')
+              require(re.fullmatch(r'sha256:[a-f0-9]{64}', a['digest']), 'Artifact digest')
               with tempfile.TemporaryFile() as raw:
-                  get('actions/artifacts/'+str(int(a['id']))+'/zip', raw)
+                  hit = local_copy(b'R', raw, a, run, attempt)
+                  if not hit:
+                      raw.seek(0)
+                      raw.truncate()
+                      get('actions/artifacts/'+str(int(a['id']))+'/zip', raw)
+                  raw.seek(0,2)
                   require(raw.tell() == a['size_in_bytes'], 'Incomplete download')
                   raw.seek(0)
                   require('sha256:'+hashlib.file_digest(raw, 'sha256').hexdigest() == a['digest'], 'Artifact checksum')
@@ -321,8 +357,11 @@ jobs:
                               for i in sorted(files, key=lambda i: i.filename):
                                   rows.append([name, i.filename, digest(channel.open(i))])
                           (dest/name).write_bytes(data)
-              web_hash = hashlib.sha256(json.dumps(rows, separators=(',',':')).encode()).hexdigest()
-              require(web_hash == m['web_digest'], 'Web digest mismatch')
+                  web_hash = hashlib.sha256(json.dumps(rows, separators=(',',':')).encode()).hexdigest()
+                  require(web_hash == m['web_digest'], 'Web digest mismatch')
+                  cached = hit or local_copy(b'W', raw, a, run, attempt)
+                  state = 'hit' if hit else ('stored' if cached else 'bypass')
+                  print(f"XsenPlay main cache {state} artifact {a['id']} bytes {a['size_in_bytes']}")
               # A new dispatch envelope binds unchanged client bytes to this delivery.
               origin = dict(event='push', run=run, attempt=attempt, artifact=a['id'], digest=a['digest'])
               envelope = dict(m, origin=origin, event=env['GITHUB_EVENT_NAME'], run=env['GITHUB_RUN_ID'],
