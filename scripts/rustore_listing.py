@@ -27,11 +27,13 @@ def gallery(folder, device):
         codec = 'png' if path.suffix.lower() == '.png' else 'jpeg'
         probe = subprocess.run([
             'ffprobe', '-v', 'error', '-f', codec + '_pipe',
-            '-show_entries', 'stream=width,height', '-of', 'json', 'pipe:0',
+            '-count_frames', '-show_entries', 'stream=width,height,nb_read_frames', '-of', 'json', 'pipe:0',
         ], input=data, capture_output=True, timeout=15)
         if probe.returncode or probe.stderr or not json.loads(probe.stdout).get('streams'):
             raise ValueError(f'{device}: некорректное изображение')
         image = json.loads(probe.stdout)['streams'][0]
+        if image.get('nb_read_frames') != '1':
+            raise ValueError(f'{device}: требуется одно статическое изображение на файл')
         if image['width'] <= image['height'] or not image['height']:
             raise ValueError(f'{device}: требуется горизонтальный кадр игры')
         files[f'{device}/{len(files)+1:02}{path.suffix.lower()}'] = data
