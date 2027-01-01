@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { makeTerrain, Batch } from './terrain'
 import { castle, portal } from './landmarks'
+import { collapseDuration } from './collapse.js'
+import { createIntro } from './intro.js'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { stats } from './game'
@@ -8,6 +10,7 @@ import { pose } from './strike.js'
 import { Effects } from './fx'
 const V = T.Vector3
 const tau = Math.PI * 2
+const overscan = 1.5
 
 function lights(scene, shadow) {
   const sun = new T.DirectionalLight(0xffedc9, 2.16)
@@ -210,7 +213,16 @@ export class View {
     ray.setFromCamera(new T.Vector2((2 * x) / innerWidth - 1, 1 - (2 * y) / innerHeight), this.camera)
     return ray.ray.intersectPlane(new T.Plane(new V(0, 1, 0), 0), new V())
   }
+  resetCamera() {
+    this.intro = this.ending = null
+    this.cache.style.transform = ''
+    this.camera.zoom = 1
+    this.camera.clearViewOffset()
+    this.px = this.viewport.w / (this.camera.right - this.camera.left)
+    this.dirty = true
+  }
   load(game) {
+    if (this.ending || this.intro) this.resetCamera()
     if (this.root) {
       this.clearMobs()
       dispose(this.root)
@@ -247,6 +259,71 @@ export class View {
   orient() {
     this.castle.rotation.y = this.portrait ? 0.82 : -0.885
     this.gate.rotation.y = this.portrait ? 1.13 : 0.845
+  }
+  startIntro() {
+    this.intro = createIntro(this.game.road, this.game.level.scale)
+    this.dirty = true
+  }
+  // One wide terrain render covers the whole move. Keep the 3D models and
+  // effects at native resolution, with the same offsets as the background.
+  prepareCamera(collapse) {
+    const { camera } = this
+    camera.zoom = 1
+    camera.clearViewOffset()
+    this.anchor = this.fx.point(this.castle.position, collapse ? 1 : 0)
+    camera.zoom = 1 / overscan
+    camera.updateProjectionMatrix()
+    collapse?.(collapseDuration)
+    // Supersample the moving scenery on 1× displays within the existing
+    // drawing-buffer limit. Only the cached image needs the extra pixels.
+    const { w, h, pixels } = this.viewport
+    const density = this.intro ? Math.min(2, 2200 / Math.max(w, h)) : pixels
+    if (density > pixels) this.renderer.setPixelRatio(density)
+    try {
+      this.bake()
+    } finally {
+      if (density > pixels) this.renderer.setPixelRatio(pixels)
+    }
+  }
+  moveCamera(zoom, dx, dy) {
+    const { camera, viewport: { w, h } } = this
+    this.px = w * zoom / (camera.right - camera.left)
+    camera.zoom = zoom
+    camera.setViewOffset(w, h, dx, dy, w, h)
+    this.cache.style.transform = `translate(${-dx}px,${-dy}px) scale(${zoom * overscan})`
+  }
+  followRoad(frame) {
+    if (this.dirty) this.prepareCamera()
+    const { camera, viewport: { w, h } } = this
+    const { x, z, portal, castle, retreat } = frame
+    camera.zoom = 1
+    camera.clearViewOffset()
+    const [u, v] = this.screen(x, z)
+    const close = Math.min(3.55, Math.min(.145 * h, .17 * w) * (camera.right - camera.left) / w)
+    const zoom = 1 + (.47 + (close - 1.47) * (portal + .83 * castle)) * (1 - retreat)
+    const dx = (u - w / 2) * zoom
+    const dy = (v - h / 2) * zoom - h * (.045 + .075 * (portal + castle))
+    this.moveCamera(zoom, dx * (1 - retreat), dy * (1 - retreat))
+  }
+  startEnding(lost) {
+    this.ending = { age: 0, collapse: lost ? this.castle.userData.shatter() : null }
+    this.dirty = true
+  }
+  focusCastle(age) {
+    const { camera, viewport: { w, h, scale } } = this
+    const { collapse } = this.ending
+    if (this.dirty) this.prepareCamera(collapse)
+    collapse?.(age)
+    // Let the final hit land, then frame the standing castle lower to leave
+    // room above its pennant, including on narrow portrait screens.
+    const f = collapse ? T.MathUtils.smoothstep(age, 0, 1.14) : T.MathUtils.smoothstep(age, .2, 1.1)
+    const target = collapse ? Math.min(2.35, 1.86 * scale)
+      : Math.min(2.8, Math.min(.116 * h, .145 * w) * (camera.right - camera.left) / w)
+    const zoom = 1 + (target - 1) * f
+    const shift = zoom - 1 + (collapse ? .84 : 1) * f
+    const dx = (this.anchor[0] - w / 2) * shift
+    const dy = (this.anchor[1] - h / 2) * shift - (collapse ? 0 : .18 * h * f)
+    this.moveCamera(zoom, dx, dy)
   }
   place(t, remove = false) {
     if (this.towerObjs.has(t)) dispose(this.towerObjs.get(t))
@@ -392,13 +469,21 @@ export class View {
         highlight ? 0xffae27 : chosen && chosen !== 'meteor' ? 0x777439 : 0x302610,
       )
       plus.scale.setScalar(highlight ? 1.22 : 1)
-      plus.visible = !(i === hover && ghost)
+      plus.visible = !this.intro && !(i === hover && ghost)
       plus.position.y = 0.35 + 0.041 * Math.sin(2.6 * this.time + i)
     })
   }
   draw(dt) {
     this.time += dt
     const t = this.time
+    if (this.intro) {
+      this.intro.age += dt
+      this.intro.pose = this.intro.frame(this.intro.age)
+      this.followRoad(this.intro.pose)
+    } else if (this.ending) {
+      this.ending.age += dt
+      this.focusCastle(this.ending.age)
+    }
     if (this.dirty) this.bake()
     for (const obj of [this.world, this.gate, this.castle]) obj.userData.tick(t)
     this.selection()

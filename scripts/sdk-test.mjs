@@ -41,6 +41,9 @@ try {
   const done = () => page.waitForSelector('#boot', { state: 'detached' })
   await page.goto('http://games.test/index.html')
   await done()
+  assert.deepEqual(await log(), ['init', 'lang', 'ready'])
+  await page.click('#skipIntro')
+  await page.waitForFunction(() => window.calls.at(-1) === 'start')
   assert.deepEqual(await log(), ['init', 'lang', 'ready', 'start'])
   assert.equal(await page.title(), 'Стражи рубежа')
   assert.equal(

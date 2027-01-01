@@ -176,6 +176,7 @@ try {
       await page.locator('.home .primary').waitFor()
     }
     await click(page, '.home .primary')
+    await click(page, '#skipIntro')
     assert.equal(await page.locator('#hud').evaluate(el => el.inert), false)
     if (network === 'vk') {
       await page.locator('#hint[data-coach]').waitFor()

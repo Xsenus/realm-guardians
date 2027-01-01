@@ -66,6 +66,17 @@
     bottom: calc(100% + 6px);
   }
 }
+/* The river bend has a buildable pad behind the usual landscape hint. */
+@media (orientation: landscape) and (max-height: 520px) {
+  #hud[data-practice="solo"] #hint {
+    position: fixed;
+    inset: max(5.9rem, 14vh) auto auto max(1.65rem, env(safe-area-inset-left));
+    transform: none;
+    width: min(46vw, 390px);
+    justify-content: space-between;
+  }
+  #hud[data-practice="solo"] #hint[data-coach] b { display: none; }
+}
 @media (max-width: 480px), (max-height: 410px) {
   #hud #hint[data-coach] { gap: 6px; padding: 4px 5px 4px 7px; }
   #hint[data-coach] button { padding-inline: 5px; }
@@ -75,4 +86,31 @@
 #inspect .guided { outline-offset: -2px; }
 #hud[data-preparing] #spell { visibility: hidden; }
 #hud[data-preparing] #shop[data-page="0"] .card.locked { opacity: .45; }
-#modal #tutorial { margin: 0 0 12px; width: 100%; }
+#modal :is(#practice, #solo, #tutorial, #toggleHints) { margin: 0 0 10px; width: 100%; }
+#modal #toggleHints b { color: var(--muted); }
+#modal #toggleHints[aria-pressed="true"] b { color: var(--leaf); }
+#modal .pause .sheet .button.primary { order: -2; }
+#modal .pause .sheet .button.training { order: -1; }
+#hud[data-practice] :is(#shopBtn, #playerBtn, #level svg:last-child, #marketBtn b),
+#hud[data-practice="guided"] #sell { display: none; }
+#hud[data-practice] #shop { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 30rem; }
+#hud[data-practice] .trayArrow { display: none; }
+#hud[data-practice="guided"] :is(.card, #launch, #spell):not(.guided, .on) { opacity: .48; }
+#hud[data-practice="guided"] #inspect [data-mod] { box-shadow: inset 0 0 0 2px var(--gold); outline: none; }
+#hud[data-practice] #inspect [data-mod]:focus-visible { outline: 2px solid white; }
+#hud[data-practice="guided"] #inspect #inspectGuide + small { display: none; }
+#hud[data-practice] #inspectGuide { font-weight: 800; }
+@media (max-height: 500px) {
+  #hud[data-practice] #inspect { width: min(270px, 85vw); }
+  #hud[data-practice] #inspect :is(h3, .talent, #upgrade .cost) { font-size: 13px; }
+  #hud[data-practice] #inspect :is(small, p:not(#inspectGuide)) { font-size: 11px; }
+  #hud[data-practice] #inspect:has([data-mod]) :is(small, p:not(#inspectGuide)) { display: none; }
+  #hud[data-practice] #inspect .talent { padding: 5px 9px; }
+}
+#modal .dialog:is(.pause, .home) .sheet .button.training {
+  color: var(--gold);
+  background: #394257;
+  box-shadow: inset 0 0 0 1px #e9b95573;
+}
+#modal .dialog:is(.pause, .home) .sheet .training svg { color: var(--gold); }
+#modal.atHome .home .sheet .training { grid-column: 1 / -1; }

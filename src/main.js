@@ -11,11 +11,13 @@ import { frontier, accessible, hasBattleProgress, recordResult, summary, duratio
 import './style.css'
 import './interface.css'
 import './polish.css'
-import { lesson } from './tutorial.js'
+import { lesson, newPractice, practiceLesson, soloObjective, soloFeedback, defeatTip } from './tutorial.js'
+import { collapseDuration } from './collapse.js'
+import { victoryDuration, victorySounds } from './victory.js'
 import './tutorial.css'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
-import { definitions, heart, coin, swords, shield, meteor, star, icon } from './icons'
+import { definitions, heart, coin, swords, shield, brokenShield, meteor, star, icon } from './icons'
 import { sound, setSound, mixLevels, setMix, scoreFrame, soundtrack } from './audio'
 import { initPlatform } from './platform'
 import { restore, snapshot } from './save'
@@ -117,10 +119,18 @@ document.body.insertAdjacentHTML(
   </div>
   <div id="alert" role="status" hidden></div><div id="inspect" hidden class="panel"></div><div id="toast" role="status" hidden></div>
 </main>
+<div id="intro" hidden>
+  <div id="introTitle" role="status"><small></small><strong></strong></div>
+  <button id="skipIntro" aria-keyshortcuts="Escape Space Enter">${tr('Пропустить', 'Skip')}${icon('skip')}<i></i></button>
+</div>
 <div id="modal" hidden><div class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="panelTitle"></div></div>
 `,
 )
-const modal = $('#modal'),
+const hud = $('#hud'),
+  intro = $('#intro'),
+  skipIntro = $('#skipIntro'),
+  introBar = $('#skipIntro i'),
+  modal = $('#modal'),
   dialog = $('.dialog'),
   inspect = $('#inspect'),
   tip = $('#tip'),
@@ -132,7 +142,10 @@ const modal = $('#modal'),
   waveProgress = $('#progress span'),
   waveBar = $('.track i'),
   weatherAlert = $('#alert')
-let training = false, tutorialKey, tutorialPreference, prompt, guided
+let training = false, tutorialKey, tutorialPreference, prompt, guided, practice
+let pendingIntro = null
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const inLesson = () => practice && !practice.solo
 let game,
   speed = 1,
   chosen = null,
@@ -173,7 +186,7 @@ function profile() {
 }
 
 function persist(urgent = false) {
-  if (!game || !account?.active || account.demo || transferring || (account.retryDebit && !account.android)) return
+  if (practice || !game || !account?.active || account.demo || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
   if ((import.meta.env.MODE === 'vk' || account.serverProfile) && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
@@ -223,7 +236,7 @@ function updateBanner() {
     matchMedia('(pointer: fine)').matches &&
     !platform.sdk?.deviceInfo?.isMobile?.() &&
     !platform.sdk?.deviceInfo?.isTablet?.()
-  ads.banner(desktop && !inMainMenu && !changingLevel && ['campaign', 'won', 'lost'].includes(mode))
+  ads.banner(desktop && !practice && !inMainMenu && !changingLevel && ['campaign', 'won', 'lost'].includes(mode))
 }
 
 function openMarket() {
@@ -353,16 +366,15 @@ function unlocked(index) {
   return accessible(stars, index) || (account.owned.has('campaign_pass') && Number.isInteger(index) && !!levels[index])
 }
 
-function init(index, saved = null, replay = false) {
-  dismiss()
-  $('#toast').hidden = true
-  sum = 0
-  hover = -1
-  aim = null
+function canGuideBattle() {
+  return game.level.index === 0 && game.wave <= 3 && !lesson(game, { pad: -1 })?.done
+}
+
+function prepareLevel(index, saved = null, replay = false) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
-  const eligible = index === 0 && game.wave <= 3
+  const eligible = canGuideBattle()
   if (replay) rememberTutorial('replay')
   else if (tutorialPreference === 'replay' && (!saved || !eligible)) rememberTutorial('closed')
   training = eligible && (tutorialPreference === 'replay' || (!tutorialPreference && !stars.some(Boolean)))
@@ -370,23 +382,104 @@ function init(index, saved = null, replay = false) {
     account.played = true
     updateMarket()
   }
-  updatePrices()
-  setGroup(0)
   treasury()
-  view.load(game)
-  for (const enemy of game.enemies) view.event('spawn', enemy)
+  displayBattle()
+  pendingIntro = saved ? null : game
   persist()
-  $('#level small').textContent = tr('Уровень ', 'Level ') + (index + 1)
-  $('#level span').textContent = game.level.name
-  clear()
-  if (index >= 10 && !saved)
+}
+function init(index, replay = false) {
+  prepareLevel(index, null, replay)
+  enterBattle()
+}
+function levelNotice() {
+  const { index } = game.level
+  if (index >= 10)
     toast(
       index >= 90
         ? tr('Вожак уничтожит замок одним прорывом!', 'One boss getting through will destroy the castle!')
         : tr('Испытания · ', 'Challenges · ') + game.level.traits.map((t) => rules[t][0]).join(' · '),
       3800,
     )
+}
+// A new campaign map may sit behind the main menu or a training session.
+// Run its introduction once, only when that map actually becomes playable.
+function enterBattle() {
+  if (mode || pendingIntro !== game) return
+  pendingIntro = null
+  if (reducedMotion.matches) return levelNotice()
+  mode = 'intro'
+  platform.gameplay(false)
+  hud.inert = true
+  hud.hidden = true
+  intro.hidden = false
+  $('#introTitle small').textContent = $('#level small').textContent
+  $('#introTitle strong').textContent = game.level.name
+  introBar.style.transform = 'scaleX(0)'
+  intro.style.setProperty('--veil', 1)
+  skipIntro.focus({ preventScroll: true })
+  view.startIntro()
+  if (navigator.userActivation?.hasBeenActive) sound('rift')
   last = performance.now()
+}
+function finishIntro(skipped) {
+  if (mode !== 'intro') return
+  view.resetCamera()
+  view.draw(0)
+  intro.hidden = true
+  mode = ''
+  hud.hidden = false
+  hud.inert = false
+  if (!skipped) hud.classList.add('arriving')
+  positionRing()
+  levelNotice()
+  canvas.focus({ preventScroll: true })
+  last = performance.now()
+}
+skipIntro.onclick = () => finishIntro(true)
+reducedMotion.addEventListener('change', () => {
+  if (reducedMotion.matches) finishIntro(true)
+})
+function displayBattle() {
+  closeOverlay()
+  hud.classList.remove('falling', 'celebrating', 'arriving')
+  $('#toast').hidden = true
+  sum = 0
+  hover = -1
+  aim = null
+  if (practice) hud.dataset.practice = practice.solo ? 'solo' : 'guided'
+  else hud.removeAttribute('data-practice')
+  for (const control of hud.querySelectorAll('#level, #marketBtn, #playerBtn, #shopBtn, #holiday, .trayArrow'))
+    control.inert = !!practice
+  $('#scout').inert = !!inLesson()
+  updatePrices()
+  setGroup(0)
+  view.load(game)
+  for (const enemy of game.enemies) view.event('spawn', enemy)
+  $('#level small').textContent = practice
+    ? practice.solo ? tr('Практика', 'Practice') : tr('Обучение', 'Training')
+    : tr('Уровень ', 'Level ') + (game.level.index + 1)
+  $('#level span').textContent = game.level.name
+  clear()
+  view.input = { chosen, pad, focus, hover, aim }
+  last = performance.now()
+}
+function startPractice(solo = false) {
+  // Entry is always through a menu. The campaign was saved when it opened.
+  practice ??= { battle: game, home: inMainMenu, speed }
+  practice.solo = solo
+  practice.bossEscaped = false
+  game = newPractice(onEvent, solo)
+  setSpeed(1)
+  displayBattle()
+}
+function exitPractice() {
+  const { battle, home, speed } = practice
+  practice = null
+  game = battle
+  setSpeed(speed)
+  displayBattle()
+  if (home) mainMenu()
+  else pause()
 }
 const atPad = (id) => game.towers.find((t) => t.id === id)
 function updateText(el, value) {
@@ -411,7 +504,8 @@ function positionRing() {
       ring.hidden = true
       return
     }
-    const [x, z] = game.road.at(lead.d + lead.speed * 0.44)
+    const [x, z] = practice ? prompt.aim : game.road.at(lead.d + lead.speed * 0.44)
+    if (practice) aim = { x, z }
     placeRing(view.screen(x, z), Math.max(32, view.px * 1.6))
   } else if (prompt?.site != null) {
     const [x, z] = game.level.pads[prompt.site]
@@ -427,16 +521,18 @@ function placeRing([x, y], size) {
 }
 
 function syncHint() {
-  prompt = training && lesson(game, { pad, chosen, focus, page: Number($('#shop').dataset.page) })
-  if (training && (prompt?.done || game.wave > 3)) {
+  const input = { pad, chosen, focus, page: Number($('#shop').dataset.page) }
+  if (practice) prompt = practice.solo ? soloObjective(game, input) : practiceLesson(game, input)
+  else prompt = training && lesson(game, input)
+  if (!practice && training && (prompt?.done || game.wave > 3)) {
     if (prompt?.done) toast(tr('Обучение пройдено! Отбейте все 6 волн.', 'Tutorial complete! Repel all 6 waves.'), 3500)
     stopTraining()
     prompt = null
   }
-  $('#hud').toggleAttribute('data-preparing', training && !game.wave)
+  hud.toggleAttribute('data-preparing', (practice || training) && !game.wave)
   const instruction = $('#inspectGuide')
   if (instruction) {
-    const message = prompt?.instruction || ''
+    const message = prompt?.instruction ? prompt.step + '/6 · ' + prompt.instruction : ''
     if (instruction.textContent !== message) {
       visible(instruction, message)
       instruction.textContent = message
@@ -461,13 +557,15 @@ function syncHint() {
   hint.toggleAttribute('data-coach', coaching)
   visible(hint, text)
   if (!text) return
-  const label = coaching ? prompt.step + '/' + text : text
+  const step = coaching && (prompt.step ? prompt.step + '/6' : tr('Цель', 'Goal'))
+  const label = coaching ? step + '/' + text : text
   if (hint.dataset.label === label) return
   hint.dataset.label = label
   hint.innerHTML = coaching
-    ? `<b>${prompt.step}/6</b><span>${text}</span><button>${tr('Пропустить', 'Skip')}</button>`
+    ? `<b>${step}</b><span>${text}</span><button>${practice ? tr('Выйти', 'Exit') : tr('Пропустить', 'Skip')}</button>`
     : text + close
   hint.querySelector('button').onclick = () => {
+    if (coaching && practice) return exitPractice()
     if (coaching) stopTraining()
     clear()
   }
@@ -529,7 +627,7 @@ function progress() {
 }
 function onEvent(key, o) {
   // Queue the save after the action has fully updated projectiles and enemies.
-  if (['build', 'upgrade', 'sell', 'start', 'spell', 'wave', 'win', 'lose'].includes(key))
+  if (!practice && ['build', 'upgrade', 'sell', 'start', 'spell', 'wave'].includes(key))
     queueMicrotask(() => persist(key === 'wave'))
   if (key === 'spawn' && o.type === 'boss') sound('boss')
   else if (key === 'impact') sound(o.type + 'Impact')
@@ -537,6 +635,9 @@ function onEvent(key, o) {
   else if (key !== 'impact' && key !== 'spawn' && key !== 'hit') sound(key)
   if (['build', 'upgrade', 'sell'].includes(key)) view.place(o, key === 'sell')
   view.event(key, o)
+  if (inLesson() && key === 'spawn') syncHint()
+  if (practice?.solo && key === 'leak' && o.type === 'boss') practice.bossEscaped = true
+  if (key === 'leak' && !game.lives) game.breach = { type: o.type, tip: defeatTip(game, o.type) }
   if (['start', 'wave', 'leak', 'kill', 'win', 'lose'].includes(key)) sync()
   if (key === 'leak' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('#lives').parentElement.animate([{ transform: 'scale(1.25)', color: '#ff8275' }, {}], { duration: 410 })
@@ -551,7 +652,7 @@ function onEvent(key, o) {
     if (chosen === 'meteor') clear()
     toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
   }
-  if (key === 'win' || key === 'lose') finish(key === 'win')
+  if (key === 'win' || key === 'lose') finish()
 }
 function clear() {
   canvas.style.cursor = 'default'
@@ -564,7 +665,7 @@ function clear() {
   if (game) sync()
 }
 function updatePrices() {
-  game.setAccess(stars.filter(Boolean).length, account.owned.has('tower_pass'))
+  if (!practice) game.setAccess(stars.filter(Boolean).length, account.owned.has('tower_pass'))
   $('#holiday').hidden = !game.sale
   $('#shop').classList.toggle('sale', game.sale)
   for (const b of document.querySelectorAll('.card')) {
@@ -587,7 +688,7 @@ for (const name of ['pointerdown', 'click', 'keydown', 'focus', 'pageshow'])
   )
 let seasonCheck = 0
 function checkSeason() {
-  if (!game || marketBusy) return
+  if (!game || practice || marketBusy) return
   const active = holiday(platform.sdk)
   if (active === game.sale) return
   game.sale = active
@@ -621,7 +722,7 @@ function eventDetails() {
 }
 $('#holiday').onclick = eventDetails
 function groupSize() {
-  return compact.matches ? 4 : 6
+  return practice || compact.matches ? 4 : 6
 }
 function setGroup(group) {
   const size = groupSize(),
@@ -650,7 +751,7 @@ compact.addEventListener('change', () => {
 })
 $('#rosterBtn').onclick = () => { clear(); atlas() }
 function turnTray(step) {
-  if (mode || suspended || !game) return
+  if (practice || mode || suspended || !game) return
   chosen = null
   tip.hidden = true
   setGroup(Number($('#shop').dataset.page) + step)
@@ -660,6 +761,9 @@ function turnTray(step) {
 $('#swapPrev').onclick = () => turnTray(-1)
 $('#swap').onclick = () => turnTray(1)
 function choose(type) {
+  if (inLesson() && type !== guided?.dataset.type) return practiceTip()
+  if (practice?.solo && !game.rank(type))
+    return toast(tr('В этом бою доступны четыре стартовые башни.', 'Use the four starting towers in this battle.'))
   revealTower(type)
   tip.hidden = true
   if (!game.rank(type)) {
@@ -779,24 +883,50 @@ function point(e) {
   aim = view.ground(e.clientX, e.clientY)
   canvas.style.cursor = chosen === 'meteor' ? 'crosshair' : hover >= 0 ? 'pointer' : 'default'
 }
-canvas.onpointermove = point
+canvas.onpointermove = e => { if (!mode) point(e) }
 canvas.onpointerleave = () => {
   hover = -1
   aim = null
 }
 canvas.oncontextmenu = (e) => {
   e.preventDefault()
-  clear()
+  if (!mode) clear()
 }
+function practiceTip() {
+  if (prompt?.step === 1) return toast(tr('Сначала выберите площадку в кольце у поворота.', 'First select the circled pad by the bend.'))
+  if (prompt?.step === 2) return toast(tr('Выберите Стрелка. Оставьте 150 монет на два улучшения.', 'Choose Archer. Save 150 coins for two upgrades.'))
+  if (prompt && !prompt.running) toast(prompt.instruction || prompt.text)
+}
+// All HUD buttons (including keyboard-triggered clicks) follow the same lesson.
+hud.addEventListener('click', event => {
+  if (!inLesson()) return
+  const button = event.target.closest('button')
+  if (!button) return
+  if (button === guided || button.matches('#pause, #sound, #speed, #hint button, #inspect .x, [data-mod]')) {
+    $('#toast').hidden = true
+    return
+  }
+  event.stopPropagation()
+  practiceTip()
+}, true)
 canvas.onclick = (e) => {
   if (mode) return
   point(e)
+  if (inLesson()) {
+    if (prompt?.aim) {
+      const [x, y] = view.screen(...prompt.aim)
+      if (Math.hypot(e.clientX - x, e.clientY - y) > Math.max(22, view.px))
+        return toast(tr('Цель за пределами кольца. Попробуйте ещё раз, заряд сохранён.', 'Outside the ring. Try again, your Meteor is still ready.'))
+    } else if (hover !== prompt?.site) return practiceTip()
+    $('#toast').hidden = true
+  }
   if (chosen === 'meteor') {
-    game.spell(aim.x, aim.z)
+    if (inLesson()) game.spell(...prompt.aim)
+    else game.spell(aim.x, aim.z)
     clear()
   } else if (hover >= 0) select(hover)
   else clear()
-  if (e.pointerType === 'touch') hover = -1
+  if (practice || e.pointerType === 'touch') hover = -1
 }
 function tooltip(el, text) {
   el.onpointerenter = (e) => {
@@ -816,12 +946,13 @@ document.querySelectorAll('.card').forEach((b) => {
     ignoreClick = false
   b.onpointerdown = (e) => {
     ignoreClick = false
-    if (e.button !== 0 || !e.isPrimary) return
-    press = { x:e.clientX, y:e.clientY, top:$('#shop').getBoundingClientRect().top }
+    if (inLesson() || mode || e.button !== 0 || !e.isPrimary) return
+    press = { x:e.clientX, y:e.clientY, top:$('#shop').getBoundingClientRect().top, game }
     b.setPointerCapture(e.pointerId)
   }
   b.onpointermove = (e) => {
     if (!press || !e.isPrimary) return
+    if (mode || inLesson() || press.game !== game) return cancelDrag()
     if (!dragging && e.clientY < press.top && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 9) {
       if (!game.rank(k) || game.gold < game.price(k)) return
       dragging = true
@@ -832,8 +963,9 @@ document.querySelectorAll('.card').forEach((b) => {
     if (dragging) point(e)
   }
   b.onpointerup = (e) => {
-    if (!e.isPrimary) return
-    if (press && !dragging && !mode) {
+    if (!press || !e.isPrimary) return
+    if (mode || inLesson() || press.game !== game) return cancelDrag()
+    if (!dragging) {
       const dx = e.clientX - press.x, dy = e.clientY - press.y
       if (e.clientY >= press.top && Math.abs(dx) >= Math.max(32,1.4*Math.abs(dy))) {
         ignoreClick = true
@@ -842,7 +974,7 @@ document.querySelectorAll('.card').forEach((b) => {
     }
     if (dragging) {
       point(e)
-      if (!mode && hover >= 0 && !atPad(hover)) game.build(hover, k)
+      if (hover >= 0 && !atPad(hover)) game.build(hover, k)
       hover = -1
       ignoreClick = true
       clear()
@@ -850,12 +982,14 @@ document.querySelectorAll('.card').forEach((b) => {
     press = null
     dragging = false
   }
-  b.onpointercancel = () => {
-    if (dragging) clear()
+  function cancelDrag() {
+    if (!press) return
+    if (dragging && press.game === game) clear()
     press = null
     dragging = false
     hover = -1
   }
+  b.onpointercancel = b.onlostpointercapture = cancelDrag
   b.onclick = (e) => {
     if (ignoreClick && e.detail) ignoreClick = false
     else choose(k)
@@ -886,10 +1020,13 @@ $('#launch').onclick = () => {
   $('#toast').hidden = true
   game.start()
 }
-$('#speed').onclick = () => {
-  speed = speed === 1 ? 2 : speed === 2 ? 3 : 1
+function setSpeed(value) {
+  speed = value
   $('#speed').textContent = speed + '×'
   $('#speed').classList.toggle('fast', speed !== 1)
+}
+$('#speed').onclick = () => {
+  setSpeed(speed === 3 ? 1 : speed + 1)
   sound('click')
 }
 $('#sound').onclick = () => {
@@ -968,17 +1105,22 @@ function viewWave() {
 $('#scout').onclick = viewWave
 tooltip($('#launch'), tr('Нажмите на счётчик волны, чтобы изучить врагов', 'Tap the wave counter to scout enemies'))
 function dismiss() {
+  closeOverlay()
+  enterBattle()
+}
+function closeOverlay() {
   stopPreview()
   inMainMenu = false
   modal.classList.remove('atHome')
   mode = ''
   ads.banner(false)
   modal.hidden = true
-  $('#hud').inert = false
+  hud.inert = false
   canvas.focus({ preventScroll: true })
 }
 function backModal() {
-  if (marketBusy || changingLevel || (mode === 'market' && account.retryDebit?.reloadOnly)) return
+  if (mode === 'intro') return finishIntro(true)
+  if (mode === 'ending' || marketBusy || changingLevel || (mode === 'market' && account.retryDebit?.reloadOnly)) return
   if (mode === 'home') return
   if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
   if (mode === 'promo') return endEvent()
@@ -995,29 +1137,29 @@ function backModal() {
     (mode === 'market' && fromPause)
   )
     pause()
-  else if (mode === 'campaign' && ['won', 'lost'].includes(game.phase)) finish(game.phase === 'won')
+  else if (mode === 'campaign' && ['won', 'lost'].includes(game.phase)) showResult()
   else if (!['won', 'lost'].includes(mode)) dismiss()
 }
 function show(key, title, sub, body, actions, closable = true) {
   stopPreview()
   platform?.gameplay(false)
-  if (!inMainMenu) persist(key === 'won' || key === 'lost')
+  if (!inMainMenu && key !== 'won' && key !== 'lost') persist()
   mode = key
   modal.classList.toggle('atHome', key === 'home')
   updateBanner()
   modal.hidden = false
-  $('#hud').inert = true
+  hud.inert = true
   dialog.className = 'panel dialog ' + key
+  const buttons = actions.map(([name, svg, , primary], i) =>
+    `<button data-action="${i}" class="button ${primary ? 'primary' : svg === 'training' ? 'training' : ''}">${icon(svg)}${name}</button>`
+  ).join('')
+  const contents = key === 'won' || key === 'lost'
+    ? `<div class="resultSummary">${body}</div><div class="resultActions">${buttons}</div>`
+    : body + buttons
   dialog.innerHTML =
     (closable ? close : '') +
-    `<span class="kicker">${sub}</span><h2 id="panelTitle">${title}</h2><div class="sheet">` +
-    body +
-    actions
-      .map(
-        ([name, svg, , primary], i) =>
-          `<button data-action="${i}" class="button ${primary ? 'primary' : ''}">${icon(svg)}${name}</button>`,
-      )
-      .join('') + '</div>'
+    (key === 'lost' ? `<div class="fallenCrest">${brokenShield}</div>` : '') +
+    `<span class="kicker">${sub}</span><h2 id="panelTitle">${title}</h2><div class="sheet">${contents}</div>`
   if (closable) dialog.querySelector('.x').onclick = backModal
   dialog.querySelectorAll('[data-action]').forEach(
     (b) =>
@@ -1032,10 +1174,13 @@ modal.onclick = (e) => {
   if (e.target === modal) backModal()
 }
 const mapButton = [tr('Выбрать уровень', 'Select level'), 'map', campaign]
+const practiceButton = [tr('Обучение', 'Training'), 'training', startPractice]
+const soloTitle = tr('Самостоятельный бой', 'Solo practice')
+const startSolo = () => startPractice(true)
 let previous
 function loadLevel(index, replay = false) {
   if (!unlocked(index)) return
-  if (!hasBattleProgress(game)) return init(index, null, replay)
+  if (!hasBattleProgress(game)) return init(index, replay)
   previous = replay ? help : mode === 'campaign' ? () => campaign(page) : pause
   show(
     'confirm',
@@ -1043,7 +1188,7 @@ function loadLevel(index, replay = false) {
     levels[index].name,
     `<p>${tr('Текущий бой и его монеты будут потеряны. Звёзды за пройденные уровни сохранятся.', 'You will lose the current battle and its coins. Stars earned on completed maps are safe.')}</p>`,
     [
-      [tr('Начать', 'Start'), 'play', () => init(index, null, replay), true],
+      [tr('Начать', 'Start'), 'play', () => init(index, replay), true],
       [tr('Отмена', 'Cancel'), 'close', previous],
     ],
   )
@@ -1064,6 +1209,7 @@ function mainMenu() {
     '<div class="homeSave" id="homeSave"></div>' +
       (platform.sdk?.vkEmbedded ? `<div class="homeMap">${objective}</div>` : ''), [
       [platform.sdk?.vkEmbedded ? label : `<span>${label}<small>${objective}</small></span>`, 'play', dismiss, true],
+      practiceButton,
       [tr('Кампания', 'Campaign'), 'map', campaign],
       [tr('Башни', 'Towers'), 'tower', atlas],
       [tr('Профиль', 'Profile'), 'person', openProfile],
@@ -1076,6 +1222,14 @@ function mainMenu() {
 }
 
 function pause() {
+  if (practice) return show('pause', practice.solo ? soloTitle : tr('Обучение', 'Training'), game.level.name,
+    `<p>${practice.solo
+      ? tr('Защитите замок без потерь. Учебный бой не влияет на кампанию.', 'Keep all 20 lives. Practice does not affect the campaign.')
+      : tr('Тренировка занимает одну волну. Ваш бой в кампании приостановлен.', 'Practise for one wave. Your campaign battle is paused.')}</p>`, [
+      [tr('Продолжить', 'Resume'), 'play', dismiss, true],
+      [tr('Заново', 'Restart'), 'restart', practice.solo ? startSolo : startPractice],
+      [tr('Выйти из обучения', 'Leave training'), 'close', exitPractice],
+    ])
   if (inMainMenu) return mainMenu()
   show('pause', tr('Пауза', 'Paused'), game.level.name, '', [
     [tr('Продолжить', 'Resume'), 'play', dismiss, true],
@@ -1087,6 +1241,7 @@ function pause() {
     [tr('Башни', 'Towers'), 'tower', atlas],
     [tr('Звук и музыка', 'Audio settings'), 'sound', mixer],
     [tr('Как играть', 'How to play'), 'help', help],
+    practiceButton,
   ])
 }
 function mixer() {
@@ -1140,12 +1295,17 @@ function mixer() {
   }
 }
 function help() {
+  const toggle = !inMainMenu && canGuideBattle()
   show(
     'help',
     tr('Как играть', 'How to play'),
     gameTitle,
     `
-    <button id="tutorial" class="button primary">${icon('play')}${tr('Обучение · Уровень 1', 'Tutorial · Level 1')}</button>
+    <button id="practice" class="button primary">${icon('training')}${tr('Обучение · Одна волна', 'Training · One wave')}</button>
+    <button id="solo" class="button">${icon('play')}${soloTitle}</button>
+    <p>${tr('Пройдите шесть шагов с подсказками или защитите замок самостоятельно. Ваш бой в кампании и монеты сохранятся.', 'Follow six guided steps or defend the castle on your own. You keep your campaign battle and coins.')}</p>
+    ${toggle ? `<button id="toggleHints" class="button" aria-pressed="${training}">${tr('Подсказки в этом бою', 'Hints in this battle')}<b></b></button>` : ''}
+    <button id="tutorial" class="button">${icon('restart')}${tr('Уровень 1 с подсказками', 'Level 1 with hints')}</button>
     <p><b>${tr('Защитите замок.', 'Defend the castle.')}</b> ${tr('Враги идут из фиолетового портала. Каждый прорыв отнимает жизни. На картах 91–100 вожак разрушит замок с первой попытки.', 'Enemies emerge from the purple portal. Each one that gets through costs lives. On maps 91–100, a single boss can destroy the castle.')}</p>
     <p><b>${tr('Поставьте башню.', 'Build a tower.')}</b> ${tr('Нажмите на + и выберите башню. Она стреляет сама. На повороте под огнём могут оказаться сразу два участка дороги. Коснитесь башни, чтобы увидеть радиус стрельбы, улучшить её или продать за 70% вложенной суммы.', 'Tap a + and pick a tower. It fires automatically. A tower near a bend can cover two stretches of road. Tap the tower to see its range, upgrade it or sell it for 70% of your investment.')}</p>
     <p><b>${tr('Запустите первую волну.', 'Start the first wave.')}</b> ${tr('Следующие начнутся сами через 7 секунд. «Авто» пропускает ожидание. Меню останавливает таймер.', 'Each new wave begins after 7 seconds. Tap Auto to skip the wait. Opening a menu stops the timer.')}</p>
@@ -1157,15 +1317,34 @@ function help() {
     ${hasMainMenu() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
+  $('#practice').onclick = () => startPractice()
+  $('#solo').onclick = startSolo
+  if (toggle) {
+    const button = $('#toggleHints')
+    const updateToggle = () => {
+      button.setAttribute('aria-pressed', String(training))
+      button.querySelector('b').textContent = training ? tr('Вкл', 'On') : tr('Выкл', 'Off')
+    }
+    updateToggle()
+    button.onclick = () => {
+      training = !training
+      rememberTutorial(training ? 'replay' : 'closed')
+      clear()
+      updateToggle()
+    }
+  }
   $('#tutorial').onclick = () => loadLevel(0, true)
   if (hasMainMenu() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
 }
-function starRow(n) {
-  return (
-    '<div class="stars">' +
-    [1, 2, 3].map((i) => (i <= n ? star : star.replace('<svg', '<svg class="dim"'))).join('') +
-    '</div>'
-  )
+function starRow(n, result = false) {
+  const label = tr('Звёзды · ', 'Stars · ') + n + tr(' из 3', ' of 3') +
+    (result ? tr('. Одна за победу, две за 10 жизней, три за 20.', '. One for victory, two for 10 lives, three for 20.') : '')
+  const goals = result && [tr('Победа', 'Victory'), tr('10+ жизней', '10+ lives'), tr('20 жизней', '20 lives')]
+  const icons = [1, 2, 3].map(i => {
+    const svg = i <= n ? star : star.replace('<svg', '<svg class="dim"')
+    return result ? `<span class="${i <= n ? 'earned' : ''}">${svg}<small>${goals[i - 1]}</small></span>` : svg
+  })
+  return `<div class="stars" role="img" aria-label="${label}">${icons.join('')}</div>`
 }
 function miniMap(l) {
   const [bg, shade, edge] = [
@@ -1370,31 +1549,109 @@ async function leaveResult(action, loadsMap) {
   }
 }
 
-function finish(won) {
+function finish() {
+  hover = -1
+  aim = null
   clear()
-  const i = game.level.index,
-    n = starCount(game.lives)
-  if (!game.recorded) {
+  $('#toast').hidden = true
+  platform.gameplay(false)
+  if (!practice && !game.recorded) {
     const before = game.clears
     game.newBest = recordResult(records, stars, game)
     updatePrices()
     if (game.clears > before && !game.allTowers) game.unlockMessage = rewardsAt(game.clears)
       .map(({type,rank})=>stats[type].name+' '+['','I','II','III'][rank]).join(' · ')
+    // Commit the result before the first frame of the ending, even on pagehide.
+    persist(true)
   }
+  if (reducedMotion.matches) return showResult()
+  mode = 'ending'
+  hud.inert = true
+  const lost = game.phase === 'lost'
+  hud.classList.add(lost ? 'falling' : 'celebrating')
+  view.startEnding(lost)
+  if (lost) sound('collapse')
+}
+
+function showResult(reveal = false) {
+  const won = game.phase === 'won', i = game.level.index, n = starCount(game.lives)
+  const starsWon = won ? starRow(n, true) : ''
+  if (practice) showPracticeResult(won, starsWon)
+  else showCampaignResult(won, i, starsWon)
+  if (reveal) dialog.classList.add('reveal')
+}
+
+function resultStats() {
+  const timeLabel = game.newBest ? tr('Рекорд', 'Best time') : tr('Время', 'Time')
+  const lost = game.phase === 'lost'
+  return `<div class="resultStats">
+    <div><small>${lost ? tr('Монеты', 'Coins left') : tr('Жизни', 'Lives')}</small><b>${lost ? coin + game.gold : heart + game.lives + '/20'}</b></div>
+    <div><small>${tr('Побеждено', 'Defeated')}</small><b>${swords}${game.kills}</b></div>
+    <div class="${game.newBest ? 'best' : ''}"><small>${timeLabel}</small><b>${icon('clock')}${duration(game.frames)}</b></div>
+  </div>`
+}
+
+function defeatAdvice() {
+  const { type, tip } = game.breach
+  return `<div class="defeatAdvice">
+    <img alt="" src="${view.portraitOf(type)}">
+    <b>${tr('Последний прорыв', 'Last breach')} · ${intel[type][0]}</b>
+    <p>${tip}</p>
+  </div>`
+}
+
+function showPracticeResult(won, starsWon) {
+  const back = [practice.home ? tr('Главное меню', 'Main menu') : tr('Вернуться к игре', 'Back to game'),
+    practice.home ? 'home' : 'close', exitPractice]
+  const repeat = [tr('Повторить обучение', 'Repeat training'), 'restart', startPractice]
+  const perfect = game.lives === 20
+  const title = practice.solo
+    ? perfect ? tr('Без потерь!', 'Flawless defence!') : tr('Замок выстоял', 'Castle defended')
+    : tr('Обучение пройдено!', 'Training complete!')
+  const summary = practice.solo
+    ? resultStats() + `<p>${soloFeedback(game, practice.bossEscaped)}</p>`
+    : `<p>${tr('Готовы защитить замок сами? В следующем бою у вас 220 монет и ни одной готовой башни.', 'Ready to defend the castle on your own? Start with 220 coins and no towers.')}</p>`
+  const retry = [tr('Ещё попытка', 'Try again'), 'restart', startSolo]
+  const actions = practice.solo
+    ? perfect ? [back, retry, repeat] : [retry, repeat, back]
+    : [[soloTitle, 'play', startSolo], repeat, back]
+  actions[0][3] = true
+  show(won ? 'won' : 'lost', won ? title : tr('Замок пал', 'Castle lost'),
+    practice.solo ? soloTitle : tr('Учебный бой', 'Training battle'),
+    won ? starsWon + summary + `<p class="practiceNote">${tr('Учебные звёзды не идут в зачёт кампании.', 'Training stars do not count towards the campaign.')}</p>`
+      : resultStats() + defeatAdvice(),
+    actions, false)
+}
+
+function starFeedback() {
+  const best = stars[game.level.index]
+  const earned = starCount(game.lives)
+  if (earned < best) return best === 3
+    ? tr('Рекорд сохранён · 3 из 3 звёзд', 'Best kept · 3 of 3 stars')
+    : tr('Рекорд · 2 из 3. Сохраните все 20 жизней для третьей звезды.', 'Best · 2 of 3. Keep all 20 lives for the third star.')
+  if (earned === 3) return ''
+  const needed = (earned === 1 ? 10 : 20) - game.lives
+  return tr(
+    `До ${earned === 1 ? 'второй' : 'третьей'} звезды не хватило ${needed} ${needed === 1 ? 'жизни' : 'жизней'}.`,
+    `Keep ${needed} more ${needed === 1 ? 'life' : 'lives'} for the ${earned === 1 ? 'second' : 'third'} star.`,
+  )
+}
+
+function showCampaignResult(won, i, starsWon) {
+  const feedback = won && starFeedback()
   const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i), !won], mapButton]
   if (hasMainMenu()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
-    init(won ? frontier(stars) : i)
+    prepareLevel(won ? frontier(stars) : i)
     mainMenu()
   }])
   if (won && i < levels.length - 1) actions.unshift([tr('Следующий уровень', 'Next level'), 'play', () => init(i + 1), true])
   show(
     won ? 'won' : 'lost',
     won ? tr('Победа!', 'Victory!') : tr('Замок пал', 'Castle lost'),
-    game.level.name,
-    (won ? starRow(n) : '') +
+    game.level.name + ' · ' + tr('Волна ', 'Wave ') + game.wave + '/' + game.level.waves,
+    starsWon + resultStats() + (won ? '' : defeatAdvice()) +
+      (feedback ? `<p class="starTip">${feedback}</p>` : '') +
       (game.unlockMessage ? `<p class="reward">${tr('Открыто ·', 'Unlocked ·')} `+game.unlockMessage+'</p>' : '') +
-      `<p>${tr('Волна', 'Wave')} ${game.wave} ${tr('из', 'of')} ${game.level.waves} · ${tr('Врагов побеждено:', 'Enemies defeated:')} ${game.kills}<br>${tr('Жизни замка:', 'Castle lives:')} ${game.lives} / 20 · ${duration(game.frames)}</p>` +
-      (game.newBest ? `<p><b>${tr('Лучшее время на карте!', 'Your best time on this map!')}</b></p>` : '') +
       (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
       (won && levels.every((_, j) => stars[j]) ? `<p><b>${tr('Вся кампания пройдена!', 'Campaign complete!')}</b></p>` : ''),
     actions.map(([label, svg, action, primary]) => [label, svg, () => leaveResult(action, svg === 'play' || svg === 'restart'), primary]),
@@ -1403,6 +1660,13 @@ function finish(won) {
 }
 window.addEventListener('keydown', (e) => {
   if (!game || suspended || changingLevel || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
+  if (mode === 'intro') {
+    if (['Escape', 'Space', 'Enter'].includes(e.code)) {
+      e.preventDefault()
+      finishIntro(true)
+    }
+    return
+  }
   if (e.target instanceof HTMLInputElement && e.code !== 'Escape') return
   if (e.code === 'Space' && e.target instanceof HTMLButtonElement && mode && !e.target.classList.contains('x')) return
   if (e.code === 'Space') e.preventDefault()
@@ -1443,6 +1707,8 @@ async function boot() {
       if (mode === 'home') {
         persist(true)
         void exit()
+      } else if (mode === 'pause' && practice) {
+        exitPractice()
       } else if (mode === 'pause') {
         persist(true)
         mainMenu()
@@ -1508,13 +1774,12 @@ async function boot() {
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
   if (saved && !unlocked(saved.level.index)) saved = null
-  init(saved?.level.index ?? frontier(stars), saved)
+  prepareLevel(saved?.level.index ?? frontier(stars), saved)
   badge(account)
   setInterval(() => badge(account), 1000)
   window.onresize = () => { resizePending = true }
   await document.fonts.ready
   view.input = { chosen, pad, focus, hover, aim }
-  view.draw(0)
   if (hasMainMenu()) mainMenu()
   else if (saved?.wave) pause()
   const ref = platform.sdk?.environment?.referrer
@@ -1522,8 +1787,6 @@ async function boot() {
     if (mode === 'pause') promoReturn = true
     eventDetails()
   }
-  $('#boot').remove()
-  platform.ready()
   if (account.web && location.hash==='#towers') atlas()
   if (account.web && location.hash==='#shop') openMarket()
   if (account.web && location.hash.startsWith('#tower-')) {
@@ -1535,12 +1798,17 @@ async function boot() {
     openMarket()
     void trade('webRestore')
   }
+  enterBattle()
+  view.draw(0)
+  $('#boot').remove()
+  platform.ready()
   platform.gameplay(!mode)
   last = performance.now()
   requestAnimationFrame(loop)
 }
 
 let resizePending = false
+const waitingForStudent = () => inLesson() && !prompt?.running
 function loop(now) {
   requestAnimationFrame(loop)
   if (resizePending) {
@@ -1564,22 +1832,41 @@ function loop(now) {
     if ($('#skipTrack span').textContent !== label) $('#skipTrack span').textContent = label
   }
   platform.gameplay(!mode)
+  if (mode === 'intro') {
+    const approaching = !view.intro.pose || view.intro.pose.arrival < 0
+    view.draw(dt)
+    const { age, duration, pose } = view.intro
+    if (approaching && pose.arrival >= 0 && navigator.userActivation?.hasBeenActive) sound('arrival')
+    introBar.style.transform = `scaleX(${Math.min(1, age / duration)})`
+    intro.style.setProperty('--veil', 1 - pose.retreat)
+    if (age >= duration) finishIntro(false)
+    return
+  }
+  if (mode === 'ending') {
+    // Let the final effects play at normal speed while combat is locked.
+    const won = game.phase === 'won'
+    if (won) victorySounds(view.ending.age, dt, sound)
+    view.draw(dt)
+    if (view.ending.age >= (won ? victoryDuration : collapseDuration)) showResult(true)
+    return
+  }
   if (mode) {
     if (view.dirty && view.input) view.draw(0)
     return
   }
   const sim = dt * (game.phase === 'wave' ? speed : 1)
   sum += sim
-  while (sum >= 1 / 60 && !mode) {
+  while (sum >= 1 / 60 && !mode && !waitingForStudent()) {
     if (game.phase === 'ready') game.countdown()
     else game.update(1 / 60)
     sum -= 1 / 60
   }
+  if (waitingForStudent()) sum = 0
   progress()
   if (prompt?.aim) positionRing()
   view.input = { chosen, pad, focus, hover, aim }
-  view.draw(sim)
-  if (game.wave && now - checkpoint >= 2000) {
+  view.draw(mode === 'ending' ? 0 : mode || waitingForStudent() ? dt : sim)
+  if (!mode && !practice && game.wave && now - checkpoint >= 2000) {
     persist()
     checkpoint = now
   }

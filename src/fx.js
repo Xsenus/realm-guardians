@@ -1,4 +1,7 @@
 import { statusArt } from './strike.js'
+import { collapseEffects } from './collapse.js'
+import { victoryEffects } from './victory.js'
+import { introEffects } from './intro.js'
 import { outage } from './weather.js'
 import { castFx, impactFx, projectile, contact } from './magic.js'
 // Screen-space effects use projected world coordinates so impacts follow their targets.
@@ -195,10 +198,19 @@ export class Effects {
       s = view.px,
       t = view.time
     c.clearRect(0, 0, innerWidth, innerHeight)
+    if (view.intro) return introEffects(this, view.intro.pose)
     const { chosen, aim } = view.input
     if (chosen === 'meteor') {
       if (aim) this.ring(aim.x, aim.z, 2.55, '#fff0a9', t, true)
     }
+    if (view.ending) {
+      const { age, collapse } = view.ending
+      if (collapse) collapseEffects(this, age)
+      else victoryEffects(this, age)
+      this.animate(dt, s)
+      return
+    }
+    if (view.game.phase === 'lost') return
     for (const shot of view.game.shots) this.shot(shot, s)
     this.animate(dt,s)
     if (view.game.weather) for (const tower of view.game.towers) {

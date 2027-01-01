@@ -8,7 +8,7 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   await p.route('**/*', route => {
     const {pathname} = new URL(route.request().url())
@@ -67,7 +67,23 @@ try {
         a.sound(type + 'Impact')
       })
     })
+    const collapse = await samples('collapse', 3, 0, 80, a => a.sound('collapse'))
+    const intro = await samples('intro', 6, 0, 80, a => {
+      a.sound('rift')
+      now = 4
+      a.sound('arrival')
+    })
+    const { victoryDuration, victorySounds } = await import('/victory.js')
+    const fireworks = await samples('fireworks', 3, 0, 80, a => {
+      for (now = 0; now < victoryDuration; now += 1 / 30)
+        victorySounds(now, 1 / 30, a.sound)
+    })
     const muted = await samples('off', 3, 0, 0, (a) => {
+      a.sound('collapse')
+      a.sound('rift')
+      a.sound('arrival')
+      a.sound('firework')
+      a.sound('saluteImpact')
       a.sound('cannon')
       a.scoreFrame({ phase: 'ready', sale: true }, '')
     })
@@ -111,6 +127,9 @@ try {
       bytes += String.fromCharCode(...packed.subarray(i, i + 8192))
     return {
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
+      collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
+      intro: [section(intro, 0, .9), section(intro, 4, .9)],
+      fireworks: [section(fireworks, .65, .35), section(fireworks, 1.72, .35)],
       score: [section(track, 0, 12), section(track, 13, 18), section(track, 32, 8)],
       silence: peak(muted),
       interruption: [section(interrupted,0,.04),section(interrupted,.041,.95),section(interrupted,1,.5)],
@@ -123,7 +142,8 @@ try {
   assert.ok(before > .002 && after > .002)
   assert.equal(during,0,'a hidden game must have silent output')
   assert.equal(result.shotPeaks.length, types.length)
-  for (const v of [...result.shotPeaks, ...result.score]) assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
+  for (const v of [...result.shotPeaks, ...result.score, ...result.intro, ...result.collapse, ...result.fireworks])
+    assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
   mkdirSync(output, { recursive: true })
   execFileSync(
@@ -153,7 +173,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 individual tower sounds, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, flyover, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

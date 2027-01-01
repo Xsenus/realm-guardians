@@ -862,28 +862,6 @@ kbd {
 .dialog {
   touch-action: pan-y;
 }
-.won .stars svg:not(.dim) {
-  animation: reward .32s ease-out both;
-  filter: drop-shadow(0 0.06em 0.14em #ffab1266);
-}
-.won .stars svg:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.won .stars svg:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes reward {
-  from {
-    scale: 0.1;
-    opacity: 0;
-    rotate: -34deg;
-  }
-  to {
-    scale: 1;
-    opacity: 1;
-    rotate: 0deg;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;
