@@ -14,6 +14,7 @@ import './polish.css'
 import { lesson, newPractice, practiceLesson, soloObjective, soloFeedback, defeatTip } from './tutorial.js'
 import { collapseDuration } from './collapse.js'
 import { victoryDuration, victorySounds } from './victory.js'
+import { bossIdentity } from './boss.js'
 import './tutorial.css'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
@@ -144,6 +145,7 @@ const hud = $('#hud'),
   weatherAlert = $('#alert')
 let training = false, tutorialKey, tutorialPreference, prompt, guided, practice
 let pendingIntro = null
+let pendingBoss = null
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const inLesson = () => practice && !practice.solo
 let game,
@@ -407,31 +409,54 @@ function enterBattle() {
   if (mode || pendingIntro !== game) return
   pendingIntro = null
   if (reducedMotion.matches) return levelNotice()
+  startIntro(null, game.level.name)
+}
+function announceBoss(enemy) {
+  const { first, name } = bossIdentity(game)
+  if (!first || reducedMotion.matches) {
+    toast(tr('Вожак · ', 'Boss · ') + name, 2000)
+    return
+  }
+  // The spawn step has finished, including any hits and changes to the queue.
+  // Don't carry unused steps from an accelerated frame through the cutscene.
+  sum = 0
+  persist()
+  startIntro(enemy, name)
+}
+function startIntro(boss, name) {
   mode = 'intro'
   platform.gameplay(false)
+  tip.hidden = true
+  $('#toast').hidden = true
   hud.inert = true
   hud.hidden = true
+  intro.classList.toggle('bossEntrance', !!boss)
   intro.hidden = false
-  $('#introTitle small').textContent = $('#level small').textContent
-  $('#introTitle strong').textContent = game.level.name
+  $('#introTitle small').textContent = boss ? tr('Вожак', 'Boss') : $('#level small').textContent
+  $('#introTitle strong').textContent = name
   introBar.style.transform = 'scaleX(0)'
-  intro.style.setProperty('--veil', 1)
+  intro.style.setProperty('--veil', boss ? 0 : 1)
+  intro.style.setProperty('--title', boss ? 0 : 1)
   skipIntro.focus({ preventScroll: true })
-  view.startIntro()
-  if (navigator.userActivation?.hasBeenActive) sound('rift')
-  last = performance.now()
+  view.startIntro(boss)
+  if (!boss) {
+    if (navigator.userActivation?.hasBeenActive) sound('rift')
+    last = performance.now()
+  }
 }
 function finishIntro(skipped) {
   if (mode !== 'intro') return
+  const boss = view.intro.boss
   view.resetCamera()
   view.draw(0)
   intro.hidden = true
   mode = ''
   hud.hidden = false
   hud.inert = false
-  if (!skipped) hud.classList.add('arriving')
+  if (!skipped && !boss) hud.classList.add('arriving')
   positionRing()
-  levelNotice()
+  if (focus) info(true)
+  if (!boss) levelNotice()
   canvas.focus({ preventScroll: true })
   last = performance.now()
 }
@@ -629,8 +654,10 @@ function onEvent(key, o) {
   // Queue the save after the action has fully updated projectiles and enemies.
   if (!practice && ['build', 'upgrade', 'sell', 'start', 'spell', 'wave'].includes(key))
     queueMicrotask(() => persist(key === 'wave'))
-  if (key === 'spawn' && o.type === 'boss') sound('boss')
-  else if (key === 'impact') sound(o.type + 'Impact')
+  if (key === 'spawn' && o.type === 'boss') {
+    pendingBoss = o
+    sound('boss')
+  } else if (key === 'impact') sound(o.type + 'Impact')
   else if (key === 'fire') sound(o.type)
   else if (key !== 'impact' && key !== 'spawn' && key !== 'hit') sound(key)
   if (['build', 'upgrade', 'sell'].includes(key)) view.place(o, key === 'sell')
@@ -643,7 +670,6 @@ function onEvent(key, o) {
     $('#lives').parentElement.animate([{ transform: 'scale(1.25)', color: '#ff8275' }, {}], { duration: 410 })
     $('#shade').animate([{ boxShadow: 'inset 0 0 7vw #ff2e28a6' }, {}], { duration: 330 })
   }
-  if (key === 'spawn' && o.type === 'boss') toast(tr('Вожак вышел из портала!', 'A boss has emerged from the portal!'), 2000)
   if (key === 'wave') {
     if (platform.sdk?.vkEmbedded && !account.played) {
       account.played = true
@@ -1833,12 +1859,15 @@ function loop(now) {
   }
   platform.gameplay(!mode)
   if (mode === 'intro') {
-    const approaching = !view.intro.pose || view.intro.pose.arrival < 0
+    const previous = view.intro.pose
     view.draw(dt)
-    const { age, duration, pose } = view.intro
-    if (approaching && pose.arrival >= 0 && navigator.userActivation?.hasBeenActive) sound('arrival')
+    const { age, duration, pose, boss } = view.intro
+    if (boss) {
+      if (!previous?.impact && pose.impact > 0) sound('bossLanding')
+      intro.style.setProperty('--title', pose.title)
+    } else if ((!previous || previous.arrival < 0) && pose.arrival >= 0 && navigator.userActivation?.hasBeenActive) sound('arrival')
     introBar.style.transform = `scaleX(${Math.min(1, age / duration)})`
-    intro.style.setProperty('--veil', 1 - pose.retreat)
+    intro.style.setProperty('--veil', boss ? pose.focus : 1 - pose.retreat)
     if (age >= duration) finishIntro(false)
     return
   }
@@ -1860,12 +1889,16 @@ function loop(now) {
     if (game.phase === 'ready') game.countdown()
     else game.update(1 / 60)
     sum -= 1 / 60
+    if (pendingBoss) {
+      if (!mode && game.phase === 'wave' && pendingBoss.hp > 0) announceBoss(pendingBoss)
+      pendingBoss = null
+    }
   }
   if (waitingForStudent()) sum = 0
   progress()
   if (prompt?.aim) positionRing()
   view.input = { chosen, pad, focus, hover, aim }
-  view.draw(mode === 'ending' ? 0 : mode || waitingForStudent() ? dt : sim)
+  view.draw(mode === 'ending' || mode === 'intro' ? 0 : mode || waitingForStudent() ? dt : sim)
   if (!mode && !practice && game.wave && now - checkpoint >= 2000) {
     persist()
     checkpoint = now

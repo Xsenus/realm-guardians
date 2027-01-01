@@ -182,7 +182,7 @@ export function sound(key) {
   }
   if (!mixLevels.effects) return
   const now = ctx.currentTime
-  if (now - (last.get(key) ?? -1) < (gap[key] ?? 0.3)) return
+  if (now - (last.get(key) ?? -Infinity) < (gap[key] ?? 0.3)) return
   last.set(key, now)
   const t = now + 0.005
   switch (key) {
@@ -343,6 +343,11 @@ export function sound(key) {
     case 'cannonImpact':
       rush(t, 980, 150, 0.31, 0.14)
       tone(t, 105, 0.285, 0.1, 45, 'sine')
+      break
+    case 'bossLanding':
+      tone(t, 145, .64, .21, 39, 'triangle')
+      rush(t, 620, 90, .69, .28)
+      rush(t + .06, 3600, 620, .44, .12)
       break
     case 'boss':
       for (const n of [110, 164.81]) {

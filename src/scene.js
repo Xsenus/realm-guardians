@@ -3,6 +3,7 @@ import { makeTerrain, Batch } from './terrain'
 import { castle, portal } from './landmarks'
 import { collapseDuration } from './collapse.js'
 import { createIntro } from './intro.js'
+import { createBossIntro, emergeBoss } from './boss.js'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { stats } from './game'
@@ -214,6 +215,15 @@ export class View {
     return ray.ray.intersectPlane(new T.Plane(new V(0, 1, 0), 0), new V())
   }
   resetCamera() {
+    if (this.intro?.boss) {
+      this.intro.fade(0)
+      const model = this.mobs.get(this.intro.boss)
+      const { shadow } = model.userData
+      shadow.visible = model.visible = true
+      model.scale.setScalar(this.intro.scale)
+      model.rotation.x = 0
+      shadow.scale.setScalar(1.9)
+    }
     this.intro = this.ending = null
     this.cache.style.transform = ''
     this.camera.zoom = 1
@@ -260,8 +270,14 @@ export class View {
     this.castle.rotation.y = this.portrait ? 0.82 : -0.885
     this.gate.rotation.y = this.portrait ? 1.13 : 0.845
   }
-  startIntro() {
-    this.intro = createIntro(this.game.road, this.game.level.scale)
+  startIntro(boss) {
+    if (boss) {
+      const extras = []
+      for (const [enemy, model] of this.mobs) if (enemy !== boss) extras.push(model)
+      for (const tower of this.towerObjs.values())
+        if (tower.position.distanceTo(this.gate.position) < 4.5) extras.push(tower)
+      this.intro = createBossIntro(boss, this.mobs.get(boss).scale.x, extras)
+    } else this.intro = createIntro(this.game.road, this.game.level.scale)
     this.dirty = true
   }
   // One wide terrain render covers the whole move. Keep the 3D models and
@@ -304,6 +320,21 @@ export class View {
     const dx = (u - w / 2) * zoom
     const dy = (v - h / 2) * zoom - h * (.045 + .075 * (portal + castle))
     this.moveCamera(zoom, dx * (1 - retreat), dy * (1 - retreat))
+  }
+  focusPortal({ focus, advance, thud }) {
+    if (this.dirty) this.prepareCamera()
+    const { camera, viewport: { w, h } } = this
+    camera.zoom = 1
+    camera.clearViewOffset()
+    const [u, v] = this.fx.point(this.gate.position, .8)
+    const px = w / (camera.right - camera.left)
+    const close = Math.min(5.8, Math.min(.222 * h, .216 * w) / px)
+    const zoom = 1 + (close - 1) * focus
+    // Interpolate the portal's screen position so zooming in can't push it
+    // off the edge on the way to the centre.
+    const dx = (u - w / 2) * close * focus + px * zoom * advance
+    const dy = ((v - h / 2) * close - .047 * h) * focus + px * zoom * (.46 * advance + .1 * thud * focus)
+    this.moveCamera(zoom, dx, dy)
   }
   startEnding(lost) {
     this.ending = { age: 0, collapse: lost ? this.castle.userData.shatter() : null }
@@ -432,7 +463,7 @@ export class View {
     if (key === 'sell') fx.burst(o, '#ffdf88', 1)
   }
   selection() {
-    const { chosen, pad, hover, focus } = this.input
+    const { chosen, pad = -1, hover = -1, focus } = this.intro ? {} : this.input
     const id = focus ? focus.id : pad >= 0 ? pad : hover
     this.outline.visible = id >= 0 && chosen !== 'meteor'
     if (this.outline.visible) this.outline.position.copy(this.pads[id].position).setY(0.04)
@@ -479,7 +510,11 @@ export class View {
     if (this.intro) {
       this.intro.age += dt
       this.intro.pose = this.intro.frame(this.intro.age)
-      this.followRoad(this.intro.pose)
+      if (this.intro.boss) {
+        this.intro.fade(this.intro.pose.focus)
+        this.focusPortal(this.intro.pose)
+        dt = 0
+      } else this.followRoad(this.intro.pose)
     } else if (this.ending) {
       this.ending.age += dt
       this.focusCastle(this.ending.age)
@@ -522,6 +557,10 @@ export class View {
       }
       u.lane = (u.lane || 0) + (T.MathUtils.clamp(offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
       m.position.set(e.x + Math.cos(m.rotation.y) * u.lane, ground, e.z - Math.sin(m.rotation.y) * u.lane)
+      if (this.intro?.boss === e) {
+        emergeBoss(this, m)
+        continue
+      }
       u.shadow.position.copy(m.position)
       u.shadow.position.y += 0.03
       u.tick(t, e.d)

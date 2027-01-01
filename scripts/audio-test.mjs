@@ -68,6 +68,11 @@ try {
       })
     })
     const collapse = await samples('collapse', 3, 0, 80, a => a.sound('collapse'))
+    const boss = await samples('boss', 3, 0, 80, a => {
+      a.sound('boss')
+      now = 1.46
+      a.sound('bossLanding')
+    })
     const intro = await samples('intro', 6, 0, 80, a => {
       a.sound('rift')
       now = 4
@@ -80,6 +85,8 @@ try {
     })
     const muted = await samples('off', 3, 0, 0, (a) => {
       a.sound('collapse')
+      a.sound('boss')
+      a.sound('bossLanding')
       a.sound('rift')
       a.sound('arrival')
       a.sound('firework')
@@ -128,6 +135,7 @@ try {
     return {
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
+      boss: [section(boss, 0, .8), section(boss, 1.46, .65)],
       intro: [section(intro, 0, .9), section(intro, 4, .9)],
       fireworks: [section(fireworks, .65, .35), section(fireworks, 1.72, .35)],
       score: [section(track, 0, 12), section(track, 13, 18), section(track, 32, 8)],
@@ -142,7 +150,7 @@ try {
   assert.ok(before > .002 && after > .002)
   assert.equal(during,0,'a hidden game must have silent output')
   assert.equal(result.shotPeaks.length, types.length)
-  for (const v of [...result.shotPeaks, ...result.score, ...result.intro, ...result.collapse, ...result.fireworks])
+  for (const v of [...result.shotPeaks, ...result.score, ...result.intro, ...result.boss, ...result.collapse, ...result.fireworks])
     assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
   mkdirSync(output, { recursive: true })
@@ -173,7 +181,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, flyover, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, flyover, boss entrance, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

@@ -212,6 +212,19 @@
 }
 #introTitle small::after { transform:scaleX(-1); }
 #introTitle strong { font-weight:400; }
+#intro.bossEntrance::before {
+  background:linear-gradient(#130824f2, #240f35a8 17%, transparent 36%, transparent 70%, #190816aa);
+}
+#intro.bossEntrance #introTitle {
+  top:max(6vh, env(safe-area-inset-top), var(--vk-top, 0px));
+  font-size:clamp(18px,min(6.2vw,6.1vh),54px);
+  text-wrap:balance;
+  opacity:var(--title);
+  transform:translateY(calc((1 - var(--title)) * -.32em));
+  color:#fff1c0;
+  text-shadow:0 3px 0 #431025,0 0 .58em #ff603583;
+}
+#intro.bossEntrance #introTitle small { color:#ff9553; }
 #skipIntro {
   display:flex;
   align-items:center;
