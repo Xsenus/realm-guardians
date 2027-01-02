@@ -223,7 +223,7 @@
 }
 .lordBooks {
   display:grid;
-  grid-template-columns:repeat(5,minmax(0,1fr));
+  grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,1.14fr);
   gap:5px;
   margin-bottom:7px;
 }
@@ -303,4 +303,32 @@
   .lordBooks { gap:2px; }
   .lordBooks button { padding:0; font-size:clamp(10px,2.95vw,14px); }
   .lordRow.mapRow { grid-template-columns:1.55em minmax(0,1fr) 3.6em 3.6em; }
+}
+.lordBooks #rankTab { grid-column:5; grid-row:1/3; }
+.lordBooks #emberTab:not([aria-pressed=true]) { color:#ffb677; }
+.lordBooks #surfTab:not([aria-pressed=true]) { color:#8ce5ff; }
+.lordBooks #briarTab:not([aria-pressed=true]) { color:#b0f293; }
+.lordBooks #voltTab:not([aria-pressed=true]) { color:#d5b9ff; }
+#duel.casting .hasCounter::after {
+  content:"";
+  position:absolute;
+  bottom:0;
+  left:var(--start);
+  width:var(--width);
+  height:8px;
+  background:#ffa927;
+  border-inline:2px solid #fff9b7;
+  box-sizing:border-box;
+}
+#ward.hasCounter:enabled { background:linear-gradient(#c0f4ff,#57bedb); color:#102539; }
+#ward.hasCounter.reflect:enabled {
+  background:linear-gradient(#fffac4,#ffa221);
+  color:#381e0c;
+  box-shadow:0 0 16px #f8b527;
+}
+#duel.casting #ward.reflect::after { background:#fff7c0; }
+#duel .hasCounter i { z-index:1; border-right:2px solid white; }
+@media (max-width:380px) {
+  .lordBooks button { min-height:34px; }
+  .rankMode button { white-space:normal; }
 }

@@ -1,3 +1,4 @@
+import { elementRanks, counterReady } from './elements.js'
 import { eclipseRanks } from './eclipse.js'
 import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
@@ -139,13 +140,13 @@ function mapFor(index) {
 export const rivals = [...roster, ...orders].map(([id, color, metal, duration, name, skill, effect, tip, power], index) =>
   ({ id, color, metal, duration, name, skill, effect, tip, power, index, tier: 0, map: mapFor(index) }))
 export const furyThreshold = index => 20 + Math.floor(index / 5)
-export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies, ...clanRanks, ...eclipseRanks]
+export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies, ...clanRanks, ...eclipseRanks, ...elementRanks]
 export const allRivals = ranks.flat()
 const byMap = ranks.map(list => new Map(list.map(r => [r.map - 1,r])))
 export const rivalAt = (index, tier = 0) => byMap[Number(tier)]?.get(index) ?? null
 export const fury = index => (index + 1) / 500
 const intervals = [590,560,540,520,510,504,498,492,490,488,486,484,482,480,478,476,
-  ...eclipseRanks.map((_,i)=>475-i)]
+  ...eclipseRanks.map((_,i)=>475-i), ...elementRanks.map((_,i)=>459-i)]
 export const cadence = (index, tier = 0) => intervals[Number(tier)] - index
 export const windup = 180
 export const firstCast = 24
@@ -245,7 +246,7 @@ export function tickDuel(game) {
     if (!d.active) {
       d.charge = d.shield = d.facets = d.boost = 0
       if (game.rival.tier) game.emit('legendEnd', d)
-    } else if (game.rival.tier && d.active === finaleFrames) game.emit('legendFinale', d)
+    } else if (game.rival.tier && d.active === (game.rival.finish ?? finaleFrames)) game.emit('legendFinale', d)
   }
   if (d.active) game.rival.power?.tick?.(game,d)
   if (d.active && game.rival.id === 'comet') d.boost = d.enemy.slow > 0 ? 0 : d.boost + 1
@@ -255,6 +256,7 @@ export function tickDuel(game) {
   }
   if (d.warning) {
     if (!--d.warning) strike(game, d)
+    else if (d.warning===game.rival.counter) game.emit('counterReady',d)
   } else if (d.age >= d.next && !(game.drill && (d.blocked || game.drill.broken))) {
     aim(game, d)
     d.warning = windup
@@ -266,10 +268,17 @@ export function tickDuel(game) {
 export function ward(game) {
   const d = game.duel
   if (!d?.warning || game.phase !== 'wave') return false
+  const reflected = !!counterReady(game.rival,d)
+  if (reflected) {
+    // Reflected energy cannot end a wave between simulation steps.
+    const loss = Math.min(d.enemy.hp-1, d.enemy.max*.02)
+    if (loss>0) d.enemy.hp -= loss
+    if (game.drill) game.drill.countered = true
+  }
   d.warning = 0
   d.blocked++
   game.gold += 25
-  game.emit('ward', d)
+  game.emit('ward', d, reflected)
   return true
 }
 export function towerRate(game, t) {

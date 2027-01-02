@@ -121,6 +121,14 @@ const beasts = [
   'M8 8V14L12 16L16 14V8L12 12Z','M7 9L12 13L17 9M9 14H15L12 17Z',
   'M8 12L12 7L16 12L15 16L12 14L9 16Z','M7 10Q12 7 17 10L12 15ZM10 16H14',
 ]
+const weapons = [
+  'M8 9L12 8L16 9V13L12 16L8 13Z','M9 8V12L15 10V7M12 11V17',
+  'M7 12Q12 6 17 12Q12 18 7 12ZM12 11V13','M9 8Q18 12 9 16M8 12H17',
+  'M8 8H16V11H8ZM12 11V16','M8 16L16 8L14 12M8 12L12 16',
+  'M12 7L15 12H9ZM12 12V17','M8 14Q9 7 12 8Q15 7 16 14ZM12 15V16',
+]
+const elements=['M9 5L12 2L15 5','M9 4Q12 8 15 4','M8 6L12 5L16 6','M9 4H15L12 7']
+for(const mark of elements) for(const shape of weapons) beasts.push(shape+mark)
 const centres = [null,runes,stones,wings,webs,claws,flames,stars,...beasts.map(symbol=>
   Array.from({length:8},(_,i)=>{
     const x = Math.round(6*Math.sin(i*Math.PI/4)), y = Math.round(6*Math.cos(i*Math.PI/4))

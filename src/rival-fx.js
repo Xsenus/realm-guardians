@@ -1,3 +1,4 @@
+import { counterReady } from './elements.js'
 import { sight, towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
 import { openingFrames, finaleFrames, plated } from './legends.js'
 import { magneticPair } from './orders.js'
@@ -105,7 +106,7 @@ function markedTower(fx, target, d, r, s, t) {
       fx.ring(target.x,target.z,1,color,t)
     } else if (rate < 1 || range < 1) {
       orbit(fx,u,v,s*.76,5,-t,color)
-      if (range < 1) fx.ring(target.x,target.z,target.range * range,color,t)
+      if (range > 0 && range < 1) fx.ring(target.x,target.z,target.range * range,color,t)
     }
     return
   }
@@ -465,12 +466,47 @@ function clanStrike(fx,r,s,t,x,y,age,stopped) {
 }
 
 // The same sun or moon on the caster signals that a meteor can still interrupt it.
+// Each path is also the small rune above the lord's broken-seal target.
+const runes=[
+  [[-.72,.7],[-.44,-.38],[-.21,.08],[.1,-1],[.7,.37],[.38,.8],[-.72,.7]],
+  [[-.92,.04],[-.3,-.74],[.43,-.68],[.79,-.08],[.15,-.29],[-.17,.23],[.48,.57],[.96,.28]],
+  [[-.66,.71],[-.7,-.19],[.04,-.73],[.79,-.79],[.64,.15],[.21,.56],[-.66,.71],[.18,-.21]],
+  [[.52,-1],[-.56,.08],[.1,.08],[-.33,1],[.63,-.23],[.02,-.23],[.52,-1]],
+]
+function elementStrike(fx,r,s,t,x,y,age){
+  const w=Math.max(9,s*.78)*(.72+.28*sin(PI*age))
+  fx.halo(x,y,w*1.52,r.color)
+  for(let i=-1;i<=1;i++){
+    const u=x+i*w*.6
+    const a=age*PI*2+i
+    let path
+    if(r.school===0){
+      const h=y-w*(1.12+.35*sin(a*2))
+      path=[[u-w*.24,y+w*.28],[u,h+w*.47],[u+w*.16*cos(a),h],[u+w*.18,y+w*.16]]
+    }else if(r.school===1){
+      path=[]
+      for(let j=-4;j<=4;j++)path.push([x+w*j*.27,y+w*(i*.46+.23*sin(j*.91-a))])
+    }else if(r.school===2){
+      const v=y-w*(.89+.26*cos(a)), bend=u+.31*w*sin(a)
+      path=[[u,y+w*.4],[bend,y],[u,v],[u+w*.24,v+w*.2],[u,v+w*.32],[u,v]]
+    }else{
+      const k=w*.43*cos(t*22+i)
+      path=[[u+k,y-w*1.25],[u-k*.3,y-w*.39],[u+k,y-w*.42],[u,y+w*.34]]
+    }
+    fx.line(path,5,r.metal)
+    fx.line(path,2.4,i===0?r.scale:r.color)
+  }
+}
+
 function sealLight(fx,r,s,t,x,y) {
   const size=Math.max(7,s*(.33+.025*sin(8*t)))
   const v=y-s*1.6
   fx.halo(x,v,size*2.7,r.color)
   fx.circle(x,v,size,r.scale)
-  if (r.tier>=24) {
+  if (r.counter) {
+    fx.line(runes[r.school].map(([a,b])=>[x+a*size*.8,v+b*size*.8]),2,r.metal)
+    orbit(fx,x,v,size*1.46,4,t,r.color,true)
+  } else if (r.tier>=24) {
     fx.circle(x+size*.36,v-size*.27,size*.83,r.metal)
     orbit(fx,x,v,size*1.65,3,-t,r.color,true)
   } else {
@@ -534,12 +570,15 @@ function ancientArt(fx,r,d,s,t,x,y) {
   const {color,metal,scale,opening,power:{rule}} = r
   const {game} = fx.view
   if (r.power.breakable) sealLight(fx,r,s,t,x,y)
-  if (d.active > finaleFrames) {
-    const age = (r.duration - d.active) / (r.duration - finaleFrames)
+  const finish=r.finish??finaleFrames
+  if (d.active > finish) {
+    const age = (r.duration - d.active) / (r.duration - finish)
     for (const tower of game.towers) {
       if (!d.targets.includes(tower.id)) continue
       const [a,b] = fx.point(tower,.35)
-      if (r.tier >= 16) {
+      if (r.counter) {
+        elementStrike(fx,r,s,t,a,b-.45*s,age)
+      } else if (r.tier >= 16) {
         eclipseStrike(fx,r,s,t,a,b-.45*s,age)
       } else if (r.tier >= 8) {
         clanStrike(fx,r,s,t,a,b-.45*s,age,towerRate(game,tower)===0)
@@ -573,12 +612,12 @@ function ancientArt(fx,r,d,s,t,x,y) {
     }
     return
   }
-  const elapsed = finaleFrames-d.active
+  const elapsed = finish-d.active
   orbit(fx,x,y,s*1.52,3+r.finale,-t,color,true)
   for(const e of game.enemies) {
     const shield = rule.armour?.(d,e,game) < 1
     const boost = rule.pace?.(d,e,game) > 1
-    const pulse = (elapsed-25)%50
+    const pulse = r.counter ? (elapsed-27)%54 : (elapsed-25)%50
     const healing = rule.mend && pulse >= 0 && pulse < 22 && rule.mend(d,e)
     if (!shield && !boost && !healing) continue
     const [u,v] = fx.body(e)
@@ -796,7 +835,7 @@ export function rivalEffects(fx) {
       if (d.targets.length > 0 && d.targets.length <= 3) {
         for (const tower of game.towers) if (d.targets.includes(tower.id)) tether(fx, [x, y], fx.point(tower, 1.3), color, t, false)
       }
-      orbit(fx, x, y, radius * (2 - f), 12, t * 1.5, color, true)
+      orbit(fx, x, y, radius * (2 - f), 12, t * 1.5, counterReady(r,d) ? '#ffda56' : color, true)
       fx.halo(x, y, radius * f * 1.7, color)
     } else {
       const elapsed = (r.duration - d.active) / 60

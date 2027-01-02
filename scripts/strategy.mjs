@@ -1,5 +1,6 @@
 // Uses only public player actions. No extra gold, ad rewards, purchased
 // benefits, accelerated simulation steps or changes to enemies.
+import { snapshot, restore } from '../src/save.js'
 import { Game } from '../src/game.js'
 const patterns = [
   'C1C1C1',
@@ -111,7 +112,7 @@ export function fortify(g, style = 0) {
 // simulation can change a kill, a wave end and the next spell cooldown.
 export const point = ([x, z]) => [x, z].map((n) => Math.round(n * 100) / 100)
 export function cast(g) {
-  if (g.duel?.warning > 0 && g.duel.warning <= 120) g.ward()
+  if (g.duel?.warning > 0 && g.duel.warning <= (g.rival.counter ?? 120)) g.ward()
   if (g.cooldown || !g.enemies.length) return
   let best = null,
     weight = -1
@@ -126,11 +127,19 @@ export function cast(g) {
   }
   if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...point(best))
 }
-export function run(index, style, meteors = true, trace = null, observe = null, tier = 0) {
-  const g = new Game(index, undefined, false, tier)
-  const result = []
-  for (let w = 1; w <= g.level.waves; w++) {
-    fortify(g, style)
+export function run(index, style, meteors = true, trace = null, observe = null, tier = 0, prefixCache = null) {
+  // Rematches only diverge when the final wave starts. Guide verification
+  // can replay it from an independent, fully fortified save per plan.
+  const cache = tier >= 2 && meteors && !observe ? prefixCache : null
+  const key = index + '/' + style
+  const prefix = cache?.get(key)
+  const g = prefix ? restore({ ...prefix.save, tier }) : new Game(index, undefined, false, tier)
+  const result = prefix ? [...prefix.lives] : []
+  for (let w = g.wave + 1; w <= g.level.waves; w++) {
+    if (!prefix) {
+      fortify(g, style)
+      if (cache && w === g.level.waves) cache.set(key, { save:snapshot(g), lives:[...result] })
+    }
 
     trace?.(g, w)
     g.start()

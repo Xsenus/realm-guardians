@@ -1,3 +1,4 @@
+import { elementModel, poseElement } from './element-models.js'
 import { eclipseModel, poseEclipse } from './eclipse-models.js'
 import { clanModels, poseClan } from './clan-models.js'
 import { mythModels, poseMyth } from './myth-models.js'
@@ -25,6 +26,9 @@ const steel = 0x7183a4,
 // A sculpt is synchronous. Reuse one growing scratch buffer per joint and
 // give each finished mesh its own exact-length immutable copy of the data.
 const workspace = []
+const transform = new THREE.Matrix4(), tint = new THREE.Color()
+const offset = vec(), stretch = vec(), angles = new THREE.Euler(), turn = new THREE.Quaternion()
+const axis = vec(), middle = vec()
 class Part {
   constructor() {
     this.xyz = new Float32Array(3072)
@@ -58,9 +62,9 @@ class Part {
   add(shape, color, at, size, rotation) {
     const q = rotation?.isQuaternion
       ? rotation
-      : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rotation || [])))
-    const transform = new THREE.Matrix4().compose(vec(...at), q, vec(...size))
-    const rgb = new THREE.Color(color)
+      : rotation ? turn.setFromEuler(angles.set(...rotation)) : turn.identity()
+    transform.compose(offset.fromArray(at), q, stretch.fromArray(size))
+    const rgb = tint.set(color)
     const m = transform.elements
     const vertices = shape.getAttribute('position')
     this.reserve(vertices.count)
@@ -73,7 +77,7 @@ class Part {
     }
   }
   web(color,a,b,c) {
-    const rgb = new THREE.Color(color)
+    const rgb = tint.set(color)
     this.reserve(6)
     for (const [x,y,z] of [a,b,c,a,c,b]) this.vertex(x,y,z,rgb)
   }
@@ -90,11 +94,8 @@ class Part {
     this.add(ring, c, p, [radius, radius, radius])
   }
   pipe(c, a, b, ra, rb = ra, sides = 7) {
-    const axis = vec(...b).sub(vec(...a))
-    const middle = axis
-      .clone()
-      .multiplyScalar(0.5)
-      .add(vec(...a))
+    axis.fromArray(b).sub(offset.fromArray(a))
+    middle.copy(axis).multiplyScalar(.5).add(offset)
     // Shared unit shafts preserve the taper. Length and orientation are
     // applied while baking, so repeated spears and legs need no new mesh.
     const n = this.compact ? Math.min(sides, 5) : sides
@@ -104,13 +105,25 @@ class Part {
       geo = new THREE.CylinderGeometry(rb, ra, 1, n).toNonIndexed()
       pipes.set(key,geo)
     }
-    this.add(geo, c, middle.toArray(), [1, axis.length(), 1], new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
+    this.add(geo, c, middle.toArray(), [1, axis.length(), 1], turn.setFromUnitVectors(up, axis.normalize()))
   }
   bake() {
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(this.xyz.slice(0,this.used), 3))
     geo.setAttribute('color', new THREE.BufferAttribute(this.rgb.slice(0,this.used), 3))
-    geo.computeVertexNormals()
+    // Triangle soup has no shared vertices. Normalize once per face,
+    // preserving the Float32 rounding of Three's normal attribute.
+    const n = new Float32Array(this.used), p = this.xyz
+    for (let i=0; i<this.used; i+=9) {
+      const ax=p[i]-p[i+3], ay=p[i+1]-p[i+4], az=p[i+2]-p[i+5]
+      const cx=p[i+6]-p[i+3], cy=p[i+7]-p[i+4], cz=p[i+8]-p[i+5]
+      const x=Math.fround(cy*az-cz*ay), y=Math.fround(cz*ax-cx*az), z=Math.fround(cx*ay-cy*ax)
+      const k=1/(Math.sqrt(x*x+y*y+z*z)||1)
+      n[i]=n[i+3]=n[i+6]=x*k
+      n[i+1]=n[i+4]=n[i+7]=y*k
+      n[i+2]=n[i+5]=n[i+8]=z*k
+    }
+    geo.setAttribute('normal',new THREE.BufferAttribute(n,3))
     return geo
   }
 }
@@ -301,7 +314,8 @@ function sculpt(type, rival, compact = false) {
   const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, (_,i) =>
     (workspace[i] ??= new Part()).begin(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = rival?.tier >= 16 ? eclipseModel(parts,rival) :
+  const rig = rival?.tier >= 32 ? elementModel(parts,rival) :
+    rival?.tier >= 16 ? eclipseModel(parts,rival) :
     rival?.tier >= 8 ? clanModels[rival.tier-8](parts,rival) :
     rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
     rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
@@ -426,7 +440,8 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
-    if (rival?.tier>=16) poseEclipse(root.children,rig,rival.tier,seconds,phase,bounce,cast)
+    if (rival?.tier>=32) poseElement(root.children,rig,rival,seconds,phase,bounce,cast)
+    else if (rival?.tier>=16) poseEclipse(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     else if (rival?.tier>=8) poseClan(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     else if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     if (ground) {

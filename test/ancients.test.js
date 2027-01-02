@@ -136,7 +136,7 @@ test('all trials survive a reload during the phase change and a missed block', (
     assert.ok(saved.trophy && !saved.perfectWard)
     assert.deepEqual(snapshot(restore(saved)),saved)
   }
-  for(const tier of [1,32,'3',true]) assert.equal(restore({...snapshot(new Game(1)),tier}),null)
+  for(const tier of [1,64,'3',true]) assert.equal(restore({...snapshot(new Game(1)),tier}),null)
   assert.equal(restore({...snapshot(new Game(1)),tier:2,legend:true}),null)
   assert.equal(restore({...snapshot(new Game(0)),tier:3}),null)
 })

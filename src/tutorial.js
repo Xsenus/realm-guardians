@@ -257,7 +257,7 @@ export function rivalLesson(game, { chosen }) {
       ? tr('Печать разбита! Башни закончат бой. Для короны нужен оберег.',
         'Seal broken! Let the towers finish. Use the ward to earn a crown.')
       : tr('Метеорит в пути.','Meteor incoming.')}
-    if (!d.active || d.active > finaleFrames) return {step:2,running:true,text:tr(
+    if (!d.active || d.active > (r.finish ?? finaleFrames)) return {step:2,running:true,text:tr(
       'Следите за боссом. Когда появится печать, время остановится.',
       'Watch the boss. Time will stop when the seal appears.')}
     if (chosen!=='meteor') return {step:3,target:'#spell',text:tr(
@@ -286,13 +286,20 @@ export function rivalLesson(game, { chosen }) {
       text: tr('Ударьте в кольцо перед владыкой.', 'Strike the ring just ahead of the lord.'),
     }
   }
+  if (d.casts >= 2 && d.warning && r.counter) {
+    if (d.warning>r.counter) return {step:3,running:true,text:tr(
+      'Дождитесь золотой зоны на шкале оберега.','Wait for the ward meter to reach the gold band.')}
+    return {step:3,target:'#ward',text:tr(
+      'Сейчас! Нажмите «Оберег» или E. Контрудар снимет до 2% здоровья босса.',
+      'Now! Tap Ward or E to reflect up to 2% of the boss’s health.')}
+  }
   if (d.casts >= 2 && d.warning) return {
     step: 3, target: '#ward',
     text: tr('Время остановлено. Нажмите «Оберег» или E, пока идёт отсчёт.', 'Time is paused. Tap Ward or press E during the countdown.'),
   }
   return {
     step: 2, running: true,
-    text: r.tier && d.active ? (d.active > finaleFrames ? r.start : r.end) :
+    text: r.tier && d.active ? (d.active > (r.finish ?? finaleFrames) ? r.start : r.end) :
       d.casts && !d.warning ? r.tip :
       tr('Посмотрите первую атаку. Оберег опробуем на следующей.', 'Watch the first attack. We’ll use the ward on the next one.'),
   }

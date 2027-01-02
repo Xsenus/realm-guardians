@@ -1,3 +1,4 @@
+import { elementRanks } from './elements.js'
 import { eclipseRanks } from './eclipse.js'
 import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
@@ -218,6 +219,21 @@ const chants = [
   '37045801','54012308','81240650','97035012','22078601','63240159','50386907','80130472',
 ]
 const cadences = ['31074208','72150384','10532046','62841020','80461253','73259104','64003782','28150306']
+// Four orchestrations, each with an eight-bar call for every weapon.
+// The response and harmony follow the actual two moves on this map.
+const fanfares=[
+  ['51607432','70437015','83056104','07168023','52307604','60417032','81407056','31704602'],
+  ['02856304','50316407','70321043','36014805','80542703','70462813','63208510','70251603'],
+  ['80513406','61204378','03467031','15037802','46218305','30572064','27016483','41386702'],
+  ['30762815','81205670','50148723','21463071','72316805','34065127','18063524','60825413'],
+]
+const elementAnswers=['74035201','60137802','30428651','04156270','61074823','70318502','86240371','12086407']
+function elementScore(r) {
+  const {school,role,opening,finale}=r
+  return [r.name,[46,52,48,54][school]+opening,(role+opening)%5,
+    [123,90,104,134][school]+role+finale,(school+role)%4,
+    fanfares[school][role]+elementAnswers[finale],changes[opening],pulses[(role+finale)%8]]
+}
 function eclipseScore(r) {
   const part = r.tier - 16
   const region = Math.floor((r.map-1)/10)
@@ -259,11 +275,11 @@ const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
 export const duelTracks = []
 // Bound retained audio data on long gallery and practice sessions.
 const recent = new Map()
-for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat(),...eclipseRanks.flat()].entries()) {
+for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat(),...eclipseRanks.flat(),...elementRanks.flat()].entries()) {
   Object.defineProperty(duelTracks,index,{enumerable:true, get() {
     if (!recent.has(index)) {
       if (recent.size === 12) recent.delete(recent.keys().next().value)
-      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=16 ? eclipseScore(seed) : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
+      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=32 ? elementScore(seed) : seed.tier>=16 ? eclipseScore(seed) : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
     }
     return recent.get(index)
   }})

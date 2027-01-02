@@ -39,6 +39,11 @@ const eclipse = [
   { ...daylight, 62:34 },
   { ...daylight, 40:40, 48:14, 62:34 },
 ]
-const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans,...eclipse]
+// Precise counters cover the extra health. Only maps 78 and 99 need
+// different placements from the previous series.
+const elements = Array.from({length:32},(_,i)=>({
+  ...eclipse.at(-1), 78:i<17?28:i<28?27:40, 99:i===31?40:21,
+}))
+const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans,...eclipse,...elements]
 export const trialPlans = [plans,legendPlans,...layouts.map(layout =>
   legendPlans.map((style,i) => layout[i+1] ?? style))]

@@ -3,7 +3,7 @@ import { loginControls } from './web-login.js'
 import { passRubles, towerRubles } from './products.js'
 import { Account, mergeProfiles } from './account.js'
 import { restore, snapshot } from './save.js'
-import { accessible } from './progress.js'
+import { accessible, compactRecords } from './progress.js'
 import { beginVK, profileData, removed, reopenProfile, resumeVK } from './vk-privacy.js'
 import { socialProducts as productIds, quantity } from './products.js'
 
@@ -278,6 +278,7 @@ export class VKAccount extends Account {
       throw Error('Save not ready')
     }
     const profile = mergeProfiles(current,other)
+    profile.records = compactRecords(profile.records)
     const game = restore(other.battle)
     if (!game || !(accessible(profile.stars,game.level.index) || this.owned.has('campaign_pass')))
       throw Error('Unavailable battle')

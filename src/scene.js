@@ -597,7 +597,7 @@ export class View {
         obj.scale.setScalar(1)
         u.broken = false
       }
-      if (u.fire) u.fire = Math.max(0, u.fire - dt / u.recovery)
+      if (u.fire) u.fire = Math.max(0, u.fire - dt * rate / u.recovery)
       if (u.pop) {
         u.pop = Math.max(0, u.pop - dt)
         const f = 1 - u.pop / 0.32
@@ -645,8 +645,8 @@ export class View {
       let cast = 0
       if (d?.warning) cast = T.MathUtils.smoothstep(windup - d.warning, 0, windup)
       if (d?.active) cast = 1 - T.MathUtils.smoothstep(e.rival.duration - d.active, 0, 15)
-      if (d?.active && e.rival.tier && Math.abs(d.active - finaleFrames) < 16)
-        cast = T.MathUtils.smoothstep(16 - Math.abs(d.active - finaleFrames), 0, 16)
+      if (d?.active && e.rival.tier && Math.abs(d.active - (e.rival.finish ?? finaleFrames)) < 16)
+        cast = T.MathUtils.smoothstep(16 - Math.abs(d.active - (e.rival.finish ?? finaleFrames)), 0, 16)
       let depth = 0
       if (d && e.rival.id === 'burrow') {
         depth = T.MathUtils.smoothstep(Math.min(d.active, e.rival.duration - d.active), 0, 24)

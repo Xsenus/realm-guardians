@@ -192,9 +192,26 @@ export function sound(key, rival) {
       rush(t, 290, 1700, 0.73, 0.085)
       break
     }
+    case 'counterReady':
+      bell(t,hz(scoresRoot(rival)+19),.086,.32)
+      break
+    case 'counter':
+      rush(t,280,2800,.24,.085)
+      tone(t,660,.19,.09,990,'sine')
+      break
     case 'rivalStrike': {
       const pitch = hz(scoresRoot(rival))
       // Each family has a recognisable cue even when the music is muted.
+      if (rival.tier>=32) {
+        const {school,role}=rival
+        const base=pitch*[1.2,.83,1,1.6][school]
+        rush(t,[1650,520,720,6100][school],[190,1400,2700,430][school],.47,.1)
+        for(let i=0;i<3;i++){
+          const f=base*(1+role*.09)*(i===1?1.5:1)
+          tone(t+i*(.07+.008*role),f,.25,.085,f*[.47,1.34,.83,2.1][school],school%2?'sine':'triangle')
+        }
+        break
+      }
       if (rival.tier>=16) {
         const family = rival.tier-16, night = family>=8
         const base = pitch * [.75,.5,.65,.8,2,1.35,1.5,.9][family%8]

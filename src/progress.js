@@ -25,7 +25,9 @@ export function hasBattleProgress(game) {
 // Keep the original save keys, including the first crown.
 const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage',
   'wolf','stag','owl','turtle','scorpion','mantis','ray','engine',
-  'lion','bear','boar','croc','bat','bee','octo','shark','tiger','panda','rhino','newt','gargoyle','wasp','squid','orca']
+  'lion','bear','boar','croc','bat','bee','octo','shark','tiger','panda','rhino','newt','gargoyle','wasp','squid','orca',
+  ...['ember','surf','briar','volt'].flatMap(school=>
+    ['guard','axe','seer','bow','smith','saber','lance','bell'].map(role=>school+role))]
 const winsKey = groups.map(k=>k+'Wins')
 const bestKey = groups.map(k=>k+'Best')
 const crownKey = groups.map(k=>k==='legend' ? 'crown' : k+'Crown')
@@ -36,6 +38,69 @@ export function tierUnlocked(record, tier) {
   for (let k=1; k<tier; k++) if (!valid(record[winsKey[k]])) return false
   return true
 }
+// The SDK reserves 79 kB for a profile, including a live battle. Keep
+// ordinary map statistics and the first seal readable. Long streaks use
+// pairs of unsigned integers in append-only tier order from tier one.
+// Each character holds five data bits and one continuation bit.
+const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+function encode(value) {
+  let out = ''
+  while (value >= 32) {
+    out += alphabet[32 + value % 32]
+    value = Math.floor(value/32)
+  }
+  return out + alphabet[value]
+}
+function expand(record) {
+  const data = record?.duels1
+  if (typeof data !== 'string' || !data || data.length > 14*(groups.length-1)) return record
+  let pos = 0
+  const read = () => {
+    let n = 0
+    for (let k=0; k<=30 && pos<data.length; k+=5) {
+      const digit = alphabet.indexOf(data[pos++])
+      if (digit < 0) break
+      n += (digit%32) * 2**k
+      if (digit < 32) return n
+    }
+    return NaN
+  }
+  const fields = {}
+  for (let i=1; pos<data.length; i++) {
+    const score = read(), time = read()
+    const wins = Math.floor(score/2)
+    if (i>=groups.length || !valid(wins) || (time!==0 && !valid(time))) return record
+    fields[winsKey[i]] = wins
+    if (score%2) fields[crownKey[i]] = 1
+    if (time) fields[bestKey[i]] = time
+  }
+  return { ...record, ...fields }
+}
+
+export function compactRecords(records, cache) {
+  const out = { ...records }
+  for (const [index,r] of Object.entries(out)) {
+    if (!r?.sigil || !valid(r[winsKey[8]])) continue
+    const saved = cache?.get(r)
+    if (saved) {
+      out[index] = saved
+      continue
+    }
+    const row = { ...r }
+    let data = ''
+    for (let i=1; i<groups.length && valid(r[winsKey[i]]); i++) {
+      data += encode(2*r[winsKey[i]] + Number(r[crownKey[i]]===1))
+      data += encode(valid(r[bestKey[i]]) ? r[bestKey[i]] : 0)
+      delete row[winsKey[i]]
+      delete row[bestKey[i]]
+      delete row[crownKey[i]]
+    }
+    row.duels1 = data
+    out[index] = row
+    cache?.set(r,row)
+  }
+  return out
+}
 export function mergeRecords(a, b) {
   const records = {}
   for (let i = 0; i < count; i++) {
@@ -43,16 +108,19 @@ export function mergeRecords(a, b) {
     const r = (records[i] = {})
     // A legacy seal proves at least one victory, but tells us nothing
     // about the duration of that duel. Never infer it from whole-map time.
-    const sealed = [a, b].map(s => s?.[i]).filter(entry => entry?.sigil === 1)
+    const sealed = [a, b].map(s => s?.[i]).filter(entry => entry?.sigil === 1).map(expand)
     if (i % 5 !== 0 && sealed.length) {
       r.sigil = 1
       r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))
       const times = sealed.map(s => s.lordBest).filter(valid)
       if (times.length) r.lordBest = Math.min(...times)
+      // Each source must establish its own uninterrupted chain. Drop it
+      // at the first missing win instead of rescanning every prefix.
+      let champions = sealed
       for (let tier = 1; tier < groups.length; tier++) {
         const wins = winsKey[tier], best = bestKey[tier], crown = crownKey[tier]
-        const champions = sealed.filter(s => valid(s[wins]) && tierUnlocked(s,tier))
-        if (!champions.length || !tierUnlocked(r,tier)) break
+        champions = champions.filter(s => valid(s[wins]))
+        if (!champions.length) break
         r[wins] = Math.max(...champions.map(s => s[wins]))
         const times = champions.map(s => s[best]).filter(valid)
         if (times.length) r[best] = Math.min(...times)

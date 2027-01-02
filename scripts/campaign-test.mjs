@@ -1,3 +1,4 @@
+import { orders } from '../src/elements.js'
 import { showcase } from './showcase.mjs'
 // Real Chromium, production web bundle. Only local test pages get initial
 // save data. No shortcuts, QA controls or grants ship in the game.
@@ -43,11 +44,14 @@ async function open(data, width = 1280, height = 720, mobile = false, animate = 
     ({ data, manual }) => {
       Date.now = () => Date.UTC(2027, 0, 3)
       if (manual) {
-        let list = [],
-          time
+        // Camera transitions reset their time origin using performance.now().
+        // Keep it on the same timeline as RAF even on slow software renderers.
+        const list = []
+        let time = performance.now()
+        performance.now = () => time
         window.requestAnimationFrame = (f) => list.push(f)
         window.step = (ms = 80) => {
-          time = (time ?? performance.now()) + ms
+          time += ms
           for (const fn of list.splice(0)) fn(time)
         }
       }
@@ -562,15 +566,15 @@ async function checkProgress() {
   await click(p, '#rankTab')
   const rows = p.locator('[data-ranked]')
   assert.equal(await rows.count(), 20)
-  assert.equal(await p.textContent('.rankPages b'),'1–20 / 2560')
+  assert.equal(await p.textContent('.rankPages b'),'1–20 / 5120')
   await click(p,'#rankNext')
-  assert.equal(await p.textContent('.rankPages b'),'21–40 / 2560')
+  assert.equal(await p.textContent('.rankPages b'),'21–40 / 5120')
   await click(p,'#rankPrev')
   assert.equal(await rows.first().getAttribute('data-ranked'), '19')
   assert.ok((await rows.first().textContent()).includes((final.lordBest / 60).toFixed(2)))
   await cap(p, 'lord-ranking')
   await click(p, '[data-filter="pending"]')
-  assert.equal(await p.textContent('.rankPages b'),'1–20 / 2559')
+  assert.equal(await p.textContent('.rankPages b'),'1–20 / 5119')
   await p.selectOption('#rankSort','map')
   await p.selectOption('#rankGroup','7')
   await p.fill('#rankSearch','100')
@@ -633,7 +637,7 @@ async function checkProgress() {
   await click(p,'#lordBook')
   await click(p,'#rankTab')
   await click(p,'[data-filter="uncrowned"]')
-  assert.match(await p.textContent('#rankCrowns'), /3\/2480/)
+  assert.match(await p.textContent('#rankCrowns'), /3\/5040/)
   assert.equal(await rows.count(),4)
   assert.equal(await rows.first().getAttribute('data-ranked'),'239')
   await p.selectOption('#rankSort','time')
@@ -651,13 +655,22 @@ async function checkProgress() {
   await click(p,'#rankMaps')
   assert.equal(await p.textContent('.rankPages b'),'1–20 / 80')
   assert.equal(await rows.first().getAttribute('data-map'),'100')
-  assert.match(await rows.first().textContent(),/8\/32/)
+  assert.match(await rows.first().textContent(),/8\/64/)
   await rows.first().click()
   assert.match(await p.textContent('#lordDetail'),/Волк пустоты/)
   await p.keyboard.press('Escape')
   assert.equal(await p.getAttribute('#rankMaps','aria-pressed'),'true')
   await click(p,'#rankLords')
   assert.equal(await p.inputValue('#rankSearch'),'100')
+  await click(p,'#rankSeries')
+  assert.equal(await p.textContent('.rankPages b'),'1–20 / 64')
+  await click(p,'[data-series="7"]')
+  assert.equal(await p.inputValue('#rankGroup'),'7')
+  assert.equal(await p.getAttribute('[data-filter="won"]','aria-pressed'),'true')
+  assert.equal(await rows.count(),1)
+  await click(p,'#rankSeries')
+  await click(p,'[data-series="8"]')
+  assert.equal(await p.getAttribute('[data-filter="pending"]','aria-pressed'),'true')
   await click(p,'#clanTab')
   await click(p,'#engineTab')
   await click(p,'[data-lord="1279"]')
@@ -670,20 +683,25 @@ async function checkProgress() {
   await click(p,'[data-lord="2559"]')
   assert.equal(await p.textContent('#lordDetail h3'),rivals[2559].name)
   assert.ok(await p.isDisabled('#challenge'))
+  await click(p,'#voltTab')
+  await click(p,'#voltbellTab')
+  await click(p,'[data-lord="5119"]')
+  assert.equal(await p.textContent('#lordDetail h3'),rivals[5119].name)
+  assert.ok(await p.isDisabled('#challenge'))
   await p.close()
   console.log('PASS · lock, specialization, replay, stats, unlock, next level, final battle and reload')
 }
 // Optional full visual pass. Keep the screenshots outside the build.
 async function checkRoster() {
   const p = await open(atEnd(4), 568, 320, false, true)
-  await p.evaluate(() => { const time = performance.now(); performance.now = () => time })
   const tap = selector => p.locator(selector).evaluate(b => b.click())
   mkdirSync('test-results/lords', { recursive: true })
   for (const r of [...rivals].sort((a,b) => b.index - a.index)) {
     await tap('.pause [data-action="2"]')
     await tap('#lordBook')
-    if (r.tier>=8) await tap(['','#clanTab','#sunTab','#moonTab'][Math.floor(r.tier/8)])
-    if (r.tier) await tap(['','#legendTab','#titanTab','#dragonTab','#spiderTab','#crabTab','#phoenixTab','#mageTab',
+    if (r.tier>=8) await tap(['','#clanTab','#sunTab','#moonTab','#emberTab','#surfTab','#briarTab','#voltTab'][Math.floor(r.tier/8)])
+    if (r.tier>=32) await tap('#'+orders[r.tier-32].key+'Tab')
+    else if (r.tier) await tap(['','#legendTab','#titanTab','#dragonTab','#spiderTab','#crabTab','#phoenixTab','#mageTab',
       '#wolfTab', '#stagTab', '#owlTab', '#turtleTab', '#scorpionTab', '#mantisTab', '#rayTab', '#engineTab',
       '#lionTab','#bearTab','#boarTab','#crocTab','#batTab','#beeTab','#octoTab','#sharkTab',
       '#tigerTab','#pandaTab','#rhinoTab','#newtTab','#gargoyleTab','#waspTab','#squidTab','#orcaTab'][r.tier])
@@ -706,7 +724,7 @@ async function checkRoster() {
     if (r.tier) {
       assert.match(await p.textContent('.duelText span'), new RegExp(r.first))
       assert.equal(await p.textContent('#hint span'), r.start)
-      await p.evaluate(() => { for (let i = 0; i < 9; i++) window.step(250) })
+      await p.evaluate(() => { for (let i = 0; i < 7; i++) window.step(250) })
       assert.match(await p.textContent('.duelText span'), new RegExp(r.last))
       assert.equal(await p.textContent('#hint span'), r.end)
       await cap(p, 'lords/' + r.id + '-finale')
@@ -723,8 +741,6 @@ async function checkLord() {
     if (!first && game.spawned === game.rivalSlot && game.timer < 0.1) first = snapshot(game)
   })
   const p = await open(first, 360, 660, false, true)
-  // Keep the synthetic animation clock ahead of wall time across menu transitions.
-  await p.evaluate(() => { const start = performance.now(); performance.now = () => start })
   const step = n => p.evaluate(n => { for (let i = 0; i < n; i++) window.step(250) }, n)
   const tap = selector => p.locator(selector).evaluate(b => b.click())
   await tap('.pause .primary')
@@ -779,6 +795,23 @@ async function checkLord() {
   await p.mouse.click(target.x + target.width / 2, target.y + target.height / 2)
   await step(80)
   assert.match(await p.textContent('.won'), /Печать разбита/)
+  assert.deepEqual(await stored(p, 'realm-battle-v1'), saved)
+  await tap('.won .primary')
+  await tap('#voltTab')
+  await tap('#voltbellTab')
+  await tap('.lords .primary')
+  await tap('#launch')
+  await step(1)
+  await tap('#skipIntro')
+  await step(54)
+  assert.ok(await p.isVisible('#ward.reflect.guided'))
+  assert.match(await p.textContent('.duelText span'),/Контрудар! · 0,6 с/)
+  await tap('#ward')
+  await tap('#spell')
+  const counter = await p.locator('#guideRing').boundingBox()
+  await p.mouse.click(counter.x + counter.width / 2, counter.y + counter.height / 2)
+  await step(80)
+  assert.match(await p.textContent('.won'), /Контрудар освоен/)
   assert.deepEqual(await stored(p, 'realm-battle-v1'), saved)
   await tap('.won [data-action="2"]')
   assert.equal(await p.textContent('#duel strong'), 'Инея')

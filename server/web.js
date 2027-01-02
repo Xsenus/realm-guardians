@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { requireThat, Invalid } from './auth.js'
 import { webOrigin, webUser, logout } from './identity.js'
-import { mergeStars, mergeRecords } from '../src/progress.js'
+import { mergeStars, mergeRecords, compactRecords } from '../src/progress.js'
 
 // A recovery key gives full access to its own web account, never to a
 // signed platform session. Keep keys and authorization headers out of logs.
@@ -12,7 +12,7 @@ function clean(data) {
   const nickname = typeof p.nickname === 'string' && /^[\p{L}0-9 _-]{1,18}$/u.test(p.nickname)
     ? p.nickname.trim() : ''
   const stars = mergeStars(p.stars)
-  const profile = { time: p.time, stars, nickname, records: mergeRecords(p.records), battle: p.battle,
+  const profile = { time: p.time, stars, nickname, records: compactRecords(mergeRecords(p.records)), battle: p.battle,
     rating: stars.reduce((a,b) => a + 100 * b, 0) }
   requireThat(Buffer.byteLength(JSON.stringify(profile)) <= 131072, 413)
   return profile

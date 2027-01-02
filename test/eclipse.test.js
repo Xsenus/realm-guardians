@@ -105,5 +105,5 @@ test('map ranking counts distinct victories, breaks ties by crowns and keeps the
   const maps=mapRanking(records,[...allRivals].reverse())
   assert.equal(maps.length,80)
   assert.deepEqual(maps.slice(0,3).map(m=>[m.map,m.won,m.crowns,m.next.tier,m.total]),
-    [[100,2,1,2,32],[3,2,0,2,32],[2,1,0,1,32]])
+    [[100,2,1,2,64],[3,2,0,2,64],[2,1,0,1,64]])
 })

@@ -53,10 +53,11 @@ for (const sale of [false, true]) {
   )
 }
 
+const prefixCache = new Map()
 for (const r of ranks.slice(1).flat()) {
   const i = r.map - 1
   let battle
-  const result = run(i, trialPlans[r.tier][i], true, g => { battle = g }, null, r.tier)
+  const result = run(i, trialPlans[r.tier][i], true, g => { battle = g }, null, r.tier, prefixCache)
   assert.equal(battle.rival, r)
   assert.equal(result.lives, 20, r.id)
   assert.ok(battle.trophy && battle.perfectWard && battle.phase === 'won', r.id)

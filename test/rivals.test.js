@@ -48,9 +48,9 @@ test('the last four maps of each group have a lord and exactly one boss slot is 
   }
 })
 
-test('all 2560 scores have two original movements and survive manual track changes', () => {
+test('all 5120 scores have two original movements and survive manual track changes', () => {
   assert.equal(duelTracks.length, allRivals.length)
-  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 5120)
+  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 10240)
   for (const rival of allRivals) {
     const game = { rival }
     const [a, b] = duelTracks[rival.index]
@@ -81,10 +81,15 @@ test('warning, interruption and active attacks round-trip at the same simulation
     assert.equal(d.active, r.duration)
     assert.equal(g.ward(), false)
     const restored = copy(g)
-    tick(restored, 360)
-    tick(g, 360)
-    assert.deepEqual(snapshot(restored), snapshot(g))
+    tick(restored, r.duration)
+    tick(g, r.duration)
     assert.equal(d.active, 0)
+    assert.deepEqual(snapshot(restored), snapshot(g))
+    // On the last maps a second elemental cast can land within six seconds.
+    tick(restored, 360-r.duration)
+    tick(g, 360-r.duration)
+    assert.deepEqual(snapshot(restored), snapshot(g))
+    assert.equal(d.active, d.interval>360 ? 0 : r.duration-(360-d.interval))
   }
 })
 
