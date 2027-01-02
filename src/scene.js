@@ -8,9 +8,10 @@ import { createBossFall } from './boss-fall.js'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { stats } from './game'
-import { sight, towerRate } from './rivals.js'
+import { sight, towerRate, windup } from './rivals.js'
 import { pose } from './strike.js'
 import { Effects } from './fx'
+import { MobBatch } from './mob-batch.js'
 const V = T.Vector3
 const tau = Math.PI * 2
 const overscan = 1.5
@@ -103,6 +104,11 @@ export class View {
       opacity: 0.33,
       depthWrite: false,
     })
+    this.crowd = new MobBatch(this.scene, this.shadowGeo, this.shadowMat)
+    this.scene.onBeforeRender = () => {
+      if (!this.world.visible && !this.intro && !this.ending) this.crowd.collect(this.mobs)
+    }
+    this.lanes = []
     this.range = new T.Mesh(
       new T.CircleGeometry(1, 96),
       new T.MeshBasicMaterial({ color: 0x36dbe7, transparent: true, opacity: 0.21, depthWrite: false }),
@@ -251,6 +257,7 @@ export class View {
       this.towerObjs.clear()
     }
     this.game = game
+    this.renderer.localClippingEnabled = game.rival?.id === 'burrow'
     this.resize()
     this.root = new T.Group()
     this.scene.add(this.root)
@@ -392,6 +399,7 @@ export class View {
       m.userData.material.dispose()
     }
     this.mobs.clear()
+    this.lanes.length = 0
   }
   // With a fixed camera the forest and baked shadows need drawing only
   // when the viewport or construction changes. Keep the river animated.
@@ -407,8 +415,16 @@ export class View {
     this.flow.visible = false
     scene.background = null
     const hidden = []
+    // Troops and their contact shadows never cast into the static terrain.
+    const skipped = []
+    for (const model of this.mobs.values()) {
+      for (const node of [model, model.userData.shadow]) if (node.visible) {
+        node.visible = false
+        skipped.push(node)
+      }
+    }
     for (const node of this.root.children) {
-      if (node === world) continue
+      if (node === world || !node.visible) continue
       node.traverse((o) => {
         if (o.isMesh && o.material.colorWrite) {
           hidden.push([o.material, o.material.depthWrite])
@@ -422,6 +438,7 @@ export class View {
     const ctx = cache.getContext('2d')
     ctx.clearRect(0, 0, cache.width, cache.height)
     ctx.drawImage(this.canvas, 0, 0)
+    for (const node of skipped) node.visible = true
     for (const [m, d] of hidden) {
       m.colorWrite = true
       m.depthWrite = d
@@ -574,6 +591,27 @@ export class View {
         obj.scale.setScalar(1 - 0.75 * (1 - f) ** 3 + 0.145 * Math.sin(f * Math.PI))
       }
     }
+    // Only neighbours within one stride influence lane separation. Compute
+    // each pair once, even when the column fills the entire road.
+    const lanes = this.lanes
+    lanes.length = 0
+    for (const [e, m] of this.mobs) {
+      m.userData.offset = 0
+      m.userData.unit = e
+      lanes.push(m)
+    }
+    lanes.sort((a, b) => a.userData.unit.d - b.userData.unit.d)
+    for (let i = 0; i < lanes.length; i++) {
+      const u = lanes[i].userData
+      for (let j = i + 1; j < lanes.length; j++) {
+        const v = lanes[j].userData
+        const gap = v.unit.d - u.unit.d
+        if (gap >= 1.22) break
+        const shift = (v.unit.speed >= u.unit.speed ? 1 : -1) * Math.min(.36, (1.22 - gap) * .72)
+        u.offset += shift
+        v.offset -= shift
+      }
+    }
     for (const [e, m] of this.mobs) {
       const u = m.userData,
         [x, z] = this.game.road.at(e.d + 0.08)
@@ -582,14 +620,7 @@ export class View {
         Math.abs(e.x - this.world.userData.bx) < 1.35 && Math.abs(e.z - this.world.userData.bz) < 1 ? 0.28 : 0
       // Shift passing units to opposite edges of the lane, without
       // changing the simulation's distances or tower coverage.
-      let offset = 0
-      for (const other of this.mobs.keys()) {
-        const gap = Math.abs(other.d - e.d)
-        if (other === e || gap >= 1.22) continue
-        const side = other.speed > e.speed || (other.speed === e.speed && other.d > e.d) ? 1 : -1
-        offset += side * Math.min(0.36, (1.22 - gap) * 0.72)
-      }
-      u.lane = (u.lane || 0) + (T.MathUtils.clamp(offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
+      u.lane = (u.lane || 0) + (T.MathUtils.clamp(u.offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
       m.position.set(e.x + Math.cos(m.rotation.y) * u.lane, ground, e.z - Math.sin(m.rotation.y) * u.lane)
       if (this.intro?.boss === e) {
         emergeBoss(this, m)
@@ -597,7 +628,16 @@ export class View {
       }
       u.shadow.position.copy(m.position)
       u.shadow.position.y += 0.03
-      u.tick(t, e.d)
+      const d = e === this.game.duel?.enemy ? this.game.duel : null
+      let cast = 0
+      if (d?.warning) cast = T.MathUtils.smoothstep(windup - d.warning, 0, windup)
+      if (d?.active) cast = 1 - T.MathUtils.smoothstep(e.rival.duration - d.active, 0, 15)
+      let depth = 0
+      if (d && e.rival.id === 'burrow') {
+        depth = T.MathUtils.smoothstep(Math.min(d.active, e.rival.duration - d.active), 0, 24)
+        u.shadow.scale.setScalar(1.9 - depth)
+      }
+      u.tick(t, e.d, cast, depth)
       pose(m,e,dt)
     }
     for (const fall of this.falls) {
@@ -611,7 +651,11 @@ export class View {
         }
       }
     }
-    this.renderer.render(this.scene, this.camera)
+    try {
+      this.renderer.render(this.scene, this.camera)
+    } finally {
+      this.crowd.restore()
+    }
     this.fx.draw(realTime)
   }
 }

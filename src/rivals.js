@@ -1,6 +1,6 @@
 import { tr } from './locale.js'
 
-// In campaign order. The accent and metal colours are shared by the model,
+// The accent and metal colours are shared by the model,
 // battlefield, attack and seal. Durations are simulation frames at 60 Hz.
 const roster = [
   ['ice', '#74edff', '#305cb0', 180, tr('Инея', 'Rime'), tr('Ледяной плен', 'Deep freeze'),
@@ -63,21 +63,90 @@ const roster = [
   ['void', '#ff79c2', '#612557', 300, tr('Пожиратель звёзд', 'Star Eater'), tr('Чёрное солнце', 'Dark sun'),
     tr('На 5 с поглощает 10% урона за каждую башню III рядом, до 60%.', 'Absorbs 10% damage per nearby tier III tower for 5s, up to 60%.'),
     tr('Разнесите башни III и пробивайте тьму метеором.', 'Space out tier III towers and pierce the darkness with meteors.')],
+  // New lords are inserted between the existing maps. Their indices are
+  // appended so artwork, scores and prior records keep stable identities.
+  ['surf', '#52d9ff', '#205781', 75, tr('Бурун', 'Whitecap'), tr('Прибой', 'Breaker'),
+    tr('Переносит свиту на 1,5 клетки вперёд.', 'Sweeps nearby escorts 1.5 spaces forward.'),
+    tr('Накройте метеоритом место приземления свиты.', 'Aim your meteor where the escorts will land.')],
+  ['kiln', '#ff8152', '#982f1b', 270, tr('Углежог', 'Cinder'), tr('Печь', 'Furnace'),
+    tr('Жар движется вместе с ним и втрое замедляет башни вблизи.', 'Carries heat that cuts nearby fire rates to a third.'),
+    tr('Прикрывайте дорогу с расстояния больше трёх клеток.', 'Cover the road from over three spaces away.')],
+  ['canopy', '#87e87f', '#27674f', 240, tr('Чащобник', 'Wildwood'), tr('Полог', 'Canopy'),
+    tr('Снижает урон по ближайшей свите вдвое на 4 с.', 'Halves damage to nearby escorts for 4s.'),
+    tr('Пока свита укрыта, цельтесь в самого владыку.', 'Target the unprotected lord while the escorts take cover.')],
+  ['well', '#f694ff', '#784294', 120, tr('Звездочёт', 'Stargazer'), tr('Звёздный долг', 'Star debt'),
+    tr('Добавляет 5 с к перезарядке метеорита.', 'Adds 5s to meteor recharge.'),
+    tr('Запустите метеорит перед ударом. Задержка не превысит обычную перезарядку.', 'Cast just before impact. The delay cannot exceed the normal cooldown.')],
+  ['mirror', '#87faee', '#275291', 270, tr('Зеркальник', 'Mirror Knight'), tr('Отражение', 'Reflection'),
+    tr('Переносит половину урона на ближайшего спутника.', 'Diverts half of incoming damage to the nearest escort.'),
+    tr('Устраните свиту или бейте по площади.', 'Clear the escorts or use area attacks.')],
+  ['gong', '#ffbd71', '#785236', 80, tr('Медный глас', 'Brass Voice'), tr('Набат', 'Toll'),
+    tr('Всем башням приходится заново заряжать выстрел.', 'Forces every tower to reload from scratch.'),
+    tr('Смешайте быстрые башни с медленными пушками.', 'Mix fast towers in with slow cannons.')],
+  ['wax', '#fff4a8', '#b48f37', 300, tr('Янтарник', 'Amber'), tr('Три грани', 'Three facets'),
+    tr('Три кристалла поглощают по одному удару.', 'Three crystals absorb one hit each.'),
+    tr('Снимайте кристаллы быстрыми выстрелами. Метеорит их обходит.', 'Shatter crystals with rapid shots. Meteor bypasses them.')],
+  ['lone', '#b8c2fa', '#414679', 210, tr('Серый охотник', 'Grey Hunter'), tr('Засада', 'Ambush'),
+    tr('Глушит одинокие башни без соседей в радиусе 4.', 'Disables isolated towers with no neighbours within 4 spaces.'),
+    tr('Ставьте башни парами.', 'Build towers in pairs.')],
+  ['anvil', '#fd9572', '#84544c', 255, tr('Булат', 'Steelheart'), tr('Закалка', 'Tempering'),
+    tr('Ограничивает каждый удар башни до 45 урона.', 'Caps each tower hit at 45 damage.'),
+    tr('Пока броня раскалена, используйте яд и метеорит.', 'Use poison and meteor while the armour is hot.')],
+  ['burrow', '#efc77a', '#7b4428', 135, tr('Пескорой', 'Dune Diver'), tr('Подкоп', 'Burrow'),
+    tr('Уходит под дорогу. Башни временно теряют цель.', 'Dives underground and escapes direct targeting.'),
+    tr('Следите за песчаным следом и бейте метеоритом.', 'Track the sand trail and hit it with a meteor.')],
+  ['hush', '#9c75ff', '#423593', 270, tr('Слепой глаз', 'Blind Eye'), tr('Слепая зона', 'Blind spot'),
+    tr('Башни перестают замечать врагов ближе двух клеток.', 'Towers cannot target enemies closer than two spaces.'),
+    tr('Перекройте ближние зоны соседними башнями.', 'Use neighbouring towers to cover each blind spot.')],
+  ['gust', '#acfaff', '#31798e', 65, tr('Буревестник', 'Gale Rider'), tr('Шквал', 'Squall'),
+    tr('Сбивает залп, который находится в полёте.', 'Sweeps ordinary projectiles out of the air.'),
+    tr('Лучевые башни и метеорит не боятся шквала.', 'Beam towers and meteor ignore the gust.')],
+  ['echo', '#ff72a1', '#883957', 180, tr('Пересмешник', 'Mimic'), tr('Резонанс', 'Resonance'),
+    tr('Отключает самый распространённый тип башен на 3 с.', 'Disables your most common tower type for 3s.'),
+    tr('Сочетайте разные виды оружия на каждом повороте.', 'Mix weapon types at each bend.')],
+  ['feast', '#d2ff7b', '#447734', 90, tr('Пирующий', 'Feaster'), tr('Пир', 'Banquet'),
+    tr('Лечится на 2% за каждую соседнюю башню, до 10%.', 'Regains 2% per nearby tower, up to 10%.'),
+    tr('Держите дистанцию и стреляйте издалека.', 'Leave space beside the road and fire from afar.')],
+  ['taunt', '#f46b51', '#972144', 260, tr('Дуэлянт', 'Duelist'), tr('Вызов', 'Challenge'),
+    tr('Вынуждает все башни в радиусе стрелять по нему.', 'Draws the fire of every tower in range.'),
+    tr('Остановите ушедшую вперёд свиту метеоритом.', 'Catch the escaping escorts with meteor.')],
+  ['relay', '#b8fc67', '#5b7c27', 240, tr('Гонец', 'Courier'), tr('Эстафета', 'Relay'),
+    tr('Чем больше свиты рядом, тем он быстрее. До +60%.', 'Gains speed for each nearby escort, up to 60%.'),
+    tr('Разбейте плотную группу взрывом пушки.', 'Break up the group with cannon splash.')],
+  ['pulse', '#eff0ff', '#66628f', 300, tr('Маятник', 'Pendulum'), tr('Такт', 'Cadence'),
+    tr('Каждую вторую секунду невосприимчив к выстрелам.', 'Negates tower hits every other second.'),
+    tr('Бейте, когда кольцо гаснет. Метеорит пробивает его всегда.', 'Strike as the ring dims. Meteor always pierces it.')],
+  ['ransom', '#ffcb45', '#996323', 240, tr('Меняла', 'Coinbinder'), tr('Выкуп', 'Ransom'),
+    tr('Пока у вас есть 100 монет, защищён от половины урона.', 'Halves damage while you hold at least 100 gold.'),
+    tr('Вложите монеты в башни прямо во время атаки.', 'Spend gold on towers while the spell is active.')],
+  ['spores', '#66eba6', '#227958', 300, tr('Споровик', 'Sporekeeper'), tr('Споры', 'Spores'),
+    tr('Вместо урона яд восстанавливает ему здоровье.', 'Converts poison damage into healing.'),
+    tr('Поддержите ядовитые башни огнём и молниями.', 'Pair poison towers with fire and lightning.')],
+  ['comet', '#ff92df', '#652c85', 300, tr('Комета', 'Comet'), tr('Падение', 'Freefall'),
+    tr('Разгоняется в течение 5 с. Лёд сбрасывает разгон.', 'Accelerates for 5s. Frost resets the acceleration.'),
+    tr('Цепочка ледяных башен остановит набор скорости.', 'Use a line of frost towers to cancel the speed build-up.')],
 ]
 export const rivals = roster.map(([id, color, metal, duration, name, skill, effect, tip], index) =>
-  ({ id, color, metal, duration, name, skill, effect, tip, index, map: (index + 1) * 5 }))
-export const rivalAt = index => (index + 1) % 5 === 0 ? rivals[(index + 1) / 5 - 1] : null
+  ({ id, color, metal, duration, name, skill, effect, tip, index, map: index % 20 * 5 + (index < 20 ? 5 : 3) }))
+const byMap = new Map(rivals.map(r => [r.map - 1, r]))
+export const rivalAt = index => byMap.get(index) ?? null
+export const fury = index => (index + 1) / 500
+export const cadence = index => 590 - index
 export const windup = 180
 export const firstCast = 24
-export const castInterval = 570
 export const bounty = 75
 export function encounter(enemy) {
   enemy.gold += bounty
-  return { enemy, age: 0, next: firstCast, warning: 0, active: 0, targets: [], casts: 0,
+  return { enemy, age: 0, next: firstCast, interval: cadence(enemy.rival.map - 1), facets: 0, boost: 0, warning: 0, active: 0, targets: [], casts: 0,
     blocked: 0, shield: 0, stash: 0, x: enemy.x, z: enemy.z }
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const escort = (d, e) => e !== d.enemy && e.hp > 0 && distance(e, d.enemy) <= 5
+function mostCommon(towers) {
+  const counts = new Map()
+  for (const t of towers) counts.set(t.type, (counts.get(t.type) || 0) + 1)
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0]
+}
 function aim(game, d) {
   const towers = [...game.towers].sort((a, b) => distance(a, d.enemy) - distance(b, d.enemy))
   const id = game.rival.id
@@ -85,7 +154,14 @@ function aim(game, d) {
   const target = ['roots', 'venom'].includes(id) ? towers[0] ?? d.enemy : d.enemy
   d.x = target.x
   d.z = target.z
+  const popular = id === 'echo' && mostCommon(towers)
   const area = {
+    echo: t => t.type === popular,
+    lone: t => !towers.some(other => other !== t && distance(t, other) <= 4),
+    gong: () => true,
+    hush: () => true,
+    kiln: t => distance(t, d.enemy) <= 3,
+    feast: t => distance(t, d.enemy) <= 4,
     venom: t => distance(t, d) <= 3,
     night: t => t.id % 2 === d.casts % 2,
     mist: t => t.range >= 4,
@@ -99,6 +175,19 @@ function strike(game, d) {
   const boss = d.enemy
   d.active = game.rival.duration
   const id = game.rival.id
+  if (id === 'surf') for (const e of game.enemies) if (escort(d, e)) {
+    e.d += Math.max(0, Math.min(1.5, game.road.len - 2 - e.d))
+    ;[e.x, e.z] = game.road.at(e.d)
+  }
+  if (id === 'gong') for (const t of game.towers) t.timer = t.delay
+  if (id === 'well') game.cooldown = Math.min(game.spellCooldown, game.cooldown + 5)
+  if (id === 'wax') d.facets = 3
+  if (id === 'gust') game.shots = game.shots.filter(s => s.type === 'meteor')
+  if (id === 'feast') {
+    d.targets = game.towers.filter(t => distance(t, boss) <= 4).map(t => t.id)
+    const n = d.targets.length
+    boss.hp = Math.min(boss.max, boss.hp + Math.min(5, n) * boss.max * .02)
+  }
   if (id === 'aegis') d.shield = Math.ceil(boss.max * 0.08)
   if (id === 'purge') boss.poison = boss.slow = boss.deep = boss.mark = 0
   if (id === 'blink') {
@@ -131,14 +220,19 @@ function strike(game, d) {
 export function tickDuel(game) {
   const d = game.duel
   d.age++
-  if (d.active && !--d.active) d.shield = 0
+  if (d.active && !--d.active) d.shield = d.facets = d.boost = 0
+  if (d.active && game.rival.id === 'comet') d.boost = d.enemy.slow > 0 ? 0 : d.boost + 1
+  if (d.active && game.rival.id === 'relay') {
+    d.boost = 0
+    for (const e of game.enemies) if (escort(d, e)) d.boost = Math.min(6, d.boost + 1)
+  }
   if (d.warning) {
     if (!--d.warning) strike(game, d)
   } else if (d.age >= d.next) {
     aim(game, d)
     d.warning = windup
     d.casts++
-    d.next = d.age + (game.drill ? 492 : castInterval)
+    d.next = d.age + (game.drill ? 492 : d.interval)
     game.emit('rivalWarn', d)
   }
 }
@@ -154,6 +248,7 @@ export function ward(game) {
 export function towerRate(game, t) {
   const d = game.duel
   if (!d?.active) return 1
+  if (game.rival.id === 'kiln') return distance(t, d.enemy) <= 3 ? 1 / 3 : 1
   const i = d.targets.indexOf(t.id)
   if (i < 0) return 1
   const elapsed = game.rival.duration - d.active
@@ -162,7 +257,7 @@ export function towerRate(game, t) {
     case 'venom': return 0.6
     case 'storm': return Math.floor(elapsed / 60) === i ? 0 : 1
     case 'roots': return Math.abs(distance(t, d) - elapsed / 30) < 1.3 ? 0 : 1
-    case 'ice': case 'ruin': case 'night': return 0
+    case 'echo': case 'lone': case 'ice': case 'ruin': case 'night': return 0
     default: return 1
   }
 }
@@ -173,13 +268,47 @@ export function sight(game, t) {
 export function pace(game, e) {
   const d = game.duel
   if (!d?.active) return 1
+  if (d.enemy === e && game.rival.id === 'comet') return 1 + d.boost / 200
+  if (d.enemy === e && game.rival.id === 'relay') return 1 + d.boost / 10
   if (game.rival.id === 'rush' && d.enemy === e) return 2
   if (game.rival.id === 'pack' && escort(d, e)) return 1.4
   return 1
 }
+export function canopy(game, e) {
+  return game.duel?.active && game.rival.id === 'canopy' && escort(game.duel, e)
+}
+export function mirrorTarget(game) {
+  const d = game.duel
+  let nearest, range = Infinity
+  for (const e of game.enemies) if (escort(d, e)) {
+    const gap = distance(e, d.enemy)
+    if (gap < range) {
+      nearest = e
+      range = gap
+    }
+  }
+  return nearest
+}
+export const invulnerableBeat = game => Math.floor((game.rival.duration - game.duel.active) / 60) % 2 === 0
 export function resist(game, damage, spell) {
   const d = game.duel
   if (!d.active) return damage
+  const { id } = game.rival
+  if (id === 'mirror') {
+    const defender = mirrorTarget(game)
+    if (defender) {
+      const transfer = Math.min(damage / 2, defender.hp)
+      game.hurt(defender, transfer, spell)
+      damage -= transfer
+    }
+  }
+  if (!spell && id === 'wax' && d.facets) {
+    if (!--d.facets) d.active = 0
+    return 0
+  }
+  if (!spell && id === 'anvil') return Math.min(45, damage)
+  if (!spell && id === 'pulse' && invulnerableBeat(game)) return 0
+  if (id === 'ransom' && game.gold >= 100) return damage / 2
   if (d.shield) {
     if (spell) d.shield = 0
     const absorb = Math.min(d.shield, damage)

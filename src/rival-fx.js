@@ -1,4 +1,4 @@
-import { towerRate, windup } from './rivals.js'
+import { towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
 
 const { sin, cos, PI } = Math
 const tau = PI * 2
@@ -54,6 +54,20 @@ function markedTower(fx, target, d, r, s, t) {
   const elapsed = (r.duration - d.active) / 60
   if (['roots', 'storm'].includes(id) && towerRate(fx.view.game, target)) return
   if (id === 'storm' || id === 'void') tether(fx, fx.body(d.enemy), [u, v], color, t, id === 'storm')
+  if (id === 'hush') {
+    fx.ring(target.x, target.z, 2, color, t, true)
+    return
+  }
+  if (id === 'feast') tether(fx, [u, v], fx.body(d.enemy), color, t, false)
+  if (id === 'echo' || id === 'lone') {
+    for (const sign of [-1, 1]) {
+      const a = sign * s * .52
+      fx.line([[u - a, v - s * .52], [u + a, v + s * .52]], 5, metal)
+      fx.line([[u - a, v - s * .52], [u + a, v + s * .52]], 2, color)
+    }
+    if (id === 'echo') orbit(fx, u, v, s, 7, -t, color)
+    else tether(fx, [u, v], fx.body(d.enemy), color, t, false)
+  }
   if (id === 'ruin') {
     for (let i = 0; i < 13; i++) {
       const a = i * 2.4, travel = Math.min(1, elapsed * 2, d.active / 28)
@@ -108,7 +122,121 @@ function markedTower(fx, target, d, r, s, t) {
   fx.ring(target.x, target.z, 1.05, color, -t, true)
 }
 
-// All marks use simulation time and locked pad IDs, including on resume.
+// The graphics read the same live guards, shield charges and timing as
+// combat. A resumed attack starts at its current phase without replaying it.
+function powerArt(fx, r, d, s, t, x, y) {
+  const { id, color, metal } = r
+  const { game } = fx.view
+  const boss = d.enemy
+  const age = 1 - d.active / r.duration
+  const [u, v] = fx.point(boss, .1)
+  const radius = s * 1.34
+  if (id === 'mirror') {
+    const guard = mirrorTarget(game)
+    if (guard) {
+      tether(fx, [x, y], fx.body(guard), color, t, false)
+      orbit(fx, ...fx.body(guard), .76 * s, 4, -t, color, true)
+    }
+  } else if (['surf', 'canopy', 'relay'].includes(id)) {
+    for (const e of game.enemies) {
+      if (e === boss || Math.hypot(e.x - boss.x, e.z - boss.z) > 5) continue
+      const [a, b] = fx.body(e)
+      if (id === 'relay') {
+        tether(fx, [a, b], [x, y], color, t, false)
+      } else if (id === 'surf') {
+        const [p, q] = fx.point(e)
+        for (let k = 0; k < 3; k++) fx.line(Array.from({ length: 10 }, (_, j) =>
+          [p + (j - 4.5) * s * .18, q + s * (.17 * k - .27 + .17 * sin(t * 7 + j * .81))]), 3, k ? color : '#fff')
+      } else {
+        const arc = Array.from({ length: 13 }, (_, j) => [a - s * .9 * cos(j * PI / 12), b - s * sin(j * PI / 12)])
+        fx.line(arc, 3, color)
+        fx.ctx.fillStyle = color + '42'
+        fx.ctx.fill()
+        orbit(fx, a, b - s * .75, .56 * s, 3, t, color, true)
+      }
+    }
+  } else if (id === 'burrow' || id === 'comet') {
+    const sand = id === 'burrow'
+    const size = sand ? 1 : .26 + d.boost / 235
+    for (let i = 0; i < 16; i++) {
+      const [a, b] = game.road.at(Math.max(0, boss.d - i * .17 * size))
+      const [p, q] = fx.view.screen(a, b, sand ? .1 : .76)
+      const w = s * size * (1 - i / 17)
+      fx.halo(p, q, w, color)
+      fx.circle(p + sin(t * 7 + 4 * i) * w, q - w * (.5 + .4 * cos(i + t * 9)), w * .17, i % 2 ? '#fff5cb' : metal)
+    }
+  } else if (id === 'kiln') {
+    fx.ring(boss.x, boss.z, 3, color, t, true)
+    for (let i = 0; i < 18; i++) {
+      const a = i * tau / 18 + t * .3
+      const [p, q] = fx.view.screen(boss.x + cos(a) * 3, boss.z + sin(a) * 3, .1)
+      const h = s * (.39 + .25 * sin(i * 9 + t * 8))
+      fx.line([[p, q], [p - 2, q - h * .54], [p + 2, q - h]], 3, color)
+      fx.circle(p, q, 2, '#fff3a1')
+    }
+  } else if (id === 'well' || id === 'spores') {
+    for (let i = 0; i < 12; i++) {
+      const f = (i * .73 + t * .64) % 1
+      const a = x + s * sin(i * 3 + t * 3), b = v - f * s * 3.2
+      fx.halo(a, b, s * .45, color)
+      if (id === 'well' || boss.poison > 0) {
+        const w = s * .15
+        fx.line([[a - w, b], [a + w, b]], 2, '#fff')
+        fx.line([[a, b - w], [a, b + w]], 2, '#fff')
+      } else {
+        fx.circle(a, b, s * .14, metal)
+        fx.circle(a - 1, b - 1, s * .09, color)
+      }
+    }
+  } else if (id === 'gust' || id === 'gong') {
+    for (let i = 0; i < 3; i++) {
+      const f = (age + i / 3) % 1
+      if (id === 'gong') fx.ring(boss.x, boss.z, 1 + f * 7, color)
+      else {
+        const arc = Array.from({ length: 17 }, (_, j) => {
+          const a = j * .22 + i * 2.094 + t * 8
+          const w = s * (1 + 3.4 * age + j / 10)
+          return [u + w * cos(a), v - s * f * 3 + .54 * w * sin(a)]
+        })
+        fx.line(arc, 5, color + '6f')
+        fx.line(arc.slice(7), 2, '#efffff')
+      }
+    }
+  } else if (id === 'taunt') {
+    for (let i = 0; i < 4; i++) {
+      const a = i * PI / 2 + t
+      const spike = (w, angle) => [x + radius * w * cos(angle), y + radius * w * sin(angle)]
+      fx.line([spike(1.25, a - .16), spike(.9, a), spike(1.25, a + .16)], 4, color)
+    }
+  } else if (id === 'wax') {
+    orbit(fx, x, y, radius * 1.17, d.facets, t * 2, color, true)
+  } else if (id === 'anvil' || (id === 'pulse' && invulnerableBeat(game)) || (id === 'ransom' && game.gold >= 100)) {
+    const sides = id === 'anvil' ? 6 : 32
+    fx.line(Array.from({ length: sides + 1 }, (_, i) =>
+      [x + radius * sin(i * tau / sides), y + radius * cos(i * tau / sides)]), 3, color)
+    fx.ctx.fillStyle = color + '37'
+    fx.ctx.fill()
+    if (id === 'ransom') for (let i = 0; i < 8; i++) {
+      const a = i * PI / 4 + t
+      const p = x + radius * sin(a), q = y + radius * cos(a)
+      fx.circle(p, q, 4, metal)
+      fx.circle(p, q, 3, color)
+    }
+  }
+}
+
+export function furyArt(fx, e, s, time) {
+  const t = reduced?.matches ? 0 : time
+  const [x, y] = fx.point(e)
+  for (let i = 0; i < 9; i++) {
+    const f = (i * .57 + t * 1.56) % 1
+    const a = x + s * cos(i * 2.4)
+    const b = y - f * s * 1.35
+    fx.line([[a - 2, b + s * .26], [a, b]], 3, '#ff562c')
+    fx.circle(a, b, 2, '#ffdd6e')
+  }
+}
+
 export function rivalEffects(fx) {
   const { view, ctx: c } = fx
   const { game, px: s } = view
@@ -129,15 +257,23 @@ export function rivalEffects(fx) {
   const f = 1 - d.warning / windup
   const pulse = d.active / r.duration
   const radius = Math.max(s * 1.25, 16)
-  const shade = c.createRadialGradient(innerWidth / 2, innerHeight / 2, 0, innerWidth / 2, innerHeight / 2, Math.hypot(innerWidth, innerHeight) / 2)
-  shade.addColorStop(0.5, color + '00')
-  shade.addColorStop(1, color + (d.warning ? '58' : '28'))
-  c.fillStyle = shade
+  const key = color + !!d.warning + innerWidth + 'x' + innerHeight
+  if (fx.shadeKey !== key) {
+    const shade = c.createRadialGradient(innerWidth / 2, innerHeight / 2, 0, innerWidth / 2, innerHeight / 2, Math.hypot(innerWidth, innerHeight) / 2)
+    shade.addColorStop(0.5, color + '00')
+    shade.addColorStop(1, color + (d.warning ? '58' : '28'))
+    fx.shade = shade
+    fx.shadeKey = key
+  }
+  c.fillStyle = fx.shade
   c.fillRect(0, 0, innerWidth, innerHeight)
   fx.ring(d.enemy.x, d.enemy.z, 1.23, color, t)
   orbit(fx, ...fx.point(d.enemy), radius, 6, t, color, true)
   if (d.warning || d.active) {
-    for (const tower of game.towers) if (d.targets.includes(tower.id)) markedTower(fx, tower, d, r, s, t)
+    for (const tower of game.towers) {
+      const marked = id === 'kiln' && d.active ? towerRate(game, tower) < 1 : d.targets.includes(tower.id)
+      if (marked) markedTower(fx, tower, d, r, s, t)
+    }
     if (id === 'venom' || id === 'roots') {
       const size = id === 'venom' ? 3 : d.warning ? 1 : (1 - pulse) * 9
       fx.ring(d.x, d.z, size, color, t, true)
@@ -157,6 +293,7 @@ export function rivalEffects(fx) {
         orbit(fx, x, y, radius * (1 + 2.6 * a), 14, a, color, true)
         c.globalAlpha = 1
       }
+      powerArt(fx, r, d, s, t, x, y)
       if (id === 'blink') tether(fx, fx.point(d, 1), [x, y], color, t, true)
       if (id === 'bloom' || id === 'drain' || id === 'pack') {
         for (const e of game.enemies) if (e !== d.enemy && Math.hypot(e.x - d.enemy.x, e.z - d.enemy.z) <= 5) {

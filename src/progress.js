@@ -27,7 +27,16 @@ export function mergeRecords(a, b) {
   for (let i = 0; i < count; i++) {
     if (!a?.[i] && !b?.[i]) continue
     const r = (records[i] = {})
-    if ((i + 1) % 5 === 0 && [a, b].some(s => s?.[i]?.sigil === 1)) r.sigil = 1
+    // A legacy seal proves at least one victory, but tells us nothing
+    // about the duration of that duel. Never infer it from whole-map time.
+    const sealed = [a, b].map(s => s?.[i]).filter(entry => entry?.sigil === 1)
+    if ((i % 5 === 2 || i % 5 === 4) && sealed.length) {
+      r.sigil = 1
+      const valid = n => Number.isSafeInteger(n) && n > 0 && n < 1e9
+      r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))
+      const times = sealed.map(s => s.lordBest).filter(valid)
+      if (times.length) r.lordBest = Math.min(...times)
+    }
     for (const field of [
       'wins',
       'defeats',
@@ -49,15 +58,19 @@ export function mergeRecords(a, b) {
   return records
 }
 export function recordResult(records, stars, g) {
-  if (!['won', 'lost'].includes(g.phase) || g.recorded) return false
+  if (!['won', 'lost'].includes(g.phase) || g.recorded || g.drill) return false
   const i = g.level.index
   const old = records[i] || {}
   const win = g.phase === 'won',
     frames = g.frames
   const best = win && frames > 0 && (!old.best || frames < old.best)
   g.newSigil = !!(win && g.trophy && !old.sigil)
+  const defeated = win && g.trophy
+  const lordWins = (old.lordWins ?? Number(!!old.sigil)) + Number(!!defeated)
+  const lordBest = defeated && g.duelTime && (!old.lordBest || g.duelTime < old.lordBest) ? g.duelTime : old.lordBest
   records[i] = {
-    ...(old.sigil || g.newSigil ? { sigil: 1 } : {}),
+    ...(lordWins && { sigil: 1, lordWins }),
+    ...(lordBest && { lordBest }),
     wins: (old.wins || 0) + Number(win),
     defeats: (old.defeats || 0) + Number(!win),
     kills: (old.kills || 0) + g.kills,
@@ -72,6 +85,12 @@ export function recordResult(records, stars, g) {
   if (win) stars[i] = Math.max(stars[i] || 0, starCount(g.lives))
   g.recorded = true
   return best
+}
+export function lordRanking(records, rivals) {
+  return rivals.map(r => {
+    const record = records[r.map - 1]
+    return { rival: r, wins: record?.lordWins ?? Number(!!record?.sigil), best: record?.lordBest }
+  }).sort((a, b) => b.wins - a.wins || (a.best ?? Infinity) - (b.best ?? Infinity) || a.rival.map - b.rival.map)
 }
 export function summary(records, stars) {
   const sum = (k) => Object.values(records).reduce((a, b) => a + (b[k] || 0), 0)

@@ -104,7 +104,7 @@ function shatter(model, origin) {
 export function createBossFall(boss, model) {
   const origin = model.position.clone()
   const yaw = model.rotation.y
-  const { shadow, material, tick } = model.userData
+  const { shadow, material, tick, depth = 0 } = model.userData
   model.rotation.order = 'YXZ'
   let debris
   return {
@@ -119,7 +119,8 @@ export function createBossFall(boss, model) {
         model.rotation.z = topple * 1.55 - stagger * .18
         model.rotation.x = -.3 * stagger
         model.position.y = origin.y + .54 * topple - .09 * stagger
-        tick(min(impactTime, age) * .16, boss.d)
+        // A lethal area hit can catch the Dune Diver underground.
+        tick(min(impactTime, age) * .16, boss.d, 0, depth * (1 - smooth(age, 0, .35)))
         model.children[1].rotation.x -= .39 * turn
         material.emissive.setRGB(1, .23, .03).multiplyScalar(.45 * exp(-age * 6) + .6 * topple ** 3)
         if (impact > 0) {

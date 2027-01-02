@@ -58,9 +58,9 @@ try {
         a.scoreFrame(g, '')
       }
     })
-    const lords = await samples('lords', 61, 70, 80, a => {
+    const lords = await samples('lords', 121, 70, 80, a => {
       a.sound('click')
-      for (let index = 0; index < 20; index++) {
+      for (let index = 0; index < 40; index++) {
         const rival = { index }
         for (let i = 0; i < 90; i++) {
           oscillators = 0
@@ -156,7 +156,7 @@ try {
     for (let i = 0; i < packed.length; i += 8192)
       bytes += String.fromCharCode(...packed.subarray(i, i + 8192))
     return {
-      lords: Array.from({ length: 60 }, (_, i) => section(lords, i, 1)),
+      lords: Array.from({ length: 120 }, (_, i) => section(lords, i, 1)),
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
       boss: [section(boss, 0, .8), section(boss, 1.46, .65), section(fall, 0, .75), section(fall, 1.28, .65)],
@@ -205,7 +205,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 20 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 40 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

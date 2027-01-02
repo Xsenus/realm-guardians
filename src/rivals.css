@@ -18,7 +18,7 @@
 #modal .dialog.lords { width:min(94vw, 615px); }
 .lordGrid { display:grid; grid-template-columns:repeat(10,1fr); gap:5px; margin:4px; }
 .lordGrid button {
-  display:grid; justify-items:center; gap:4px; border-radius:10px; padding:6px 0 3px;
+  display:flex; align-items:center; justify-content:center; padding:6px 0; gap:3px; border-radius:10px;
   font:clamp(12px,2.4vw,16px) 'Russo One', sans-serif;
   background:#0b15298a; color:#bcd3ec;
 }
@@ -78,11 +78,6 @@
 #duel.casting .duelText span { color:#ffe389; }
 #duel:not([hidden]) ~ #alert { top:calc(6.7rem + 60px); }
 #hud:has(#duel:not([hidden])) :is(#holiday, #playerBtn, #shopBtn) { visibility:hidden; }
-@media (max-width:550px) {
-  .lordGrid { grid-template-columns:repeat(5,1fr); gap:4px; }
-  .lordGrid button { display:flex; align-items:center; justify-content:center; gap:3px; padding:5px 0; }
-  .lordGrid .sigil { width:2em; height:2em; }
-}
 @media (max-width:430px), (max-height:430px) {
   #duel { gap:5px; padding:3px 5px; }
   #ward kbd, #duelMark { display:none; }
@@ -107,4 +102,59 @@
 }
 @media (min-width:900px) {
   #hud:has(#duel:not([hidden])) :is(#playerBtn, #shopBtn) { visibility:visible; }
+}
+.lordTabs {
+  display:flex;
+  gap:4px;
+  position:sticky;
+  top:0;
+  z-index:2;
+  background:#101a2d;
+  border-radius:12px;
+  padding:4px;
+  margin-bottom:12px;
+}
+.lordTabs button {
+  display:flex; flex:1; justify-content:center; align-items:center;
+  gap:6px; min-height:38px; border-radius:9px; font-size:clamp(12px,1rem,16px);
+}
+.lordTabs button[aria-pressed="true"] { color:#ffe09b; background:#374964; }
+.lordRow {
+  display:grid; grid-template-columns:2em 3.2em minmax(0,1fr) 4.1em 5.7em;
+  width:100%; align-items:center; min-height:54px; text-align:left;
+  font-size:clamp(12px,1rem,16px); border-bottom:1px solid #aac1ff2e;
+  font-variant-numeric:tabular-nums;
+}
+.lordRow small { display:block; font:700 .88em Nunito,sans-serif; color:#bfcee5; }
+.lordRow > :is(:first-child,:nth-last-child(2)) { text-align:center; }
+.lordRow > :last-child { text-align:right; padding-right:4px; white-space:nowrap; }
+.lordRow[data-won="true"] > b { color:#ffdf85; }
+.lordRow[data-won="false"] .sigil { filter:saturate(.4); }
+.lordRow:hover:not(.rankHeader) { background:#364869; border-radius:10px; }
+.rankHeader { min-height:30px; color:#ffdd91; }
+.lordFacts { display:flex; flex-wrap:wrap; justify-content:space-between; color:#c7e4ff; font-size:max(12px,.95rem); }
+.lordFacts span { color:#ffca81; }
+#modal .lordActions { display:flex; gap:8px; }
+#modal .lordActions .primary { flex:2; }
+#modal .lordActions .button:not(.primary) { flex:1; }
+.lordRules { margin-top:9px; font-size:max(13px,1rem); }
+.lordRules summary { color:#bcd3ec; cursor:pointer; padding:4px 0; }
+@media (min-height:500px) {
+  #modal .lordActions { position:sticky; bottom:0; background:var(--surface); padding-bottom:5px; }
+}
+@media (max-width:400px) {
+  #modal .lordActions .button { padding-inline:4px; font-size:13px; gap:4px; }
+  .lordGrid { margin-inline:2px; }
+}
+.lordGrid .sigil { width:1.75em; height:1.75em; }
+@media (min-width:551px) and (max-width:730px) {
+  .lordGrid button { font-size:12px; }
+}
+@media (max-width:550px) {
+  .lordGrid { grid-template-columns:repeat(8,1fr); gap:5px; }
+  .lordGrid button { flex-direction:column; gap:0; padding:3px 0; }
+  .lordGrid .sigil { width:1.8em; height:1.8em; }
+  .lordTabs button { gap:3px; }
+  .lordRow { grid-template-columns:1.6em 2.8em minmax(0,1fr) 3.6em 5.2em; }
+  .lordRow .sigil { width:2.1em; height:2.1em; }
 }

@@ -1,0 +1,123 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import { types, units } from '../src/game.js'
+import { tower } from '../src/towers.js'
+import { enemy } from '../src/enemies.js'
+import { rivals } from '../src/rivals.js'
+import { castle, portal } from '../src/landmarks.js'
+import { react, pose } from '../src/strike.js'
+import { createBossFall } from '../src/boss-fall.js'
+import { MobBatch } from '../src/mob-batch.js'
+
+// Catch bad coordinates before they disappear inside a WebGL draw call.
+function inspect(root, label, vertices = false) {
+  root.updateMatrixWorld(true)
+  const matrices = []
+  root.traverse(node => {
+    if (!node.isMesh) return
+    matrices.push(...node.matrixWorld.elements)
+    if (vertices) {
+      assert.ok(node.geometry.attributes.position.count > 0, label)
+      for (const attr of Object.values(node.geometry.attributes))
+        assert.ok(attr.array.every(Number.isFinite), label)
+    }
+  })
+  assert.ok(matrices.length && matrices.every(Number.isFinite), label)
+  assert.ok(!new T.Box3().setFromObject(root).isEmpty(), label)
+  return matrices
+}
+
+test('every tower aims and fires at all three levels and with both specializations', () => {
+  for (const type of types) for (const [level, mod] of [[1], [2], [3], [3, 1], [3, 2]]) {
+    const model = tower(type, level, mod)
+    const label = [type, level, mod].join(' ')
+    const start = inspect(model, label, true)
+    assert.ok(model.userData.recovery > 0)
+    model.userData.tick(.32, -1.5, 1)
+    const fire = inspect(model, label)
+    model.userData.tick(.71, -.85, .45)
+    const settle = inspect(model, label)
+    assert.ok(start.some((v, i) => v !== fire[i] || v !== settle[i]), label)
+    model.userData.tick(12, 0, 0)
+    inspect(model, label)
+  }
+})
+
+test('portal, castle and every lord keep valid geometry through walking, casting, hits and shattering', () => {
+  for (const r of [null, ...rivals]) {
+    const gate = portal(r)
+    gate.userData.tick(1.47)
+    inspect(gate, r?.id ?? 'portal', true)
+    const model = enemy('boss', r)
+    const shadow = new T.Mesh(new T.CircleGeometry(), new T.MeshBasicMaterial())
+    model.userData.shadow = shadow
+    const group = new T.Group()
+    group.add(model, shadow)
+    const boss = { type: 'boss', d: 2, x: 0, z: 0 }
+    const label = r?.id ?? 'boss'
+    const initial = inspect(model, label, true)
+    model.userData.tick(.5, 2, 1)
+    assert.notDeepEqual(inspect(model, label), initial, label)
+    react({ view: { mobs: new Map([[boss, model]]) } },
+      { type: 'cannon', lvl: 3, chain: [boss], tower: { x: 2, z: 1 } }, '#ff3322')
+    for (let frame = 0; frame < 30; frame++) {
+      model.userData.tick(frame / 60, 2 + frame / 60)
+      pose(model, boss, 1 / 60)
+    }
+    assert.ok(!model.userData.strike)
+    if (r?.id === 'burrow') {
+      model.position.y = .28
+      model.userData.tick(.55, 2, 0, 1)
+      assert.ok(new T.Box3().setFromObject(model, true).max.y < .28)
+      assert.equal(model.userData.material.clippingPlanes[0].constant, -.28)
+    }
+    const fall = createBossFall(boss, model)
+    for (const time of [.4, 1.2, 1.4, 2.45]) {
+      fall.draw(time, false)
+      if (r?.id === 'burrow') assert.equal(model.userData.depth, 0)
+      inspect(group, label, time > 1.3)
+    }
+    fall.dispose()
+    assert.equal(group.children.length, 0)
+  }
+  const fort = castle()
+  fort.userData.tick(1.47)
+  inspect(fort, 'castle', true)
+})
+
+test('a crowded wave preserves individual poses, status glows and fallback models', () => {
+  const scene = new T.Scene()
+  const crowd = new MobBatch(scene, new T.CircleGeometry(), new T.MeshBasicMaterial(), 8)
+  const mobs = new Map()
+  for (const type of [...Object.keys(units), ...Object.keys(units), 'guard']) {
+    const model = enemy(type)
+    const u = model.userData
+    u.shadow = new T.Group()
+    scene.add(model, u.shadow)
+    model.position.x = mobs.size * .5
+    u.tick(.2, mobs.size)
+    u.material.emissive.setRGB(mobs.size / 16, 0, .5)
+    mobs.set({ type }, model)
+  }
+  scene.updateMatrixWorld(true)
+  crowd.collect(mobs)
+  assert.equal(crowd.shadows.count, 8)
+  assert.ok([...mobs.values()].at(-1).visible)
+  for (const [e, model] of mobs) {
+    if (e.type === 'boss') assert.ok(model.visible)
+    if (model.visible) continue
+    const { parts, glow } = crowd.types.get(e.type)
+    const index = model.position.x >= 2.5 ? 1 : 0
+    assert.equal(glow.getX(index), model.userData.material.emissive.r)
+    for (const [i, part] of parts.entries()) {
+      assert.ok(part.geometry.attributes.position.array.every(Number.isFinite))
+      const actual = new T.Matrix4()
+      part.getMatrixAt(index, actual)
+      assert.deepEqual(actual.elements, model.children[i].matrixWorld.elements.map(Math.fround))
+    }
+  }
+  crowd.restore()
+  assert.ok(!crowd.layer.visible)
+  assert.ok([...mobs.values()].every(m => m.visible && m.userData.shadow.visible))
+})

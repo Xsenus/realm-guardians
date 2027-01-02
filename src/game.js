@@ -1,5 +1,5 @@
 import { tr } from './locale.js'
-import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist } from './rivals.js'
+import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist, canopy, fury } from './rivals.js'
 import { flights, isNew, newStats, newMods, rankFor, resolveMagic } from './roster.js'
 import { forecast, outage, reinforcements } from './weather.js'
 import { goldPrice } from './holiday.js'
@@ -357,7 +357,8 @@ export class Game {
     this.event = forecast(this.level, this.wave)
     this.waveFrames = 0
     this.queue = this.drill ? ['boss', 'guard', 'guard'] : waveUnits(this.level, this.wave)
-    this.rivalSlot = this.rival && this.wave === this.level.waves ? this.queue.indexOf('boss') : -1
+    this.leaderSlot = this.wave === this.level.waves ? this.queue.indexOf('boss') : -1
+    this.rivalSlot = this.rival ? this.leaderSlot : -1
     this.timer = 0.1
     this.total = this.queue.length
     this.spawned = 0
@@ -369,7 +370,7 @@ export class Game {
   get silenced() {
     return !!this.duel?.active && this.rival.id === 'silence'
   }
-  spawn(type, special = false) {
+  spawn(type, special = false, leader = special) {
     const [, speed, gold, damage] = units[type],
       n = this.level.index,
       w = this.wave
@@ -384,6 +385,7 @@ export class Game {
       if (n >= 90 && type === 'boss') e.damage = 20
       if (type !== 'boss') e.gold = Math.max(4, Math.round(gold * (0.9 - (n - 10) * 0.003)))
     }
+    if (leader) this.leader = e
     if (special) {
       e.rival = this.rival
       if (this.drill?.health) e.hp = e.max = this.drill.health
@@ -399,10 +401,12 @@ export class Game {
     if (!spell && this.weather?.code === 'a') damage *= 0.75
     if (e.mark > 0) damage *= 1 + e.expose
     if (e === this.duel?.enemy) damage = resist(this, damage, spell)
+    else if (canopy(this, e)) damage *= .5
     e.hp -= damage
     if (e.hp <= 0) {
       if (e === this.duel?.enemy) {
         e.gold += this.duel.stash
+        this.duelTime = Math.max(1, this.duel.age)
         this.duel = null
         this.trophy = true
       }
@@ -476,8 +480,15 @@ export class Game {
       best = -Infinity
     const range = (this.weather?.code === 'f' ? t.range * 0.8 : t.range) * sight(this, t)
     const { type, mod, damage } = t
+    const power = this.duel?.active && this.rival.id
     for (const e of this.enemies) {
       if (e.hp <= 0 || !inRange(e, t, range)) continue
+      if (power === 'burrow' && e === this.duel.enemy) continue
+      if (power === 'hush' && inRange(e, t, 2)) continue
+      if (power === 'taunt' && e === this.duel.enemy) {
+        target = e
+        break
+      }
       let score = e.d
       if (type === 'moon') score = (1 - e.hp / e.max) * 1000 + e.d * 0.01
       if (type === 'chrono' && e.rewind > 0) score -= 150
@@ -558,6 +569,9 @@ export class Game {
     } else this.shots.push(s)
     this.emit('fire', s)
   }
+  raging(enemy) {
+    return this.leader === enemy && !this.drill && enemy.hp < enemy.max * .2 && enemy.slow <= 0
+  }
   update(dt) {
     if (this.phase !== 'wave') return
     this.frames++
@@ -568,7 +582,7 @@ export class Game {
     this.cooldown = Math.max(0, this.cooldown - dt * (power === 'time' ? 0.5 : 1))
     this.timer -= dt
     if (this.timer <= 0 && this.queue.length) {
-      this.spawn(this.queue.shift(), this.spawned === this.rivalSlot)
+      this.spawn(this.queue.shift(), this.spawned === this.rivalSlot, this.spawned === this.leaderSlot)
       this.timer +=
         this.level.index >= 10
           ? (0.78 - 0.014 * this.wave - 0.0014 * this.level.index) / (this.traits.has('swarm') ? 1.2 : 1)
@@ -577,7 +591,9 @@ export class Game {
     for (const e of this.enemies) {
       if (e.hp <= 0) continue
       if (e.poison > 0) {
-        this.hurt(e, e.venom * Math.min(e.poison, dt))
+        const dose = e.venom * Math.min(e.poison, dt)
+        if (power === 'spores' && e === this.duel?.enemy) e.hp = Math.min(e.max, e.hp + dose)
+        else this.hurt(e, dose)
         e.poison = Math.max(0, e.poison - dt)
         if (e.hp <= 0) continue
       }
@@ -586,7 +602,9 @@ export class Game {
       e.deep = Math.max(0, e.deep - dt)
       e.slow -= dt
       if (code === 'r') e.hp = Math.min(e.max, e.hp + e.max * dt * 0.02)
-      e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1) * pace(this, e)
+      const raging = this.raging(e)
+      e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1) *
+        pace(this, e) * (raging ? 1 + fury(this.level.index) : 1)
       ;[e.x, e.z] = this.road.at(e.d)
       if (e.d >= this.road.len - 0.55) {
         e.hp = 0

@@ -1,7 +1,7 @@
 import { isNew } from './roster.js'
 import { previousStrength } from './tuning.js'
 import { forecast } from './weather.js'
-import { windup, firstCast, castInterval } from './rivals.js'
+import { windup, firstCast } from './rivals.js'
 import { goldPrice } from './holiday.js'
 import { Game, health, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
 
@@ -66,8 +66,9 @@ export function snapshot(game) {
     towers: towers.map(saveTower),
     enemies: targets.map(saveEnemy),
     shots,
+    ...(game.leader?.hp > 0 && !game.duel && { leader: targets.indexOf(game.leader) }),
     ...(game.duel && { duel: { ...game.duel, targets: [...game.duel.targets], enemy: targets.indexOf(game.duel.enemy) } }),
-    ...(game.trophy && { trophy: true }),
+    ...(game.trophy && { trophy: true, ...(game.duelTime && { duelTime: game.duelTime }) }),
   }
 }
 
@@ -164,12 +165,18 @@ export function restore(data, emit = () => {}) {
     const roster = game.wave ? waveUnits(level, game.wave) : []
     const spawned = integer(data.spawned, ready ? roster.length : 0, roster.length)
     const available = roster.slice(0, spawned)
-    game.rivalSlot = game.rival && game.wave === level.waves ? roster.indexOf('boss') : -1
+    game.leaderSlot = game.wave === level.waves ? roster.indexOf('boss') : -1
+    game.rivalSlot = game.rival ? game.leaderSlot : -1
+    if (data.leader != null) {
+      check(!game.rival && game.leaderSlot >= 0 && spawned > game.leaderSlot)
+      integer(data.leader, 0, data.enemies.length - 1)
+    }
     const duel = data.duel
     if (duel || data.trophy) check(game.rivalSlot >= 0 && spawned > game.rivalSlot)
     if (data.trophy) {
       check(!duel && data.trophy === true && game.kills > 0)
       game.trophy = true
+      if (data.duelTime != null) game.duelTime = integer(data.duelTime, 1, game.waveFrames)
     }
     const targets = []
     game.spawned = 0
@@ -181,8 +188,9 @@ export function restore(data, emit = () => {}) {
       check(slot !== -1)
       available.splice(slot, 1)
       const special = duel?.enemy === targets.length
-      if (special) check(type === 'boss')
-      game.spawn(type, special)
+      const leader = special || data.leader === targets.length
+      if (leader) check(type === 'boss' && hp > 0)
+      game.spawn(type, special, leader)
       const enemy = game.enemies.at(-1)
       enemy.d = number(d, 0, game.road.len)
       ;[enemy.x, enemy.z] = game.road.at(d)
@@ -217,6 +225,12 @@ export function restore(data, emit = () => {}) {
       const d = game.duel
       check(d?.enemy.hp > 0)
       d.age = integer(duel.age, 0, game.waveFrames)
+      // Saves made before per-map timing keep their original rhythm.
+      const castInterval = duel.interval ?? 570
+      check(castInterval === d.interval || castInterval === 570)
+      d.interval = castInterval
+      d.facets = integer(duel.facets ?? 0, 0, game.rival.id === 'wax' ? 3 : 0)
+      d.boost = integer(duel.boost ?? 0, 0, game.rival.id === 'comet' ? 300 : game.rival.id === 'relay' ? 6 : 0)
       d.next = integer(duel.next, d.age + 1, d.age + castInterval)
       d.casts = integer(duel.casts, 0, 1 + Math.floor(d.age / castInterval))
       check(d.next === firstCast + d.casts * castInterval)

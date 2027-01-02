@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
-// The sculpt is baked once per species. Only the head, body, and two
-// opposing arm/leg pairs need separate draws for the walk animation.
+// The sculpt is baked once per species. The head, body and two opposing
+// arm/leg pairs move independently. Lords also wield a separate weapon.
 const models = new Map()
 const cube = new THREE.BoxGeometry().toNonIndexed()
 const gem = new THREE.IcosahedronGeometry(1)
@@ -18,6 +18,7 @@ const steel = 0x7183a4,
   trim = 0xafc9dd
 
 class Part {
+  constructor(compact) { this.compact = compact }
   xyz = []
   rgb = []
   add(shape, color, at, size, rotation) {
@@ -41,7 +42,7 @@ class Part {
     this.add(gem, c, p, s, r)
   }
   ball(c, p, s, r) {
-    this.add(round, c, p, s, r)
+    this.add(this.compact ? gem : round, c, p, s, r)
   }
   band(c, p, radius) {
     this.add(ring, c, p, [radius, radius, radius])
@@ -52,7 +53,7 @@ class Part {
       .clone()
       .multiplyScalar(0.5)
       .add(vec(...a))
-    const geo = new THREE.CylinderGeometry(rb, ra, axis.length(), sides).toNonIndexed()
+    const geo = new THREE.CylinderGeometry(rb, ra, axis.length(), this.compact ? Math.min(sides, 5) : sides).toNonIndexed()
     this.add(geo, c, middle.toArray(), [1, 1, 1], new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
   }
   bake() {
@@ -186,7 +187,7 @@ function mage(body, h, legs) {
   return { neck: [0, 0.619, 0], tilt: -0.45, scale: 1.04, stride: 1.27 }
 }
 
-function boss(body, h, legs, rival) {
+function boss(body, h, legs, rival, weapon) {
   const skin = rival?.metal ?? 0xc83928,
     nose = rival?.color ?? 0xff6741,
     black = 0x382333
@@ -200,7 +201,11 @@ function boss(body, h, legs, rival) {
   h.box(black, [0, -0.101, 0.319], [0.273, 0.028, 0.015])
   h.oval(skin, [0, -0.04, 0.302], [0.093, 0.054, 0.05])
   h.band(gold, [0, -0.087, 0.352], 0.035)
-  eyes(h, 0.113, 0.039, 0.229, rival?.color ?? 0xffcd36)
+  if (rival?.id === 'hush') {
+    h.ball(light, [0, .034, .23], [.155, .146, .077])
+    h.ball(rival.color, [0, .034, .295], [.103, .096, .035])
+    h.oval(ink, [0, .034, .326], [.042, .079, .02])
+  } else eyes(h, 0.113, 0.039, 0.229, rival?.color ?? 0xffcd36)
   h.oval(black, [0, 0.191, -0.097], [0.265, 0.139, 0.249])
   for (const [s, leg] of legs) {
     leg.box(black, [s * 0.14, 0.079, 0.028], [0.22, 0.158, 0.248])
@@ -219,7 +224,7 @@ function boss(body, h, legs, rival) {
     h.pipe(black, [s * 0.091, 0.239, -0.085], [s * 0.13, 0.353, -0.156], 0.084, 0, 5)
   }
   if (rival) {
-    regalia(body, h, legs[0][1], rival)
+    regalia(body, h, weapon, rival)
     return { neck: [0, 0.727, 0.047], tilt: -0.396, scale: 1.94, stride: 1.48 }
   }
   const club = legs[0][1]
@@ -242,15 +247,22 @@ function boss(body, h, legs, rival) {
   return { neck: [0, 0.727, 0.047], tilt: -0.396, scale: 1.773, stride: 1.32 }
 }
 
-function sculpt(type, rival) {
-  const parts = [new Part(), new Part(), new Part(), new Part()]
+function sculpt(type, rival, compact = false) {
+  const parts = Array.from({ length: rival ? 5 : 4 }, () => new Part(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
   const rig = shape(parts[0], parts[1], [
     [-1, parts[2]],
     [1, parts[3]],
-  ], rival)
-  return { ...rig, geometry: parts.map((part) => part.bake()) }
+  ], rival, parts[4])
+  const geometry = parts.map(part => part.bake())
+  // Place the weapon pivot at the palm, independent of the walking legs.
+  if (rival) geometry[4].translate(-.43, -.32, -.16)
+  return { ...rig, geometry }
 }
+
+// Distant troops use fewer facets. Portraits, lords and close-ups retain
+// the full sculpture. Geometry belongs exclusively to the crowd layer.
+export const troopGeometry = type => sculpt(type, null, true).geometry
 
 export function enemy(type, rival) {
   const key = rival ? 'boss-' + rival.id : type
@@ -258,8 +270,10 @@ export function enemy(type, rival) {
   const rig = models.get(key)
   const root = new THREE.Group()
   const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  const ground = rival?.id === 'burrow' ? new THREE.Plane(up, 0) : null
+  if (ground) material.clippingPlanes = [ground]
   root.userData.material = material
-  const [body, head, left, right] = rig.geometry.map((geometry) => {
+  const [body, head, left, right, weapon] = rig.geometry.map((geometry) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = true
     mesh.receiveShadow = true
@@ -267,13 +281,14 @@ export function enemy(type, rival) {
     return mesh
   })
   root.scale.setScalar(rig.scale)
+  if (weapon) weapon.position.set(.43, .32, .16)
   head.position.set(...rig.neck)
   head.rotation.x = rig.tilt
   rig.height ??= new THREE.Box3().setFromObject(root, true).max.y
   root.userData.height = rig.height
   const floating = type === 'mage'
   const offset = Math.random() * Math.PI * 2
-  root.userData.tick = (seconds, walkDistance = 0) => {
+  root.userData.tick = (seconds, walkDistance = 0, cast = 0, depth = 0) => {
     const phase = walkDistance * ((Math.PI * 2) / rig.stride) + offset
     const stride = Math.sin(phase)
     const lift = Math.cos(phase)
@@ -282,6 +297,11 @@ export function enemy(type, rival) {
       : 0.032 + 0.019 * Math.cos(phase * 2) + 0.009 * Math.sin(4 * seconds + offset)
     body.position.y = bounce
     body.rotation.z = 0.046 * stride
+    if (weapon) {
+      weapon.position.y = .32 + bounce + .09 * cast
+      weapon.rotation.x = .18 * stride - .64 * cast
+      weapon.rotation.z = .28 * cast
+    }
     head.position.y = rig.neck[1] + bounce * 1.26
     head.rotation.z = -0.042 * stride
     head.rotation.x = rig.tilt + 0.027 * Math.cos(phase * 2)
@@ -289,6 +309,13 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
+    if (ground) {
+      // Keep the pivot, target, contact shadow and health bar on the road.
+      // Clip below the road surface, including on the raised bridge.
+      root.userData.depth = depth
+      ground.constant = -root.position.y
+      for (const part of root.children) part.position.y -= depth * (rig.height + .35) / rig.scale
+    }
   }
   return root
 }
@@ -329,7 +356,118 @@ function regalia(body, h, arm, { color, metal, id }) {
   h.pipe(gold, [0, 0.147, 0], [0, 0.21, 0], 0.283, 0.268, 12)
   h.oval(color, [0, 0.175, 0.255], [0.066, 0.105, 0.052])
   body.oval(color, [0, 0.422, 0.234], [0.086, 0.115, 0.044])
+  const edgeMetal = 0xbec5dc
   switch (id) {
+    case 'surf':
+      for (const sign of [-1, 1]) for (let j = 0; j < 3; j++)
+        h.pipe(j === 1 ? light : color, [sign * .19, .035, -.05], [sign * (.47 - j * .08), .12 + j * .17, -.23], .108, 0, 4)
+      crown(3, .46, .43, gold)
+      break
+    case 'kiln':
+      h.box(iron, [0, .246, 0], [.51, .16, .45])
+      for (const i of [-1, 0, 1]) {
+        body.pipe(ink, [.32 * i, .6, -.25], [.4 * i, 1.17, -.3], .135, .097)
+        body.pipe(color, [.4 * i, 1.17, -.3], [.43 * i, 1.38 - .12 * Math.abs(i), -.3], .09, 0)
+      }
+      break
+    case 'canopy':
+      antlers(4, 1.6)
+      for (let i = -2; i <= 2; i++)
+        body.oval(i % 2 ? color : metal, [i * .24, 1.15 - .07 * Math.abs(i), -.29], [.25, .23, .23])
+      break
+    case 'well':
+      h.pipe(metal, [0, .19, 0], [.16, .59, -.09], .35, 0, 7)
+      h.band(gold, [.17, .55, -.085], .077)
+      halo(7, .56, false)
+      break
+    case 'mirror':
+      for (const s of [-1, 1]) {
+        body.oval(edgeMetal, [s * .52, .78, -.21], [.22, .45, .076], [0, 0, -s * .2])
+        body.oval(color, [s * .52, .78, -.173], [.17, .375, .06], [0, 0, -s * .2])
+      }
+      crown(3, .51, .67)
+      break
+    case 'gong':
+      body.band(gold, [0, .77, -.23], .47)
+      body.oval(metal, [0, .77, -.23], [.49, .49, .07])
+      h.pipe(color, [0, .18, 0], [0, .36, 0], .29, .155, 8)
+      break
+    case 'wax':
+      for (const i of [-1, 0, 1]) {
+        const pos = [i * .25, .31 - Math.abs(i) * .09, 0]
+        h.oval(color, pos, [.134, .258, .12], [0, 0, -i * .58])
+        h.oval(light, [pos[0], pos[1], .105], [.048, .11, .03])
+      }
+      break
+    case 'lone':
+      for (const s of [-1, 1]) {
+        h.pipe(iron, [s * .17, .15, -.08], [s * .37, .49, -.04], .157, 0, 4)
+        h.pipe(color, [s * .18, .16, .03], [s * .34, .44, .016], .092, 0, 4)
+        h.pipe(light, [s * .19, .07, .032], [s * .35, -.24, -.09], .14, 0, 4)
+      }
+      break
+    case 'anvil':
+      h.box(iron, [0, .27, 0], [.54, .23, .4])
+      h.box(edgeMetal, [0, .4, 0], [.77, .115, .49])
+      h.box(color, [0, .27, .21], [.36, .061, .031])
+      break
+    case 'burrow':
+      for (const s of [-1, 1]) {
+        h.pipe(gold, [s * .19, .08, .01], [s * .36, -.01, .34], .11, .056)
+        h.pipe(light, [s * .36, -.01, .34], [s * .22, -.04, .46], .06, 0)
+      }
+      h.pipe(color, [0, .19, .02], [0, .53, .25], .139, 0)
+      break
+    case 'hush':
+      halo(10, .45, true)
+      h.band(ink, [0, .026, .254], .145)
+      break
+    case 'gust': wings(5, .61); crown(3, .53, .48); break
+    case 'echo':
+      for (const s of [-1, 1]) {
+        h.pipe(metal, [s * .1, .2, 0], [s * .33, .39, 0], .152, .09)
+        h.pipe(color, [s * .33, .39, 0], [s * .47, .24, .12], .095, .021)
+        h.ball(gold, [s * .47, .24, .12], [.063, .063, .063])
+      }
+      break
+    case 'feast':
+      for (let i = -1; i <= 1; i++) h.ball(light, [i * .168, .301, 0], [.173, .16 + .056 * (1 - Math.abs(i)), .22])
+      h.pipe(metal, [0, .15, 0], [0, .23, 0], .29, .3)
+      break
+    case 'taunt':
+      h.pipe(iron, [0, .149, 0], [0, .32, 0], .3, .195, 8)
+      h.oval(color, [-.095, .41, -.18], [.105, .16, .36], [-.36, .55, 0])
+      break
+    case 'relay':
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++)
+        h.pipe(i % 2 ? light : color, [s * .16, .14, -.04], [s * (.52 - .068 * i), .14 + .123 * i, -.24], .117, 0, 5)
+      break
+    case 'pulse':
+      halo(8, .51, false)
+      h.pipe(gold, [0, .52, .11], [0, .2, .15], .024)
+      h.oval(color, [0, .48, .13], [.092, .132, .086])
+      break
+    case 'ransom':
+      h.box(gold, [0, .364, -.052], [.95, .042, .052])
+      h.pipe(gold, [0, .19, -.05], [0, .48, -.05], .069, .026)
+      for (const s of [-1, 1]) {
+        h.pipe(light, [.43 * s, .364, -.05], [.43 * s, .115, -.05], .014)
+        h.pipe(color, [.43 * s, .065, -.05], [.43 * s, .136, -.05], .053, .14)
+      }
+      break
+    case 'spores':
+      h.pipe(metal, [0, .2, 0], [0, .49, -.034], .49, .111, 9)
+      for (const s of [-1, 1]) {
+        body.pipe(light, [s * .47, .49, 0], [s * .56, .81, 0], .055, .034)
+        body.ball(color, [s * .56, .81, 0], [.144, .08, .143])
+        h.oval(color, [s * .19, .31, .241], [.073, .045, .048])
+      }
+      break
+    case 'comet':
+      wings(4, .45)
+      for (let i = -2; i <= 2; i++)
+        h.pipe(i % 2 ? light : color, [i * .09, .19, 0], [i * .16, .56 - .1 * Math.abs(i), -.43], .104, 0)
+      break
     case 'ice': crown(5, 0.58, 0.83, light); wings(3, 0.43); break
     case 'ruin': h.box(iron, [0, 0.26, 0], [0.55, 0.21, 0.41]); crown(3, 0.47, 0.4); break
     case 'time': halo(12, 0.52, false); crown(3, 0.46, 0.57, gold); break
@@ -360,10 +498,17 @@ function regalia(body, h, arm, { color, metal, id }) {
   arm.pipe(ink, [0.38, 0.07, 0.16], [0.58, 0.85, 0.16], 0.045, 0.064)
   arm.pipe(gold, [0.53, 0.68, 0.16], [0.56, 0.77, 0.16], 0.086, 0.096)
   const tip = [0.59, 0.91, 0.16]
-  if (['ruin', 'shell', 'pack'].includes(id)) {
+  if (id === 'surf' || id === 'feast') {
+    arm.box(gold, [.58, .81, .16], [.33, .066, .056])
+    for (const i of [-1, 0, 1]) arm.pipe(color, [.575 + i * .15, .81, .16], [.64 + i * .15, 1.19 - .12 * Math.abs(i), .16], .056, 0)
+  } else if (['taunt', 'lone', 'relay', 'comet'].includes(id)) {
+    arm.box(gold, [.54, .69, .16], [.37, .064, .073], [0, 0, -.2])
+    arm.pipe(light, [.54, .69, .16], [.62, 1.095, .16], .105, .093, 4)
+    arm.pipe(color, [.62, 1.095, .16], [.66, 1.305, .16], .093, 0, 4)
+  } else if (['ruin', 'shell', 'pack', 'anvil', 'kiln', 'gong'].includes(id)) {
     arm.box(metal, tip, [0.49, 0.23, 0.25], [0, 0, -0.25])
     arm.box(color, tip, [0.17, 0.26, 0.27], [0, 0, -0.25])
-  } else if (['time', 'gravity', 'night', 'void', 'blink'].includes(id)) {
+  } else if (['time', 'gravity', 'night', 'void', 'blink', 'well', 'pulse', 'mirror', 'ransom', 'hush'].includes(id)) {
     arm.band(gold, tip, 0.157)
     arm.oval(color, tip, [0.112, 0.112, 0.112])
   } else {

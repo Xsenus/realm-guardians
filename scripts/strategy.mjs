@@ -22,6 +22,9 @@ const patterns = [
   'Q1Q1R1S1Q2Q1S1S1',
   'Q1V1Q2R1S1S1S1F1',
   'C2Q1Q2R1S1S1Q1S1',
+  'Q1Q1S1S1Q2Q1S1S1',
+  'Q1Q1R2S1Q2Q1S1S1',
+  'Q1S1Q2R2S1S1Q1S1',
 ]
 const kinds = {
   Q: 'quake',

@@ -7,7 +7,7 @@ import './profile.css'
 import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
+import { lordRanking, frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import './interface.css'
 import './polish.css'
@@ -17,7 +17,7 @@ import { victoryDuration, victorySounds } from './victory.js'
 import { bossAlreadyGone, bossIdentity } from './boss.js'
 import './tutorial.css'
 import './rivals.css'
-import { rivals, rivalAt, windup, bounty } from './rivals.js'
+import { rivals, rivalAt, windup, bounty, fury } from './rivals.js'
 import { sigil } from './sigils.js'
 import { newRivalPractice, rivalLesson } from './tutorial.js'
 import { View } from './scene'
@@ -657,7 +657,7 @@ function sync() {
   progress()
 }
 // Only the label and bar depend on these counters. Skip formatting unchanged frames.
-let shownSeconds, shownEnemies, shownTotal
+let shownSeconds, shownEnemies, shownTotal, shownHp, shownWarning
 function duelProgress() {
   const d = game.duel
   visible(duelPanel, d && game.phase === 'wave')
@@ -670,15 +670,23 @@ function duelProgress() {
     updateText($('.duelText strong'), r.name)
     ward.title = r.effect + ' ' + r.tip
   }
-  duelHp.style.transform = 'scaleX(' + d.enemy.hp / d.enemy.max + ')'
+  const hp = d.enemy.hp / d.enemy.max
+  if (shownHp !== hp) {
+    shownHp = hp
+    duelHp.style.transform = 'scaleX(' + hp + ')'
+  }
   const first = game.drill && d.casts === 1
   const time = d.warning || d.active || d.next - d.age
   const status = d.warning ? (first ? tr('Наблюдайте', 'Watch') : tr('Прервите', 'Block')) : r.skill
   const success = !d.active && !d.warning && d.blocked && d.next - d.age > 370
   updateText(duelSkill, success ? tr('Отражено · +25', 'Blocked · +25') : status + ' · ' + Math.ceil(time / 60) + tr(' с', 's'))
-  ward.disabled = !d.warning || first
-  wardMeter.style.transform = 'scaleX(' + d.warning / windup + ')'
-  duelPanel.classList.toggle('casting', !!d.warning)
+  const disabled = !d.warning || first
+  if (ward.disabled !== disabled) ward.disabled = disabled
+  if (shownWarning !== d.warning) {
+    shownWarning = d.warning
+    wardMeter.style.transform = 'scaleX(' + d.warning / windup + ')'
+    duelPanel.classList.toggle('casting', !!d.warning)
+  }
 }
 ward.onclick = () => {
   if (mode || suspended || ward.disabled || !game.ward()) return
@@ -1172,9 +1180,12 @@ function conditions() {
   const n = game.wave + Number(game.phase === 'ready')
   const e = forecast(game.level, n)
   const warning = e ? '<div><b>' + e.name + ' · ' + e.start / 60 + '–' + e.end / 60 + ` ${tr('с', 's')}</b> · ` + e.description + '</div>' : ''
-  if (!game.level.traits.length && !e) return ''
+  const final = n === game.level.waves && !practice
+  if (!game.level.traits.length && !e && !final) return ''
   return (
     '<div class="conditions">' + warning +
+    (final ? '<div><b>' + tr('Ярость', 'Fury') + ' · +' + furyPercent(game.level.index) +
+      '%</b> ' + tr('к скорости первого вожака при здоровье ниже 20%. Лёд гасит рывок.', 'speed for the first boss below 20% health. Slow effects suppress it.') + '</div>' : '') +
     (game.level.index >= 90 ? `<b>${tr('Любой прорыв вожака уничтожит замок.', 'A single boss reaching the castle will destroy it.')}</b>` : '') +
     game.level.traits
       .map(
@@ -1271,7 +1282,7 @@ function show(key, title, sub, body, actions, closable = true) {
   ).join('')
   const contents = key === 'won' || key === 'lost'
     ? `<div class="resultSummary">${body}</div><div class="resultActions">${buttons}</div>`
-    : body + buttons
+    : key === 'lords' ? body + `<div class="lordActions">${buttons}</div>` : body + buttons
   dialog.innerHTML =
     (closable ? close : '') +
     (key === 'lost' ? `<div class="fallenCrest">${brokenShield}</div>` : '') +
@@ -1435,7 +1446,7 @@ function help() {
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
   $('#practice').onclick = () => startPractice()
-  $('#lordTraining').onclick = () => gallery(game.rival ?? rivals[0], help)
+  $('#lordTraining').onclick = () => gallery(game.rival ?? rivalAt(2), help)
   $('#solo').onclick = startSolo
   if (toggle) {
     const button = $('#toggleHints')
@@ -1550,7 +1561,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
   const statsBody = `<div class="metrics">${metrics.map(([k, n]) => `<div><strong>${n}</strong>${k}</div>`).join('')}</div>
      <div class="ledgertable"><table><thead><tr><th>${tr('Карта', 'Map')}</th><th>${star}</th><th>${tr('В/П', 'W/L')}</th><th>${tr('Волна', 'Wave')}</th><th>${tr('Враги', 'Enemies')}</th><th>${heart}</th><th>${tr('Время', 'Time')}</th></tr></thead><tbody>${rows}</tbody></table></div>
      <p>${tr('В/П — победы и поражения. Для каждой карты показаны лучшая волна, максимум жизней при победе и лучшее время.', 'W/L means wins and losses. Each map shows the highest wave reached, the most lives left in a win and your fastest time.')}</p>`
-  const footer = `<div class="bookfoot"><button id="lordBook">${tr('Владыки', 'Lords')} · ${sealCount()}/20</button>${info.completed === 100 ? tr('Все карты пройдены!', 'All maps cleared!') : `<button id="frontier">${tr('К уровню', 'Go to level')} ${next + 1} · ${levels[next].name}</button>`}</div>`
+  const footer = `<div class="bookfoot"><button id="lordBook">${tr('Владыки', 'Lords')} · ${sealCount()}/${rivals.length}</button>${info.completed === 100 ? tr('Все карты пройдены!', 'All maps cleared!') : `<button id="frontier">${tr('К уровню', 'Go to level')} ${next + 1} · ${levels[next].name}</button>`}</div>`
   show(
     'campaign',
     tr('Кампания', 'Campaign'),
@@ -1558,7 +1569,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
     [],
   )
-  $('#lordBook').onclick = () => gallery(rivals[page * 2], () => campaign(page, listStats))
+  $('#lordBook').onclick = () => gallery(game.rival && game.level.chapter === page ? game.rival : rivalAt(page * 10 + 2), () => campaign(page, listStats))
   $('#chapter').onclick = () => {
     $('#chapters').hidden = !$('#chapters').hidden
     $('#chapter').setAttribute('aria-expanded', String(!$('#chapters').hidden))
@@ -1728,7 +1739,7 @@ function showPracticeResult(won, starsWon) {
   const back = [practice.home ? tr('Главное меню', 'Main menu') : tr('Вернуться к игре', 'Back to game'),
     practice.home ? 'home' : 'close', exitPractice]
   const repeat = [tr('Повторить обучение', 'Repeat training'), 'restart', () => startPractice(false, practice.rival)]
-  const more = [tr('Владыки · Обучение', 'Lords · Training'), 'training', () => gallery(practice.rival || rivals[0], showResult)]
+  const more = [tr('Владыки · Обучение', 'Lords · Training'), 'training', () => gallery(practice.rival || rivalAt(2), showResult)]
   if (practice.rival) {
     more[3] = true
     return show(won ? 'won' : 'lost', tr('Оберег освоен!', 'Ward mastered!'), practice.rival.name,
@@ -1782,7 +1793,8 @@ function showCampaignResult(won, i, starsWon) {
     won ? tr('Победа!', 'Victory!') : tr('Замок пал', 'Castle lost'),
     game.level.name + ' · ' + tr('Волна ', 'Wave ') + game.wave + '/' + game.level.waves,
     starsWon + resultStats() + (won ? '' : defeatAdvice()) +
-      (game.newSigil ? `<p class="newSeal">${sigil(game.rival, true)}${tr('Новая печать', 'New seal')} · ${game.rival.name} · ${sealCount()}/20</p>` : '') +
+      (won && game.trophy ? `<p class="newSeal">${sigil(game.rival, true)}<span>${game.newSigil ? tr('Новая печать', 'New seal') + ' · ' : ''}${game.rival.name}
+        <br>${lordStats(game.rival)}</span></p>` : '') +
       (feedback ? `<p class="starTip">${feedback}</p>` : '') +
       (game.unlockMessage ? `<p class="reward">${tr('Открыто ·', 'Unlocked ·')} `+game.unlockMessage+'</p>' : '') +
       (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
@@ -2042,25 +2054,60 @@ function lordInfo(r) {
     <div class="lordTip">${r.tip}</div>
     </div>`
 }
-function gallery(selected, back) {
-  galleryBack = back
-  const grid = rivals.map(r => {
-    const earned = records[r.map - 1]?.sigil
-    const label = r.map + ' · ' + r.name + (earned ? tr(' · Печать получена', ' · Seal earned') : '')
-    return `<button data-lord="${r.index}" aria-label="${label}" title="${label}" aria-pressed="${selected === r}">
-      ${sigil(r, earned)}<small>${r.map}</small></button>`
-  }).join('')
-  show('lords', tr('Владыки рубежа', 'Lords of the realm'),
-    tr('Коллекция печатей', 'Seals collected') + ' · ' + sealCount() + '/20',
-    `<div class="lordGrid">${grid}</div><div id="lordDetail">${lordInfo(selected)}</div>
-     <p>${tr('Нажмите «Оберег» или E за 3 секунды до удара. Отражение даёт 25 монет, гибель владыки ещё ', 'Tap Ward or E in the 3s before impact. A block earns 25 gold, defeating the lord adds ')}${bounty}${tr(' к награде. Победите его и выиграйте карту, чтобы получить печать.', ' to the bounty. Defeat the lord and win the map for its seal.')}</p>`,
-    [[tr('Тренироваться', 'Practise'), 'training', () => startPractice(false, selected), true],
-      [tr('Назад', 'Back'), 'close', back]])
-  for (const button of dialog.querySelectorAll('[data-lord]')) button.onclick = () => {
-    selected = rivals[button.dataset.lord]
-    dialog.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false')
-    button.setAttribute('aria-pressed', 'true')
-    $('#lordDetail').innerHTML = lordInfo(selected)
-    sound('click')
+function furyPercent(index) {
+  return +(100 * fury(index)).toFixed(1)
+}
+function duelSeconds(frames) {
+  return frames ? (frames / 60).toFixed(2) + tr(' с', 's') : '—'
+}
+function lordStats(r) {
+  const record = records[r.map - 1]
+  return tr('Побед', 'Wins') + ' · ' + (record?.lordWins ?? Number(!!record?.sigil)) +
+    '　' + tr('Рекорд', 'Best') + ' · ' + duelSeconds(record?.lordBest)
+}
+function gallery(selected, back, ranking = false) {
+  galleryBack = ranking ? () => gallery(selected, back) : back
+  const tabs = `<div class="lordTabs">
+    <button id="sealTab" aria-pressed="${!ranking}">${shield}${tr('Печати', 'Seals')} · ${sealCount()}/${rivals.length}</button>
+    <button id="rankTab" aria-pressed="${ranking}">${icon('chart')}${tr('Мой рейтинг', 'My ranking')}</button>
+  </div>`
+  const title = tr('Владыки рубежа', 'Lords of the realm')
+  const goBack = [tr('Назад', 'Back'), 'close', galleryBack]
+  if (ranking) {
+    const rows = lordRanking(records, rivals).map(({ rival: r, wins, best }, index) =>
+      `<button class="lordRow" data-ranked="${r.index}" data-won="${!!wins}">
+        <b>${wins ? index + 1 : '–'}</b>${sigil(r, wins)}
+        <span>${r.name}<small>${tr('Карта', 'Map')} ${r.map} · ${wins ? r.skill : tr('Ещё не побеждён', 'Undefeated')}</small></span>
+        <b>${wins}</b><span>${duelSeconds(best)}</span>
+      </button>`).join('')
+    show('lords', title, tr('Победы в кампании', 'Campaign victories'), tabs +
+      `<p>${tr('Выше те, кого вы побеждали чаще. При равном счёте решает время от выхода владыки до его гибели. Учитываются выигранные карты.',
+        'Ranked by wins, then by time from the lord’s arrival to defeat. Only successful campaign runs count.')}</p>
+      <div class="lordRow rankHeader"><span>#</span><span></span><span>${tr('Владыка', 'Lord')}</span><span>${tr('Побед', 'Wins')}</span><span>${tr('Рекорд', 'Best')}</span></div>${rows}`,
+      [goBack])
+    for (const row of dialog.querySelectorAll('[data-ranked]')) row.onclick = () => gallery(rivals[row.dataset.ranked], back)
+  } else {
+    const grid = [...rivals].sort((a, b) => a.map - b.map).map(r => {
+      const earned = records[r.map - 1]?.sigil
+      const label = r.map + ' · ' + r.name + (earned ? tr(' · Печать получена', ' · Seal earned') : '')
+      return `<button data-lord="${r.index}" aria-label="${label}" title="${label}" aria-pressed="${selected === r}">
+        ${sigil(r, earned)}<small>${r.map}</small></button>`
+    }).join('')
+    const detail = r => lordInfo(r) + `<div class="lordFacts"><b>${lordStats(r)}</b>
+      <span>${tr('Ярость', 'Fury')} · +${furyPercent(r.map - 1)}%</span></div>`
+    show('lords', title, tr('Коллекция и обучение', 'Collection and training'), tabs +
+      `<div class="lordGrid">${grid}</div><div id="lordDetail">${detail(selected)}</div>
+       <details class="lordRules"><summary>${tr('Оберег и награды', 'Ward and rewards')}</summary>
+       <p>${tr('Во время отсчёта нажмите «Оберег» или E. За отражение удара вы получите 25 монет, за гибель владыки ещё ', 'Tap Ward or E during the countdown. A block earns 25 gold, defeating the lord adds ')}${bounty}${tr(' к награде. Победите его и выиграйте карту, чтобы получить печать.', ' to the bounty. Defeat the lord and win the map for its seal.')}</p></details>`,
+      [[tr('Тренироваться', 'Practise'), 'training', () => startPractice(false, selected), true], goBack])
+    for (const button of dialog.querySelectorAll('[data-lord]')) button.onclick = () => {
+      selected = rivals[button.dataset.lord]
+      dialog.querySelector('.lordGrid [aria-pressed="true"]').setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-pressed', 'true')
+      $('#lordDetail').innerHTML = detail(selected)
+      sound('click')
+    }
   }
+  $('#sealTab').onclick = () => gallery(selected, back)
+  $('#rankTab').onclick = () => gallery(selected, back, true)
 }

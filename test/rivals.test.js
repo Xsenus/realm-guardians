@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, levels } from '../src/game.js'
-import { rivals, windup, towerRate, sight, pace, resist } from '../src/rivals.js'
+import { rivals, windup, towerRate, sight, pace, resist, fury, cadence } from '../src/rivals.js'
 import { newRivalPractice, rivalLesson } from '../src/tutorial.js'
 import { snapshot, restore } from '../src/save.js'
-import { recordResult, mergeRecords } from '../src/progress.js'
+import { recordResult, mergeRecords, lordRanking } from '../src/progress.js'
 import { duelTracks } from '../src/music.js'
 import { soundtrack } from '../src/audio.js'
 
@@ -25,17 +25,17 @@ function encounter(r, play = true) {
 function copy(g) {
   const saved = JSON.parse(JSON.stringify(snapshot(g)))
   const clone = restore(saved)
-  assert.ok(clone, g.rival.id)
+  assert.ok(clone, g.rival?.id ?? String(g.level.index))
   assert.deepEqual(snapshot(clone), saved)
   return clone
 }
 
-test('only every fifth map has a lord and exactly one boss slot is replaced after reload', () => {
-  assert.equal(rivals.length, 20)
-  for (const key of ['name', 'id', 'skill', 'tip', 'color']) assert.equal(new Set(rivals.map(r => r[key])).size, 20)
+test('maps three and five of each group have a lord and exactly one boss slot is replaced after reload', () => {
+  assert.equal(rivals.length, 40)
+  for (const key of ['name', 'id', 'skill', 'tip', 'color']) assert.equal(new Set(rivals.map(r => r[key])).size, 40)
   for (const l of levels) {
     const g = new Game(l.index)
-    assert.equal(!!g.rival, (l.index + 1) % 5 === 0)
+    assert.equal(!!g.rival, [2, 4].includes(l.index % 5))
     if (!g.rival) continue
     g.wave = l.waves - 2
     g.start()
@@ -48,9 +48,9 @@ test('only every fifth map has a lord and exactly one boss slot is replaced afte
   }
 })
 
-test('all twenty scores have two original movements and survive manual track changes', () => {
+test('all forty scores have two original movements and survive manual track changes', () => {
   assert.equal(duelTracks.length, rivals.length)
-  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 40)
+  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 80)
   for (const rival of rivals) {
     const game = { rival }
     const [a, b] = duelTracks[rival.index]
@@ -99,7 +99,9 @@ test('attacks apply distinct combat effects and a counter works in every drill',
     const at = boss.d, gold = g.gold, escort = g.enemies[1]
     boss.hp *= 0.9
     escort.hp *= 0.75
-    const hp = boss.hp, other = escort.hp
+    const hp = boss.hp, other = escort.hp, start = escort.d
+    const projectile = { type: 'archer', time: 1 }
+    if (r.id === 'gust') g.shots.push(projectile)
     if (r.id === 'purge') g.slow(boss, 2, true)
     tick(g)
     const disabled = () => g.towers.filter(t => !towerRate(g, t))
@@ -141,6 +143,70 @@ test('attacks apply distinct combat effects and a counter works in every drill',
       case 'thief': assert.equal(g.gold, gold - 40); break
       case 'roots': assert.equal(disabled().length, 1); break
       case 'void': assert.equal(resist(g, 100, false), 90); break
+      case 'surf': assert.ok(escort.d > start + 1.4); break
+      case 'kiln':
+        assert.equal(towerRate(g, boss), 1 / 3)
+        assert.equal(towerRate(g, { x: boss.x + 4, z: boss.z }), 1)
+        break
+      case 'canopy': g.hurt(escort, 10); assert.equal(escort.hp, other - 5); break
+      case 'well': assert.ok(g.cooldown > 4.9); break
+      case 'mirror':
+        assert.equal(resist(g, 10, false), 5)
+        assert.equal(escort.hp, other - 5)
+        break
+      case 'gong': assert.ok(g.towers.every(t => t.timer > t.delay - .02)); break
+      case 'wax':
+        assert.equal(resist(g, 54, true), 54)
+        for (let i = 0; i < 3; i++) assert.equal(resist(g, 10, false), 0)
+        assert.equal(resist(g, 10, false), 10)
+        break
+      case 'lone': assert.ok(disabled().length > 0); break
+      case 'anvil': assert.equal(resist(g, 100, false), 45); break
+      case 'burrow': case 'hush': case 'taunt': {
+        const tower = { ...g.towers[0], type: 'archer', x: boss.x, z: boss.z, range: 9 }
+        g.enemies = [boss]
+        g.shots = []
+        if (r.id === 'taunt') {
+          escort.d = boss.d + 1
+          g.enemies.unshift(escort)
+        }
+        g.attack(tower)
+        if (r.id === 'taunt') assert.equal(g.shots[0].target, boss)
+        else assert.equal(g.shots.length, 0)
+        if (r.id === 'hush') {
+          tower.x += 3
+          g.attack(tower)
+          assert.equal(g.shots[0].target, boss)
+        }
+        break
+      }
+      case 'gust': assert.ok(!g.shots.includes(projectile)); break
+      case 'echo': assert.ok(disabled().length && disabled().every(t => t.type === 'archer')); break
+      case 'feast': assert.ok(boss.hp > hp); break
+      case 'relay': tick(g); assert.ok(pace(g, boss) > 1); break
+      case 'pulse':
+        assert.equal(resist(g, 10, false), 0)
+        tick(g, 60)
+        assert.equal(resist(g, 10, false), 10)
+        break
+      case 'ransom':
+        g.gold = 100
+        assert.equal(resist(g, 10, false), 5)
+        g.gold--
+        assert.equal(resist(g, 10, false), 10)
+        break
+      case 'spores':
+        Object.assign(boss, { poison: 1, venom: 90 })
+        tick(g)
+        assert.ok(boss.hp > hp)
+        break
+      case 'comet':
+        tick(g, 20)
+        assert.equal(pace(g, boss), 1.1)
+        g.slow(boss, 2)
+        tick(g)
+        assert.equal(pace(g, boss), 1)
+        break
       default: assert.fail(r.id)
     }
     const drill = newRivalPractice(() => {}, r)
@@ -198,4 +264,47 @@ test('rejects invalid targets and timers without breaking legacy saves', () => {
   delete saved.duel
   assert.ok(restore(saved))
   assert.equal(restore(saved).duel, null)
+})
+
+test('all final wave leaders get progressively faster in fury, slowing stops it and reload preserves it', () => {
+  for (const { index, waves } of levels) {
+    if (index) {
+      assert.ok(fury(index) > fury(index - 1))
+      assert.ok(cadence(index) < cadence(index - 1))
+    }
+    const g = new Game(index)
+    g.towers = []
+    g.wave = waves - 1
+    g.start()
+    for (let i = 0; i < 4000 && !g.leader; i++) tick(g)
+    const boss = g.leader
+    assert.ok(boss, 'map ' + (index + 1))
+    assert.ok(!g.raging(boss))
+    boss.hp *= .19
+    assert.ok(g.raging(boss))
+    const loaded = copy(g)
+    assert.ok(loaded.raging(loaded.leader))
+    boss.slow = 1
+    assert.ok(!g.raging(boss))
+  }
+})
+
+test('personal ranking merges by wins and fastest kill, old seals have no invented time', () => {
+  const legacy = { 4: { sigil: 1, best: 500 } }
+  const scores = mergeRecords(legacy, { 2: { sigil: 1, lordWins: 3, lordBest: 510 },
+    7: { sigil: 1, lordWins: 3, lordBest: 401 }, 9: { sigil: 1, lordBest: -1 } })
+  assert.equal(scores[4].lordWins, 1)
+  assert.equal(scores[4].lordBest, undefined)
+  assert.equal(scores[9].lordBest, undefined)
+  assert.deepEqual(lordRanking(scores, rivals).slice(0, 4).map(x => x.rival.map), [8, 3, 5, 10])
+  const g = encounter(rivals[0])
+  g.hurt(g.duel.enemy, 1e6)
+  tick(g)
+  const won = copy(g)
+  won.phase = 'won'
+  recordResult(scores, [], won)
+  recordResult(scores, [], won)
+  assert.equal(scores[4].lordWins, 2)
+  assert.equal(scores[4].lordBest, won.duelTime)
+  assert.deepEqual(mergeRecords(legacy, scores), mergeRecords(scores, scores))
 })

@@ -1,4 +1,4 @@
-import { rivalEffects } from './rival-fx.js'
+import { rivalEffects, furyArt } from './rival-fx.js'
 import { statusArt } from './strike.js'
 import { collapseEffects } from './collapse.js'
 import { victoryEffects } from './victory.js'
@@ -237,6 +237,7 @@ export class Effects {
     const bars = []
     for (const [e, m] of view.mobs) {
       statusArt(this,e,m,s,t)
+      if (e === view.game.leader && view.game.raging(e)) furyArt(this, e, s, t)
       const boss = e.type === 'boss',
         w = Math.max(18, s * (boss ? 1.5 : 0.78)),
         h = Math.max(4, w * (boss ? 0.122 : 0.156))
