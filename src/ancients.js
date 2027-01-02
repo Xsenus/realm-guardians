@@ -26,7 +26,7 @@ const dragons = [
 export const impactFrames = 90
 // Towers arrive in order of distance. Lock the targets before the wind-up,
 // including tie breaks, so the warning always matches the eventual hit.
-const patterns = [
+export const patterns = [
   ['Клещи','Pincers','Ближняя и дальняя башни','Nearest and farthest towers', ts => ts.filter((_,i) => !i || i === ts.length - 1)],
   ['Разлом','Fault','Башни на одной линии','Aligned towers', ts => ts.filter(t => Math.abs(t.x - ts[0].x) < 1.6)],
   ['Срез','Sever','Башни с самой большой дальностью','Longest-range towers', ts => ts.sort((a,b) => b.range - a.range).slice(0,2)],
@@ -102,6 +102,18 @@ const sky = [
     'Ударьте метеоритом во время взмаха.','Cast a meteor during a wingbeat.',
     { armour: d => rushing(d) ? 0 : 1 }],
 ]
+export function addFinale(power, rule) {
+  if (rule.armour) power.damage = (d,e,n,g) => d.active <= finaleFrames ? n * rule.armour(d,e,g) : n
+  if (rule.pace) power.speed = (d,e,g) => d.active <= finaleFrames ? rule.pace(d,e,g) : 1
+  if (rule.mend) power.tick = (g,d) => {
+    if (d.active <= finaleFrames && d.active % 50 === 25) for (const e of g.enemies) {
+      const fraction = rule.mend(d,e)
+      if (!fraction) continue
+      if (rule.purge) e.poison = e.venom = 0
+      heal(e,fraction)
+    }
+  }
+}
 function faction(tier) {
   const dragon = tier === 3
   return legends.map(({ map },i) => {
@@ -123,16 +135,7 @@ function faction(tier) {
     const power = { targets, rule,
       rate: d => !dragon && d.active > finaleFrames ? 0 : 1,
       sight: d => dragon && d.active > finaleFrames ? .2 : 1 }
-    if (rule.armour) power.damage = (d,e,n,g) => d.active <= finaleFrames ? n * rule.armour(d,e,g) : n
-    if (rule.pace) power.speed = (d,e,g) => d.active <= finaleFrames ? rule.pace(d,e,g) : 1
-    if (rule.mend) power.tick = (g,d) => {
-      if (d.active <= finaleFrames && d.active % 50 === 25) for (const e of g.enemies) {
-        const fraction = rule.mend(d,e)
-        if (!fraction) continue
-        if (rule.purge) e.poison = e.venom = 0
-        heal(e,fraction)
-      }
-    }
+    addFinale(power, rule)
     return { tier, id: (dragon ? 'dragon' : 'titan') + map, map, index: tier*80+i,
       metal, scale, color, name, first, last, opening, finale, start, end, skill:first+' → '+last,
       effect:start + tr(' Через 1,5 с ', ' After 1.5s ') + end, tip:tr(tipRu,tipEn), duration:impactFrames + finaleFrames, power }

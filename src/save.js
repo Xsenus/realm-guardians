@@ -1,7 +1,7 @@
 import { isNew } from './roster.js'
 import { previousStrength } from './tuning.js'
 import { forecast } from './weather.js'
-import { windup, firstCast } from './rivals.js'
+import { windup, firstCast, ranks } from './rivals.js'
 import { goldPrice } from './holiday.js'
 import { Game, health, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
 
@@ -137,7 +137,7 @@ export function restore(data, emit = () => {}) {
   try {
     check([1, 2].includes(data.version) && typeof emit === 'function')
     check(data.legend == null || data.legend === true)
-    if (data.tier != null) check(!data.legend && (data.tier === 2 || data.tier === 3))
+    if (data.tier != null) check(!data.legend && Number.isInteger(data.tier) && data.tier >= 2 && data.tier < ranks.length)
     const tier = data.tier ?? (data.legend ? 1 : 0)
     const game = new Game(integer(data.index, 0, levels.length - 1), undefined, false, tier)
     if (tier) check(game.rival?.tier === tier)

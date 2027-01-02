@@ -7,7 +7,7 @@ import { newRivalPractice, rivalLesson } from '../src/tutorial.js'
 import { recordResult, mergeRecords, lordRecord, tierUnlocked } from '../src/progress.js'
 import { snapshot, restore } from '../src/save.js'
 
-const trials = ranks.slice(2).flat()
+const trials = ranks.slice(2,4).flat()
 const tick = (g,n=1) => { for (let i=0;i<n;i++) g.update(1/60) }
 function duel(r) {
   const g = new Game(r.map-1, undefined, false, r.tier)
@@ -136,7 +136,7 @@ test('all trials survive a reload during the phase change and a missed block', (
     assert.ok(saved.trophy && !saved.perfectWard)
     assert.deepEqual(snapshot(restore(saved)),saved)
   }
-  for(const tier of [1,4,'3',true]) assert.equal(restore({...snapshot(new Game(1)),tier}),null)
+  for(const tier of [1,8,'3',true]) assert.equal(restore({...snapshot(new Game(1)),tier}),null)
   assert.equal(restore({...snapshot(new Game(1)),tier:2,legend:true}),null)
   assert.equal(restore({...snapshot(new Game(0)),tier:3}),null)
 })

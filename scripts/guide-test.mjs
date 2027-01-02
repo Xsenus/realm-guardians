@@ -61,4 +61,4 @@ for (const r of ranks.slice(1).flat()) {
   assert.equal(result.lives, 20, r.id)
   assert.ok(battle.trophy && battle.perfectWard && battle.phase === 'won', r.id)
 }
-console.log('PASS ·', '240 rematches with crowns')
+console.log('PASS ·', ranks.slice(1).flat().length, 'rematches with crowns')

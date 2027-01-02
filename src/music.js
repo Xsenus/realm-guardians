@@ -1,3 +1,4 @@
+import { mythFamilies } from './myths.js'
 import { stoneLords, skyLords } from './ancients.js'
 import { legends } from './legends.js'
 import { tr } from './locale.js'
@@ -188,8 +189,22 @@ for (const { name, tier, map, opening, finale } of [...stoneLords,...skyLords]) 
   scores.push([name,(sky ? 62 : 52) + opening, (opening + region) % 5,
     (sky ? 114 : 88) + region + finale * 2, (tier + opening) % 4, theme + answer, changes[opening], pulses[finale]])
 }
-// Expand only the selected themes. Merely opening the game should not
-// build 10,240 bars or allocate their chord and melody arrays.
+// Short plucks, low syncopation, ascending calls and a suspended bell
+// answer. Keep scores as seeds until the corresponding duel is selected.
+const refrains = [
+  ['30200145','52003104','40500371','20563010','41206072','60325014','35061042','42007631'],
+  ['11050360','40206501','60104602','13105702','20405113','14020506','30621502','50713410'],
+  ['12560876','20136785','34607863','51036875','23705897','13647860','41205786','35870964'],
+  ['80501302','50702406','60302804','70405806','83020605','70501350','80351604','90504102'],
+]
+function mythScore(r) {
+  const f = r.tier - 4, region = Math.floor((r.map-1)/10)
+  const motif = [calls,marches,flights,calls][f][region]
+  const theme = f === 3 ? [...motif].reverse().join('') : motif
+  return [r.name,[57,49,61,55][f] + r.opening, (region+2*f+r.finale)%5,
+    [104,83,120,92][f]+region+r.finale, [2,0,1,3][f], theme+refrains[f][r.finale],
+    changes[r.opening],pulses[(r.finale+f)%8]]
+}
 const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
   [0, 1].map(movement => {
     const pitch = d => key + scales[mode][(d + 70) % 7] + 12 * Math.floor(d / 7)
@@ -213,7 +228,14 @@ const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
       voice: (timbre + movement) % 4, accent: 3 + tempo % 3, arpeggio: movement ? [...arp].reverse().join('') : arp }
   })
 export const duelTracks = []
-for (const [index, score] of scores.entries()) {
-  let pair
-  Object.defineProperty(duelTracks,index,{enumerable:true, get:() => pair ??= compose(score)})
+// Bound retained audio data on long gallery and practice sessions.
+const recent = new Map()
+for (const [index, seed] of [...scores,...mythFamilies.flat()].entries()) {
+  Object.defineProperty(duelTracks,index,{enumerable:true, get() {
+    if (!recent.has(index)) {
+      if (recent.size === 12) recent.delete(recent.keys().next().value)
+      recent.set(index, compose(Array.isArray(seed) ? seed : mythScore(seed)))
+    }
+    return recent.get(index)
+  }})
 }

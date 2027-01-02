@@ -23,11 +23,16 @@ export function hasBattleProgress(game) {
     towers.some(({ id, type, lvl }) => lvl !== 1 || !level.built.some(([pad, name]) => pad === id && name === type))
 }
 // Keep the original save keys, including the first crown.
-const winsKey = ['lordWins','legendWins','titanWins','dragonWins']
-const bestKey = ['lordBest','legendBest','titanBest','dragonBest']
-const crownKey = [null,'crown','titanCrown','dragonCrown']
+const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage']
+const winsKey = groups.map(k=>k+'Wins')
+const bestKey = groups.map(k=>k+'Best')
+const crownKey = groups.map(k=>k==='legend' ? 'crown' : k+'Crown')
+const valid = n => Number.isSafeInteger(n) && n > 0 && n < 1e9
 export function tierUnlocked(record, tier) {
-  return !tier || (record?.sigil === 1 && (tier === 1 || record[winsKey[tier-1]] > 0))
+  if (!tier) return true
+  if (record?.sigil !== 1 || !Number.isInteger(tier) || tier < 1 || tier >= groups.length) return false
+  for (let k=1; k<tier; k++) if (!valid(record[winsKey[k]])) return false
+  return true
 }
 export function mergeRecords(a, b) {
   const records = {}
@@ -39,11 +44,10 @@ export function mergeRecords(a, b) {
     const sealed = [a, b].map(s => s?.[i]).filter(entry => entry?.sigil === 1)
     if (i % 5 !== 0 && sealed.length) {
       r.sigil = 1
-      const valid = n => Number.isSafeInteger(n) && n > 0 && n < 1e9
       r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))
       const times = sealed.map(s => s.lordBest).filter(valid)
       if (times.length) r.lordBest = Math.min(...times)
-      for (let tier = 1; tier <= 3; tier++) {
+      for (let tier = 1; tier < groups.length; tier++) {
         const wins = winsKey[tier], best = bestKey[tier], crown = crownKey[tier]
         const champions = sealed.filter(s => valid(s[wins]) && tierUnlocked(s,tier))
         if (!champions.length || !tierUnlocked(r,tier)) break

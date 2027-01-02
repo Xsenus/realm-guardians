@@ -223,8 +223,11 @@ export function newRivalPractice(emit = () => {}, rival) {
     game.drill.health = rival.tier === 2 && rival.finale === 3 ? 600 :
       rival.tier === 3 && rival.finale === 0 ? 1050 : 800
   }
+  const rule = rival.power?.rule
+  if (rule?.scout) game.drill.scout = true
+  if (rule?.health) game.drill.health = rule.health
   game.level = { ...game.level, name: rival.name }
-  game.build(0, rival.id === 'spores' ? 'venom' : rival.id === 'glacier' ? 'frost' : 'archer', true)
+  game.build(0, rival.id === 'spores' ? 'venom' : rival.id === 'glacier' || rule?.frost ? 'frost' : 'archer', true)
   game.build(3, 'cannon', true)
   game.build(rival.tier >= 2 ? 1 : 4, 'archer', true)
   // Keep the rockfall and corrosion targets clear of the duel panel
@@ -234,6 +237,11 @@ export function newRivalPractice(emit = () => {}, rival) {
   game.gold = 500
   game.upgrade(archer)
   game.upgrade(archer)
+  if (game.drill.scout) {
+    game.build(6, 'archer', true)
+    game.upgrade(game.towers.at(-1))
+    game.upgrade(game.towers.at(-1))
+  }
   game.emit = emit
   return game
 }

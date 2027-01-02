@@ -361,6 +361,51 @@ function legendArt(fx, r, d, s, t, x, y) {
   }
 }
 
+// The outline follows the affected tower, not its position at cast time.
+function mythStrike(fx,r,s,t,x,y,age) {
+  const size = s * Math.min(1,age*8+.2,(1-age)*7)
+  const {color,scale,tier} = r
+  if (tier===4) {
+    const point=(i,k)=>[x+size*k*cos(i*PI/4),y+size*k*.82*sin(i*PI/4)]
+    for(let i=0;i<8;i++) fx.line([[x,y],point(i,1)],1.2,color)
+    for (const k of [.48,.93]) {
+      const ring=[]
+      for(let i=0;i<8;i++) ring.push(point(i,k),point(i+.5,k*.79))
+      ring.push(ring[0])
+      fx.line(ring,1.3,'#ecfffc')
+    }
+  } else if (tier===5) {
+    for(const side of [-1,1]) {
+      const edge=x+side*size*(.84-.26*sin(PI*age))
+      const claw=[[x,y-size*.72],[edge,y-size*.39],[edge,y+size*.35],[x,y+size*.73]]
+      fx.line(claw,6,'#a4341c')
+      fx.line(claw,3,color)
+      for(let i=-1;i<=1;i++) fx.line([[edge,y+i*.21*size],[edge-side*size*.14,y+i*.21*size]],2,scale)
+    }
+  } else if (tier===6) {
+    for(let i=0;i<7;i++) {
+      const a=i*tau/7+t*4
+      const u=x+size*cos(a)*.69, v=y+size*sin(a)*.54
+      const tip=[u+.16*s*sin(i+t*7),v-size*(.38+.28*sin(a))]
+      fx.line([[u,v],tip],4,'#ff6027')
+      fx.line([[u,v],tip],1.6,'#ffed82')
+    }
+    fx.halo(x,y,size*.87,'#ff6a30')
+  } else {
+    const active = (age*60)%30 < 20
+    const radius = size*(active ? .85 : .49)
+    for(let i=0;i<2;i++) {
+      const points=[]
+      for(let k=0;k<4;k++){
+        const a=t*3+PI*i+k*tau/3
+        points.push([x+radius*cos(a),y+radius*sin(a)])
+      }
+      fx.line(points,active ? 2.2 : 1, i ? color : scale)
+    }
+    fx.circle(x,y,.105*size,color)
+  }
+}
+
 function ancientArt(fx,r,d,s,t,x,y) {
   const {color,metal,scale,opening,power:{rule}} = r
   const {game} = fx.view
@@ -369,7 +414,9 @@ function ancientArt(fx,r,d,s,t,x,y) {
     for (const tower of game.towers) {
       if (!d.targets.includes(tower.id)) continue
       const [a,b] = fx.point(tower,.35)
-      if (r.tier === 2) {
+      if (r.tier >= 4) {
+        mythStrike(fx,r,s,t,a,b-.45*s,age)
+      } else if (r.tier === 2) {
         // Angular rock pillars climb around each stunned tower.
         for(let i=0;i<5;i++){
           const theta = i*tau/5 + opening

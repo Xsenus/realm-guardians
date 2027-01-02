@@ -386,6 +386,10 @@ export class Game {
       if (n >= 90 && type === 'boss') e.damage = 20
       if (type !== 'boss') e.gold = Math.max(4, Math.round(gold * (0.9 - (n - 10) * 0.003)))
     }
+    if (this.drill?.scout && this.spawned === 1) {
+      e.speed = units.runner[1]
+      e.hp = e.max = 350
+    }
     if (leader) this.leader = e
     if (special) {
       e.rival = this.rival

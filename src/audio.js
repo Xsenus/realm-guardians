@@ -194,7 +194,8 @@ export function sound(key, rival) {
     }
     case 'rivalStrike': {
       const pitch = hz(scoresRoot(rival))
-      const timbre = rival.index % 4
+      // Each family has a recognisable cue even when the music is muted.
+      const timbre = rival.tier >= 4 ? rival.tier-4 : rival.index % 4
       tone(t, pitch, 0.78, 0.17, pitch / 4, 'triangle')
       rush(t, [8200, 680, 2600, 1150][timbre], 180, 0.91, 0.17)
       if (!timbre) flourish(t, [4, 3, 2, 1].map(n => n * pitch), 0.069, 0.065)

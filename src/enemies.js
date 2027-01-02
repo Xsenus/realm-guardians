@@ -1,9 +1,11 @@
+import { mythModels, poseMyth } from './myth-models.js'
 import * as THREE from 'three'
 import { dragon, titan } from './ancient-models.js'
 
 // The sculpt is baked once per species. The head, body and two opposing
 // arm/leg pairs move independently. Lords also wield a separate weapon.
 const models = new Map()
+const pipes = new Map()
 const cube = new THREE.BoxGeometry().toNonIndexed()
 const gem = new THREE.IcosahedronGeometry(1)
 const round = new THREE.IcosahedronGeometry(1, 1)
@@ -61,8 +63,16 @@ class Part {
       .clone()
       .multiplyScalar(0.5)
       .add(vec(...a))
-    const geo = new THREE.CylinderGeometry(rb, ra, axis.length(), this.compact ? Math.min(sides, 5) : sides).toNonIndexed()
-    this.add(geo, c, middle.toArray(), [1, 1, 1], new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
+    // Shared unit shafts preserve the taper. Length and orientation are
+    // applied while baking, so repeated spears and legs need no new mesh.
+    const n = this.compact ? Math.min(sides, 5) : sides
+    const key = ra + '/' + rb + '/' + n
+    let geo = pipes.get(key)
+    if (!geo) {
+      geo = new THREE.CylinderGeometry(rb, ra, 1, n).toNonIndexed()
+      pipes.set(key,geo)
+    }
+    this.add(geo, c, middle.toArray(), [1, axis.length(), 1], new THREE.Quaternion().setFromUnitVectors(up, axis.normalize()))
   }
   bake() {
     const geo = new THREE.BufferGeometry()
@@ -256,9 +266,10 @@ function boss(body, h, legs, rival, weapon) {
 }
 
 function sculpt(type, rival, compact = false) {
-  const parts = Array.from({ length: rival?.tier === 3 ? 7 : rival ? 5 : 4 }, () => new Part(compact))
+  const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, () => new Part(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
+  const rig = rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
+    rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
     [-1, parts[2]],
     [1, parts[3]],
   ], rival, parts[4])
@@ -325,8 +336,9 @@ export function enemy(type, rival) {
   root.scale.setScalar(rig.scale)
   if (weapon) weapon.position.set(...(rig.pivot ?? [.43,.32,.16]))
   if (west) {
-    west.position.set(-.203,.603,-.143)
-    east.position.set(.203,.603,-.143)
+    const [x,y,z] = rig.joint ?? [.203,.603,-.143]
+    west.position.set(-x,y,z)
+    east.position.set(x,y,z)
   }
   head.position.set(...rig.neck)
   head.rotation.x = rig.tilt
@@ -343,7 +355,7 @@ export function enemy(type, rival) {
       : 0.032 + 0.019 * Math.cos(phase * 2) + 0.009 * Math.sin(4 * seconds + offset)
     body.position.y = bounce
     body.rotation.z = 0.046 * stride
-    if (west) {
+    if (west && !rig.joint) {
       // The wings hinge at the two shoulders, the tail follows the stride.
       const beat = Math.sin(seconds * (4.1 + .19 * rival.finale) + offset)
       for (const wing of [west,east]) {
@@ -356,12 +368,12 @@ export function enemy(type, rival) {
       weapon.position.y = rig.pivot[1] + bounce
       weapon.rotation.x = .18 * Math.sin(seconds*3 + offset)
       weapon.rotation.y = .56 * Math.sin(seconds*2.9 + offset) + .17*stride
-    } else if (rig.pivot) {
+    } else if (rig.pivot && !rig.joint) {
       weapon.position.y = rig.pivot[1] + bounce
       weapon.rotation.x = .19 * stride - 1.18 * cast
       weapon.rotation.z = .14 + .26 * cast
       weapon.rotation.y = .21 * Math.sin(seconds*2.3) - .32 * cast
-    } else if (weapon) {
+    } else if (weapon && !rig.joint) {
       weapon.position.y = .32 + bounce + .09 * cast
       weapon.rotation.x = .18 * stride - .64 * cast
       weapon.rotation.z = .28 * cast
@@ -379,6 +391,7 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
+    if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     if (ground) {
       // Keep the pivot, target, contact shadow and health bar on the road.
       // Clip below the road surface, including on the raised bridge.

@@ -7,5 +7,9 @@ export const legendPlans = plans.map((style,i) => changes[i + 1] ?? style)
 
 const titans = { 77:22, 85:27, 92:21 }
 const dragons = { 77:22, 78:16, 83:17, 85:28 }
-export const trialPlans = [plans,legendPlans,...[titans,dragons].map(layout =>
+const spiders = { ...dragons, 73:16, 78:27, 88:25 }
+const phoenixes = { ...dragons, 62:27, 64:21, 75:28, 78:27, 79:21, 88:25 }
+const mages = { ...phoenixes, 40:17, 73:16, 89:22, 90:29, 92:24, 95:22 }
+const layouts = [titans,dragons,spiders,spiders,phoenixes,mages]
+export const trialPlans = [plans,legendPlans,...layouts.map(layout =>
   legendPlans.map((style,i) => layout[i+1] ?? style))]

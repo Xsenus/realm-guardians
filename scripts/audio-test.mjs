@@ -9,7 +9,7 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   await p.route('**/*', route => {
     const {pathname} = new URL(route.request().url())
@@ -18,7 +18,7 @@ try {
     return route.fulfill({contentType: 'text/javascript', body: modules.get(pathname)})
   })
   await p.goto('https://score.test/')
-  const result = await p.evaluate(async ({types, lordCount}) => {
+  const result = await p.evaluate(async ({types, roster}) => {
     const sampleRate = 44100
     let timeline,
       now = 0
@@ -62,19 +62,19 @@ try {
     // Limit the number of scheduled oscillators in each offline context.
     // Sample every change of score and both cues without a growing graph.
     const lords = []
-    for (let start = 0; start < lordCount; start += 8) {
-      const count = Math.min(8, lordCount - start)
+    for (let start = 0; start < roster.length; start += 8) {
+      const count = Math.min(8, roster.length - start)
       const block = await samples('lords' + start, count * 3 + 1, 70, 80, a => {
         a.sound('click')
         for (let offset = 0; offset < count; offset++) {
-          const rival = { index: start + offset, finale: offset }
+          const rival = roster[start + offset]
           for (let i = 0; i < 90; i++) {
             oscillators = 0
             now = offset * 3 + i / 30
             a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
             if (i === 30) a.sound('rivalWarn', rival)
             if (i === 60) a.sound('rivalStrike', rival)
-            if (i === 78 && rival.index >= 80) a.sound('legendFinale', rival)
+            if (i === 78 && rival.tier) a.sound('legendFinale', rival)
           }
         }
       })
@@ -177,7 +177,7 @@ try {
       interruption: [section(interrupted,0,.04),section(interrupted,.041,.95),section(interrupted,1,.5)],
       audio: btoa(bytes),
     }
-  }, {types, lordCount: rivals.length})
+  }, {types, roster: rivals.map(({index,tier,finale}) => ({index,tier,finale}))})
   assert.equal(result.lords.length, rivals.length * 3)
   assert.equal(result.silence, 0)
   const [before,during,after] = result.interruption
@@ -216,7 +216,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 320 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 640 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

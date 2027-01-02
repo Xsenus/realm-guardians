@@ -102,6 +102,10 @@ const stones = ['M8 16V10H16V16M12 12V16','M8 9H16L12 16Z','M9 10L15 14M9 14L15 
 const wings = ['M8 10L12 16L16 10','M9 10L12 8L15 10L12 16Z','M8 10L13 12L8 15M16 9V15',
   'M8 12Q12 6 16 12Q12 18 8 12Z','M8 8L12 13L16 8M12 13V16','M9 8L14 12L9 16',
   'M8 12H16M12 8V16','M7 9L12 12L17 9M7 13L12 16L17 13']
-const centres = [null,runes,stones,wings]
+const webs = ['M8 9L12 12L16 9M12 12V17','M9 10L15 10L12 16Z','M7 10L12 14L17 10M12 7V14','M8 8L10 15H14L16 8','M8 9L16 15M8 15L16 9M12 7V17','M9 9L15 12L9 15Z','M7 12L12 10L17 12L12 14Z','M8 10H16M8 14H16M12 7V17']
+const claws = ['M9 8V13L15 16V9','M8 10L12 15L16 10M8 10V14M16 10V14','M8 9L12 16L16 9M12 16V8','M7 9L11 12L7 15M17 9L13 12L17 15','M8 11L12 8L16 11V15H8Z','M8 15Q12 6 16 15H8Z','M7 10Q12 18 17 10M12 14V8','M8 9L12 15L16 9M8 16H16']
+const flames = ['M8 15L12 8L16 15L12 13Z','M9 16L11 7L15 14L12 16Z','M8 16L12 10L16 16M12 10V7','M8 13Q12 20 16 13L12 7Z','M7 10L12 16L17 10M12 16L14 8','M8 13L13 7L11 13L16 11L12 17','M9 9V16L15 10M15 10V16','M7 12L12 15L17 12M12 15V7']
+const stars = ['M7 12H17M12 7V17M9 8L15 16','M12 8Q18 14 12 16Q6 14 12 8','M8 14L12 8L16 14H8L12 16Z','M9 8L15 16H9L15 8Z','M8 8H16L8 16H16Z','M8 10L12 8L16 10L12 16Z','M7 14L14 7L11 15L17 10','M7 12H17L12 7V17Z']
+const centres = [null,runes,stones,wings,webs,claws,flames,stars]
 export const sigil = (r, earned) => `<i class="sigil${earned ? ' earned' : ''}" style="--ink:${r.color};--metal:${r.metal}">
 <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${r.tier ? crests[r.opening] + centres[r.tier][r.finale] : marks[r.index]}"/></svg></i>`

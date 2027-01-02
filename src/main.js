@@ -1804,7 +1804,7 @@ function showCampaignResult(won, i, starsWon) {
       (won && game.trophy ? `<p class="newSeal">${sigil(game.rival, true)}<span>${game.newSigil ? tr('Новая печать', 'New seal') + ' · ' : ''}${game.rival.name}
         <br>${lordStats(game.rival)}
         ${game.perfectWard && game.lives === 20 ? '<br>♛ ' + tr('Корона за безупречную защиту', 'Crown for perfect defence') : ''}
-        ${game.newSigil && game.rival.tier < 3 ? '<br>' + tr('Открыт новый бой','New duel unlocked') + ' · ' + rivalAt(i, game.rival.tier+1).name : ''}</span></p>` : '') +
+        ${game.newSigil && game.rival.tier + 1 < ranks.length ? '<br>' + tr('Открыт новый бой','New duel unlocked') + ' · ' + rivalAt(i, game.rival.tier+1).name : ''}</span></p>` : '') +
       (feedback ? `<p class="starTip">${feedback}</p>` : '') +
       (game.unlockMessage ? `<p class="reward">${tr('Открыто ·', 'Unlocked ·')} `+game.unlockMessage+'</p>' : '') +
       (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
@@ -2060,7 +2060,7 @@ function lordInfo(r) {
     <img alt="" src="${view.portraitOf('boss', r)}">
     <div><small>${tr('Карта', 'Map')} ${r.map} · ${tr('Последняя волна', 'Final wave')}</small>
     <h3>${r.name}</h3>
-    ${r.tier ? '<b>' + r.first + (r.tier === 1 ? tr(' · 2 с', ' · 2s') : tr(' · 1,5 с', ' · 1.5s')) + '</b> ' + r.start +
+    ${r.tier ? '<b>' + r.first + (r.tier === 1 ? tr(' · 2 с', ' · 2s') : r.tier < 4 ? tr(' · 1,5 с', ' · 1.5s') : tr(' · 1 с',' · 1s')) + '</b> ' + r.start +
       '<br><b>' + r.last + tr(' · 2,5 с', ' · 2.5s') + '</b> ' + r.end : '<b>' + r.skill + '</b> · ' + r.effect}</div>
     <div class="lordTip">${r.tip}</div>
     </div>`
@@ -2076,9 +2076,11 @@ function lordStats(r) {
   return (crown ? '♛ ' : '') + tr('Побед', 'Wins') + ' · ' + wins +
     '　' + tr('Рекорд', 'Best') + ' · ' + duelSeconds(best)
 }
-const bookTabs = ['sealTab','legendTab','titanTab','dragonTab']
-const families = [tr('Печати','Seals'),tr('Легенды','Legends'),tr('Титаны','Titans'),tr('Драконы','Dragons')]
-const family = [tr('Владыка','Lord'),tr('Легенда','Legend'),tr('Титан','Titan'),tr('Дракон','Dragon')]
+const bookTabs = ['sealTab','legendTab','titanTab','dragonTab','spiderTab','crabTab','phoenixTab','mageTab']
+const families = [tr('Печати','Seals'),tr('Легенды','Legends'),tr('Титаны','Titans'),tr('Драконы','Dragons'),
+  tr('Пауки','Spiders'),tr('Крабы','Crabs'),tr('Фениксы','Phoenixes'),tr('Маги','Mages')]
+const family = [tr('Владыка','Lord'),tr('Легенда','Legend'),tr('Титан','Titan'),tr('Дракон','Dragon'),
+  tr('Паук','Spider'),tr('Краб','Crab'),tr('Феникс','Phoenix'),tr('Маг','Mage')]
 const searchTerm = s => s.trim().toLowerCase().replaceAll('ё','е')
 function gallery(selected, back, ranking = false, rankState = null) {
   galleryBack = ranking ? () => gallery(selected, back)
@@ -2095,21 +2097,32 @@ function gallery(selected, back, ranking = false, rankState = null) {
   if (ranking) {
     const ranked = lordRanking(records, allRivals)
     const pageSize = 20
-    const filters = [['all',tr('Все','All')],['won',tr('Побеждены','Defeated')],['pending',tr('Остались','Left')]]
+    const filters = [['all',tr('Все','All')],['won',tr('Побеждены','Defeated')],['pending',tr('Остались','Left')],
+      ['uncrowned',tr('Без ♛','No ♛')]]
     let filter = rankState?.filter ?? 'all'
     let offset = 0
+    const uncrowned = row => row.wins > 0 && row.rival.tier > 0 && !row.crown
     const search = tr('Имя или номер карты','Name or map number')
     show('lords',title,tr('Победы в кампании','Campaign victories'),tabs +
       `<div class="rankSearch"><input type="search" id="rankSearch" aria-label="${search}" placeholder="${search}" maxlength="48">
         <select id="rankGroup" aria-label="${tr('Группа','Group')}"><option value="">${tr('Все группы','All groups')}</option>
           ${families.map((label,i) => `<option value="${i}">${label}</option>`).join('')}</select></div>
         <div class="lordFilter">${filters.map(([key,label]) => `<button data-filter="${key}">${label} <b></b></button>`).join('')}</div>
-        <p>${tr('Выше те, кого вы побеждали чаще. При равном счёте решает время поединка.','Ranked by wins, then by fastest duel.')}</p>
+        <div class="rankTools">
+          <span id="rankCrowns"></span>
+          <select id="rankSort" aria-label="${tr('Сортировка','Sort by')}">
+            <option value="wins">${tr('Больше побед','Most wins')}</option>
+            <option value="time">${tr('Быстрее всех','Fastest duel')}</option>
+            <option value="map">${tr('По картам','Map order')}</option>
+          </select>
+        </div>
         <div class="rankPages"><button id="rankPrev" aria-label="${tr('Назад','Previous')}">‹</button>
           <b aria-live="polite"></b><button id="rankNext" aria-label="${tr('Далее','Next')}">›</button></div>
         <div id="rankRows"></div>`,[goBack])
     const searchBox = $('#rankSearch')
     const group = $('#rankGroup')
+    const order = $('#rankSort')
+    order.value = rankState?.sort ?? 'wins'
     group.value = rankState?.group ?? ''
     searchBox.value = rankState?.term ?? ''
     const next = $('#rankNext'), prev = $('#rankPrev')
@@ -2123,19 +2136,27 @@ function gallery(selected, back, ranking = false, rankState = null) {
         (!group.value || r.tier === Number(group.value)) &&
         (!term || r.map === Number(term) || searchTerm(r.name).includes(term)))
       const wins = matches.filter(r => r.wins).length
-      const totals = {all:matches.length,won:wins,pending:matches.length-wins}
+      const totals = {all:matches.length,won:wins,pending:matches.length-wins,uncrowned:matches.filter(uncrowned).length}
+      const challenges = matches.filter(row=>row.rival.tier)
+      $('#rankCrowns').textContent = challenges.length
+        ? '♛ ' + tr('Короны','Crowns') + ' · ' + challenges.filter(row=>row.crown).length + '/' + challenges.length
+        : tr('Печати','Seals') + ' · ' + wins + '/' + matches.length
       for (const option of controls) {
         const key = option.dataset.filter
         option.setAttribute('aria-pressed',String(key === filter))
         option.querySelector('b').textContent = totals[key]
       }
-      const result = matches.filter(r => filter === 'all' || !!r.wins === (filter === 'won'))
+      const result = matches.filter(row => filter === 'uncrowned' ? uncrowned(row) :
+        filter === 'all' || !!row.wins === (filter === 'won'))
+      if (order.value === 'map') result.sort((a,b)=>a.rival.map-b.rival.map || a.rival.tier-b.rival.tier)
+      if (order.value === 'time') result.sort((a,b)=>(a.best ?? Infinity)-(b.best ?? Infinity))
       offset = page
       prev.disabled = !offset
       next.disabled = offset + pageSize >= result.length
       $('.rankPages b').textContent = result.length ? `${offset+1}–${Math.min(offset+pageSize,result.length)} / ${result.length}` : '0'
       if (!result.length) {
         rows.innerHTML = '<p>' + (!matches.length ? tr('Проверьте имя или номер карты.','Check the name or map number.') :
+          filter === 'uncrowned' ? tr('Здесь будут победы в испытаниях без короны.','Challenge victories without a crown will appear here.') :
           filter === 'pending' ? tr('Все соперники побеждены!','Every rival defeated!') :
           tr('Победите босса и защитите замок до конца волны.','Defeat the boss and hold the castle to the end of the wave.')) + '</p>'
         return
@@ -2143,7 +2164,7 @@ function gallery(selected, back, ranking = false, rankState = null) {
       rows.innerHTML = `<div class="lordRow rankHeader"><span>#</span><span></span><span>${tr('Соперник', 'Rival')}</span><span>${tr('Побед', 'Wins')}</span><span>${tr('Рекорд', 'Best')}</span></div>` +
         result.slice(offset,offset+pageSize).map(({rival:r,wins,best,crown},index) =>
           `<button class="lordRow" data-ranked="${r.index}" data-won="${!!wins}">
-            <b>${wins ? offset + index + 1 : '–'}</b>${sigil(r,wins)}
+            <b>${order.value === 'map' || (order.value === 'time' ? best : wins) ? offset + index + 1 : '–'}</b>${sigil(r,wins)}
             <span>${crown ? '♛ ' : ''}${r.name}<small>${family[r.tier]} ${r.map} · ${r.skill}</small></span>
             <b>${wins}</b><span>${duelSeconds(best)}</span>
           </button>`).join('')
@@ -2155,11 +2176,11 @@ function gallery(selected, back, ranking = false, rankState = null) {
     rows.onclick = e => {
       const row = e.target.closest('[data-ranked]')
       if (row) gallery(allRivals[row.dataset.ranked],back,false,
-        { group:group.value, term:searchBox.value, filter, offset })
+        { group:group.value, term:searchBox.value, filter, offset, sort:order.value })
     }
     prev.onclick = () => update(offset-pageSize)
     next.onclick = () => update(offset+pageSize)
-    searchBox.oninput = group.onchange = () => update()
+    searchBox.oninput = group.onchange = order.onchange = () => update()
     update(rankState?.offset)
   } else {
     const region = Math.floor((selected.map - 1) / 20)
