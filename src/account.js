@@ -185,6 +185,10 @@ export class Account {
 
   schedule(profile, urgent = false) {
     if (this.conflict || !this.player || !this.active || this.withdrawing || this.retryDebit) return
+    if (this.player.writable === false) {
+      this.syncError = true
+      return
+    }
     this.queued = profile
     this.priority ||= urgent
     if (urgent || Date.now() >= this.nextWrite) return this.flush()
@@ -268,7 +272,7 @@ export class Account {
   }
 
   async settle(purchase) {
-    if (!this.player || !quantity(purchase.productID) || !hasToken(purchase))
+    if (!this.player || this.player.writable === false || !quantity(purchase.productID) || !hasToken(purchase))
       throw new Error('Unverified purchase')
     const token = purchase.purchaseToken
     const key = await digest(token)
@@ -306,7 +310,7 @@ export class Account {
       this.retryDebit ||
       this.owned.has(id) ||
       !this.catalog.some((p) => p.id === id) ||
-      (quantity(id) && this.pending)
+      (quantity(id) && (this.pending || this.player.writable === false))
     )
       return 'unavailable'
     this.busy = true
@@ -327,7 +331,7 @@ export class Account {
           return 'repriced'
         }
         // The SDK can switch players while the price request is in flight.
-        if (!this.active) return 'unavailable'
+        if (!this.active || !this.player || (quantity(id) && this.player.writable === false)) return 'unavailable'
         receipt = await this.payments.purchase({ id })
       } catch {
         return 'cancelled'
@@ -351,7 +355,7 @@ export class Account {
   }
 
   async withdraw(profile) {
-    if (!this.commerce || !this.player || !this.active || this.busy || this.retryDebit || this.reserve < 100 || !profile.battle)
+    if (!this.commerce || !this.player || this.player.writable === false || !this.active || this.busy || this.retryDebit || this.reserve < 100 || !profile.battle)
       return false
     this.busy = true
     this.withdrawing = true
@@ -365,7 +369,7 @@ export class Account {
         const data = await this.readPlayerData(this.player, [WALLET])
         const next = wallet(data[WALLET])
         this.reserve = next.gold
-        if (next.gold < 100) return false
+        if (next.gold < 100 || this.player.writable === false) return false
         next.gold -= 100
         const battle = {
           ...profile.battle,

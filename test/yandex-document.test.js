@@ -307,6 +307,8 @@ test('a storage marker without Web Locks cannot serialize document updates', asy
     }) }
     const open = () => documentPlayers(sdk, 'game')()
     const a = await open(), b = await open()
+    assert.equal(a.writable, false)
+    assert.equal(b.writable, false)
     assert.equal((await a.getData()).battle, 2)
     assert.equal((await b.getData()).wallet, 100)
     await assert.rejects(a.setData({wallet:200}, true))

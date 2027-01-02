@@ -76,6 +76,38 @@ function shop(uid = 'player-one') {
   return state
 }
 
+test('a read-only session keeps rights, reserve and unfulfilled orders without checkout or debit', async () => {
+  const s = shop()
+  s.server[walletKey] = { gold: 100, receipts: [] }
+  const account = await s.open()
+  account.player.writable = false
+  assert.equal(await account.buy(pack), 'unavailable')
+  assert.equal(await account.withdraw(profile(1)), false)
+  assert.equal(account.retryDebit, null)
+  s.purchases.push(receipt(pack, 'pending'), receipt('no_ads', 'owned'))
+  await account.refresh()
+  assert.equal(account.pending, true)
+  assert.ok(account.owned.has('no_ads'))
+  assert.equal(account.reserve, 100)
+  assert.deepEqual(s.calls.orders, [])
+  assert.deepEqual(s.calls.writes, [])
+  assert.deepEqual(s.calls.consumes, [])
+  const writable = await s.open()
+  assert.equal(writable.reserve, 600)
+  assert.deepEqual(s.calls.consumes, ['pending'])
+})
+
+test('losing write access during repricing prevents checkout', async () => {
+  const s = shop()
+  const account = await s.open()
+  s.api.getCatalog = async () => {
+    account.player.writable = false
+    return [product(pack)]
+  }
+  assert.equal(await account.buy(pack), 'unavailable')
+  assert.deepEqual(s.calls.orders, [])
+})
+
 test('permanent purchases are restored, never consumed or sold twice', async () => {
   const s = shop()
   const first = await s.open()

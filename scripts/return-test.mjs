@@ -1,7 +1,10 @@
 // Exercise actual builds in isolated browser contexts. Never access the production host.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { launchBrowser, serveBuild } from './browser.mjs'
+import { Game } from '../src/game.js'
+import { snapshot } from '../src/save.js'
 
 const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 const errors = []
@@ -109,6 +112,55 @@ try {
   await portal.locator('#launch').click()
   await portal.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).phase==='wave',save)
   await portal.close()
+  const slot = 'guardians-profile-' + createHash('sha256').update('archive-test').digest('hex')
+  const archive = await client('build/yandex-ads', `window.YaGames = {init:async()=>({
+    environment:{i18n:{lang:'en'}},getPlayer:async()=>({
+      getUniqueID:()=> 'archive-test',getData:async()=>({}),setData:async()=>{},
+    }),
+  })}`)
+  const locked = new Game(1)
+  locked.start()
+  await archive.addInitScript(({slot,battle}) => {
+    if (!localStorage.getItem(slot))
+      localStorage.setItem(slot,JSON.stringify({time:1,battle,stars:[],records:{}}))
+  }, {slot,battle:snapshot(locked)})
+  let prompts = 0
+  archive.on('dialog', d => ++prompts === 2 ? d.dismiss() : d.accept())
+  const readProfile = () => archive.evaluate(key => JSON.parse(localStorage.getItem(key)), slot)
+  await load(archive)
+  assert.equal((await readProfile()).battle.index, 0)
+  await archive.reload()
+  await archive.locator('.home .primary').waitFor()
+  assert.equal(prompts, 1)
+  const unchanged = await readProfile()
+  await archive.reload()
+  await archive.locator('.home .primary').waitFor()
+  assert.deepEqual(await readProfile(), unchanged)
+  assert.equal(await archive.evaluate(k => Object.keys(localStorage).filter(x => x.startsWith(k + ':locked:')).length, slot), 1)
+  await archive.getByRole('button',{name:'Campaign',exact:true}).click()
+  const resume = archive.getByRole('button',{name:/Archive · map 2/})
+  assert.equal(await resume.count(), 0)
+  const current = new Game(0)
+  current.start()
+  await archive.evaluate(({slot,battle}) => {
+    const data = JSON.parse(localStorage.getItem(slot))
+    data.stars[0] = 3
+    data.battle = battle
+    localStorage.setItem(slot,JSON.stringify(data))
+  }, {slot,battle:snapshot(current)})
+  await archive.reload()
+  await archive.locator('#boot').waitFor({state:'detached'})
+  await archive.getByRole('button',{name:'Campaign',exact:true}).click()
+  await resume.click()
+  assert.equal((await readProfile()).battle.index, 0)
+  await resume.click()
+  const restored = await readProfile()
+  assert.equal(restored.battle.index, 1)
+  assert.equal(restored.battle.wave, 1)
+  assert.equal(restored.stars[0], 3)
+  assert.deepEqual(await archive.evaluate(k => Object.keys(localStorage).filter(x => x.startsWith(k + ':locked:'))
+    .map(x => JSON.parse(localStorage.getItem(x)).battle.index), slot), [0])
+  await archive.close()
   assert.deepEqual(errors,[])
   console.log('PASS · menu, resume, keyboard, mute, preview, stale tab, unknown snapshot, quota, SDK failures')
 } finally {

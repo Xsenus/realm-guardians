@@ -13,6 +13,22 @@ try {
   })
   await page.addInitScript(() => {
     Date.now = () => Date.UTC(2027, 0, 3)
+    // Model a cold native launch. The initial state request fails but live
+    // lifecycle events and Back must still work with a clean local profile.
+    window.androidBridge = {}
+    window.appListeners = {}
+    window.Capacitor = {
+      PluginHeaders: [{name:'App',methods:[{name:'addListener',rtype:'callback'},{name:'getState',rtype:'promise'}]}],
+      nativeCallback(plugin, method, options, listener) {
+        if (plugin !== 'App' || method !== 'addListener') throw Error('Unexpected native listener')
+        window.appListeners[options.eventName] = listener
+        return options.eventName
+      },
+      async nativePromise(plugin, method) {
+        if (plugin === 'App' && method === 'getState') throw Error('WebView starting')
+        throw Error('Unexpected native request')
+      },
+    }
   })
   await serveBuild(page, origin, 'build/android', errors)
   await page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' })
@@ -22,6 +38,10 @@ try {
     console.error(await page.locator('#boot').innerText({ timeout: 2000 }).catch(() => ''), errors)
     throw error
   }
+  const first = await page.evaluate(() => JSON.parse(localStorage.getItem('realm-battle-v1')))
+  assert.equal(first.index, 0)
+  assert.equal(first.wave, 0)
+  assert.equal(first.phase, 'ready')
   await page.getByRole('button', { name: /^Играть/ }).tap()
   assert.equal(await page.locator('#shopBtn').isVisible(), false)
   const badge = page.locator('#profileName')
@@ -43,7 +63,7 @@ try {
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem('realm-battle-v1')))
   assert.equal(save.wave, 1)
   assert.equal(save.phase, 'wave')
-  await page.locator('#pause').tap()
+  await page.evaluate(() => window.appListeners.backButton({ canGoBack: false }))
   await page.getByRole('button', { name: 'Главное меню', exact: true }).tap()
   await page.getByRole('button', { name: /^Продолжить бой/ }).waitFor()
   assert.deepEqual(errors, [])

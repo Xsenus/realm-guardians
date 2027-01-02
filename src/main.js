@@ -22,8 +22,8 @@ import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, hea
 import { definitions, heart, coin, swords, shield, brokenShield, meteor, star, icon } from './icons'
 import { sound, setSound, mixLevels, setMix, scoreFrame, soundtrack } from './audio'
 import { initPlatform } from './platform'
-import { restore, snapshot } from './save'
-import { Account, mergeProfiles } from './account'
+import { archiveBattle, availableBattles, restore, snapshot } from './save'
+import { Account, checkpoint as profileCheckpoint, mergeProfiles } from './account'
 import { createAds } from './ads'
 import { canWatch, hasMarket, marketTitle, drawMarket } from './market'
 
@@ -192,9 +192,6 @@ let localSlot
 // Reading the same battle in the menu is not a new save. In particular,
 // pagehide in a second tab must not change the revision of the first one.
 let openedProfile
-function contentOf({ time: _time, ...data }) {
-  return JSON.stringify(data)
-}
 function readSlot(key) {
   try { return localStorage.getItem(key) }
   catch {
@@ -204,16 +201,20 @@ function readSlot(key) {
     return null
   }
 }
-function persist(urgent = false) {
+function persist(urgent = false, replacement = null) {
   if (practice || !game || !account?.active || account.demo || account.conflict || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
+  if (replacement) {
+    if (account.storageBlocked) return false
+    data.battle = snapshot(replacement)
+  }
   if ((import.meta.env.MODE === 'vk' || account.serverProfile) && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
     data.unverified = true
     data.baseTime = account.baseTime
   }
   if (openedProfile !== undefined) {
-    if (contentOf(data) === openedProfile) return
+    if (!replacement && profileCheckpoint(data) === openedProfile) return
     openedProfile = undefined
   }
   if (account.storageBlocked) {
@@ -231,10 +232,14 @@ function persist(urgent = false) {
       const parent = account.pendingSave?.profile.saveId
       const next = JSON.stringify(parent ? { ...data, afterSave: parent } : data)
       localStorage.setItem(account.storageKey, next)
+      if (replacement && localStorage.getItem(account.storageKey) !== next) return false
       localSlot = next
       if (account.markImport) {
-        localStorage.setItem('guardians-imported', '1')
-        account.markImport = false
+        // The active slot is already committed even if the import flag fails.
+        try {
+          localStorage.setItem('guardians-imported', '1')
+          account.markImport = false
+        } catch { /* Retry the flag with the next save. */ }
       }
     } else {
       // Keep the previous battle if the browser cannot commit a victory.
@@ -245,15 +250,18 @@ function persist(urgent = false) {
       const next = data.battle ? JSON.stringify(data.battle) : null
       if (next) localStorage.setItem(saveKey, next)
       else localStorage.removeItem(saveKey)
+      if (replacement && localStorage.getItem(saveKey) !== next) return false
       localSlot = next
     }
     account.localAt = data.time
     account.localError = false
   } catch {
     account.localError = true
+    if (replacement) return false
     // A browser may explicitly disable local storage.
   }
   account.schedule(data, urgent)
+  return true
 }
 
 function treasury() {
@@ -430,9 +438,7 @@ function prepareLevel(index, saved = null, replay = false, opening = false) {
   displayBattle()
   pendingIntro = saved ? null : game
   if (opening && account.storageKey && localSlot && account.player && !account.android) {
-    const initial = profile()
-    if (import.meta.env.MODE === 'vk' || account.serverProfile) initial.serverRevision = account.revision
-    openedProfile = contentOf(initial)
+    openedProfile = profileCheckpoint(JSON.parse(localSlot) ?? {})
   }
   persist()
 }
@@ -1469,6 +1475,37 @@ function miniMap(l) {
 let page = 0,
   listStats = false,
   bookReturn = ''
+function archivedActions() {
+  if (account.demo || account.storageBlocked || account.conflict || practice) return []
+  const slot = account.storageKey || saveKey
+  let copies
+  try { copies = availableBattles(localStorage, slot, unlocked) } catch { return [] }
+  return copies.map(({ key, raw, index, wave }) => {
+    const label = tr('Архив · карта ', 'Archive · map ') + (index + 1) + tr(' · волна ', ' · wave ') + Math.max(1, wave)
+    return [label, 'play', () => {
+      if (!window.confirm(tr(
+        'Продолжить бой из архива? Текущий бой с прогрессом останется в архиве на этом устройстве.',
+        'Resume the archived battle? Your current battle with progress will be archived on this device.',
+      ))) return
+      let saved
+      try {
+        if (!account.active || account.conflict || account.retryDebit || !unlocked(index) ||
+            localStorage.getItem(key) !== raw) throw Error('Archive changed')
+        saved = restore(JSON.parse(raw).battle, onEvent)
+        if (!saved || saved.level.index !== index) throw Error('Invalid battle')
+        if (hasBattleProgress(game)) archiveBattle(localStorage, slot, localSlot, profile())
+        if (!persist(true, saved)) throw Error('Could not switch battles')
+      } catch {
+        toast(tr('Не удалось сменить бой. Проверьте место на устройстве и перезагрузите игру.',
+          'Cannot switch battles. Check device storage and reload the game.'), 5500)
+        return
+      }
+      try { if (localStorage.getItem(key) === raw) localStorage.removeItem(key) } catch { /* Keep both copies. */ }
+      prepareLevel(index, saved, false, true)
+    }]
+  })
+}
+
 function campaign(part = game.level.chapter, statsTab = false) {
   if (mode !== 'campaign' && mode !== 'confirm') bookReturn = mode
   page = Math.max(0, Math.min(9, part))
@@ -1513,7 +1550,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
     tr('Кампания', 'Campaign'),
     `${tr('Карты', 'Maps')} ${info.completed}/100 · ${tr('Звёзды', 'Stars')} ${info.total}/300`,
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
-    [],
+    statsTab ? [] : archivedActions(),
   )
   $('#chapter').onclick = () => {
     $('#chapters').hidden = !$('#chapters').hidden
@@ -1837,6 +1874,7 @@ async function boot() {
   identity(account, readLocal, remote)
   if (!account.active) return
   let saved = null
+  let switched = false
   try {
     let battle
     localSlot = readSlot(account.storageKey || saveKey)
@@ -1872,18 +1910,15 @@ async function boot() {
       // A refunded pass can lock a valid battle. Keep the old save until
       // the player explicitly chooses an accessible map and a copy is durable.
       const key = account.storageKey || saveKey
-      const copy = JSON.stringify({ stars, records, battle })
-      const archive = key + ':locked:' + crypto.randomUUID()
       const proceed = window.confirm(tr(
         'Карта закрыта. Сохранить копию боя на устройстве и продолжить на доступной карте? Отмена оставит бой без изменений.',
         'Map locked. Save a copy of this battle on your device and continue on an available map? Cancel to keep the battle unchanged.',
       ))
-      if (!proceed || account.storageBlocked || localStorage.getItem(key) !== localSlot)
+      if (!proceed || account.storageBlocked)
         throw Error('Keep locked battle')
-      localStorage.setItem(archive, copy)
-      if (localStorage.getItem(archive) !== copy || localStorage.getItem(key) !== localSlot)
-        throw Error('Backup unavailable')
+      archiveBattle(localStorage, key, localSlot, { stars, records, battle })
       saved = null
+      switched = true
     }
   } catch {
     // A future save version, unreadable storage or temporarily missing campaign
@@ -1902,7 +1937,7 @@ async function boot() {
   tutorialPreference = readLocal(tutorialKey)
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
-  prepareLevel(saved?.level.index ?? frontier(stars), saved, false, true)
+  prepareLevel(saved?.level.index ?? frontier(stars), saved, false, !switched)
   badge(account)
   setInterval(() => badge(account), 1000)
   window.onresize = () => { resizePending = true }

@@ -58,6 +58,7 @@ function browserGuard(name) {
     })
   }
   return {
+    get writable() { return writable },
     async exclusive(task) {
       await (lease ??= enter())
       return locks?.request && isPage ? locks.request(key, task) : task()
@@ -135,6 +136,10 @@ export function documentPlayers(sdk, name, { guard = browserGuard(name), timeout
       return data
     }
     const player = {
+      get writable() {
+        if (guard.writable === false || typeof raw.setData !== 'function') return false
+        try { requireCurrent(); return true } catch { return false }
+      },
       getUniqueID: () => uid,
       isAuthorized: () => authorized,
       getName: () => raw.getName?.(),

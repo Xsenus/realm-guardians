@@ -1,12 +1,38 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, levels, stats } from '../src/game.js'
-import { snapshot, restore } from '../src/save.js'
+import { archiveBattle, availableBattles, snapshot, restore } from '../src/save.js'
 
 const save = (game) => JSON.parse(JSON.stringify(snapshot(game)))
 function advance(game, frames) {
   for (let i = 0; i < frames; i++) game.update(1 / 60)
 }
+
+test('archived battles are validated and scoped to the active profile and its current access', () => {
+  const data = new Map([['p', 'active'], ['p:locked:bad', '{'], ['p:locked:future', '{"battle":{"version":99}}']])
+  const storage = {
+    get length() { return data.size },
+    key: i => [...data.keys()][i],
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+  }
+  const game = new Game(49)
+  game.start()
+  const profile = { stars: [2], records: { 0: { wins: 1 } }, battle: save(game) }
+  archiveBattle(storage, 'p', 'active', profile)
+  archiveBattle(storage, 'p2', null, profile)
+  assert.equal(storage.getItem('p'), 'active')
+  assert.deepEqual(availableBattles(storage, 'p', i => i < 49), [])
+  const copies = availableBattles(storage, 'p', () => true)
+  assert.equal(copies.length, 1)
+  assert.deepEqual(JSON.parse(copies[0].raw), profile)
+  assert.equal(copies[0].index, 49)
+  assert.equal(copies[0].wave, 1)
+  assert.throws(() => archiveBattle(storage, 'p', 'stale', profile))
+  storage.setItem = () => {}
+  assert.throws(() => archiveBattle(storage, 'p', 'active', profile))
+  assert.equal(storage.getItem('p'), 'active')
+})
 
 test('ready levels restore tower investments without firing build or upgrade events', () => {
   for (const level of levels) {

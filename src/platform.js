@@ -77,20 +77,21 @@ export async function initPlatform(onSuspended) {
       }
       catch { /* A missing native bridge must not prevent local play. */ }
     }
-    if (Capacitor.getPlatform() === 'android') {
+    // Chromium and a WebView without the lifecycle plugin use browser events.
+    bindAndroidBack = async () => {}
+    if (Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('App')) {
       const { App } = await import('@capacitor/app')
-      // WebView не на всех устройствах отправляет visibilitychange до сворачивания.
+      // A cold WebView may reject or delay getState. Keep live listeners
+      // independent of that optional snapshot and never delay the main menu.
       let stateChanged = false
-      await bounded(App.addListener('appStateChange', ({ isActive }) => {
+      signal(App, 'addListener', 'appStateChange', ({ isActive }) => {
         stateChanged = true
         block('android', !isActive)
-      }))
-      const { isActive } = await bounded(App.getState())
-      if (!stateChanged) block('android', !isActive)
-      bindAndroidBack = (onBack) => bounded(App.addListener('backButton', () => onBack(() => App.exitApp())))
-    } else {
-      // Android-сборку также проверяем в обычном Chromium без нативного моста.
-      bindAndroidBack = async () => {}
+      })
+      bounded(App.getState()).then(({ isActive }) => {
+        if (!stateChanged && typeof isActive === 'boolean') block('android', !isActive)
+      }).catch(() => { /* visibilitychange and appStateChange still work */ })
+      bindAndroidBack = onBack => signal(App, 'addListener', 'backButton', () => onBack(() => signal(App, 'exitApp')))
     }
   }
 

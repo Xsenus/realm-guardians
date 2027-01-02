@@ -2,7 +2,7 @@ import { webOffers, showOrder, submitRobokassa } from './web-market.js'
 import { loginControls } from './web-login.js'
 import { passRubles, towerRubles } from './products.js'
 import { Account, checkpoint, mergeProfiles } from './account.js'
-import { restore, snapshot } from './save.js'
+import { archiveKeys, restore, snapshot } from './save.js'
 import { accessible } from './progress.js'
 import { beginVK, profileData, removed, reopenProfile, resumeVK, webProfileChanged } from './vk-privacy.js'
 import { socialProducts as productIds, quantity } from './products.js'
@@ -360,6 +360,7 @@ export class VKAccount extends Account {
         localStorage.removeItem(key)
         localStorage.removeItem('realm-nick-' + key)
         localStorage.removeItem('realm-tutorial-' + key)
+        for (const copy of archiveKeys(localStorage, key)) localStorage.removeItem(copy)
       } catch { this.localError = true }
     }
   }

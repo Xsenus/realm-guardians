@@ -98,8 +98,10 @@ export function drawMarket(element, account, game, message, action) {
       ? tr('Бонус доступен перед волной', 'Claim a bonus before the wave')
       : tr('Бонус этой волны получен', 'Bonus claimed for this wave')
   const reserve = account.catalog.some((p) => quantity(p.id)) || account.reserve > 0
+  const readOnly = account.player?.writable === false
   const discount = game.sale && seasonalCatalog(account.catalog)
   const products = account.catalog
+    .filter(({ id }) => !readOnly || !quantity(id))
     .map((product) => {
       const { id } = product
       const [name, description] = catalogue[id]
@@ -120,7 +122,7 @@ export function drawMarket(element, account, game, message, action) {
     </article>`
     })
     .join('')
-  const retry = account.commerce && (products || !account.available || account.pending || account.awaiting?.size || account.reserve)
+  const retry = account.commerce && (products || readOnly || !account.available || account.pending || account.awaiting?.size || account.reserve)
   const notice =
     message ||
     (account.android && !account.available ? 'Для загрузки цен и восстановления покупок нужен интернет. Кампания работает без сети.' :
@@ -128,7 +130,7 @@ export function drawMarket(element, account, game, message, action) {
       ? tr('Облако недоступно. Для проверки покупок перезагрузите игру.', 'Cloud unavailable. Reload to check purchases.')
       : account.awaiting?.size
         ? 'Ожидаем подтверждение оплаты. Не платите повторно. Нажмите «Восстановить покупки» для проверки.'
-      : account.pending
+      : account.pending && !readOnly
         ? tr('Завершите выдачу кнопкой «Восстановить покупки».', 'Select Restore purchases to claim your items.')
         : account.commerce && !account.available
           ? tr('Магазин временно недоступен. Можно продолжать игру.', 'The shop is temporarily unavailable. You can keep playing.')
@@ -145,7 +147,11 @@ export function drawMarket(element, account, game, message, action) {
         ? `<button class="button primary" id="reward" ${available ? '' : 'disabled'}>
       ${available && !free ? icon('play') : coin}${rewardLabel}</button>`
         : ''
-    }${reserve && account.reserve >= 100 ? `<button id="withdraw" class="button">${tr('Взять 100 из резерва', 'Use 100 from reserve')}</button>` : ''}</div>
+    }${!readOnly && reserve && account.reserve >= 100 ? `<button id="withdraw" class="button">${tr('Взять 100 из резерва', 'Use 100 from reserve')}</button>` : ''}</div>
+    ${readOnly && (reserve || account.pending) ? `<small class="reserve-note">${tr(
+      'Резерв доступен только для чтения. Чтобы получить оплаченные монеты, закройте другие вкладки игры, откройте этот профиль в браузере с поддержкой Web Locks и нажмите «Восстановить покупки».',
+      'Reserve is read-only. To claim paid coins, close other game tabs, open this profile in a browser with Web Locks and select Restore purchases.',
+    )}</small>` : ''}
     ${account.reserve ? `<small class="reserve-note">${tr('Переведённые монеты действуют до конца боя. Остаток резерва сохраняется.', 'Transferred coins last until the end of the battle. The rest stay in your reserve.')}</small>` : ''}
     <div class="notice" role="status"></div>
     ${products ? '<div class="offers-list">' + products + '</div>' : ''}
