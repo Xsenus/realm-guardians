@@ -83,6 +83,9 @@ export function fortify(g, style = 0) {
     if (!t.mod) g.specialize(t, mod)
   }
 }
+// Aim at the coordinates printed in the guide. Rounding only after
+// simulation can change a kill, a wave end and the next spell cooldown.
+export const point = ([x, z]) => [x, z].map((n) => Math.round(n * 100) / 100)
 export function cast(g) {
   if (g.duel?.warning > 0 && g.duel.warning <= 120) g.ward()
   if (g.cooldown || !g.enemies.length) return
@@ -97,7 +100,7 @@ export function cast(g) {
       best = [x, z]
     }
   }
-  if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...best)
+  if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...point(best))
 }
 export function run(index, style, meteors = true, trace = null, observe = null) {
   let g = new Game(index)

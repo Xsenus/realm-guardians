@@ -16,6 +16,7 @@ export class Effects {
     this.canvas = canvas
     this.ctx = this.canvas.getContext('2d')
     this.list = []
+    this.barColumns = []
     // Preserve the final lane position for lethal hits, without retaining dead units.
     this.departed = new WeakMap()
   }
@@ -234,7 +235,11 @@ export class Effects {
       c.fillText('×', x, y + 7)
       c.restore()
     }
-    const bars = []
+    // Only health bars whose centres are in neighbouring columns can
+    // overlap. Reuse the buckets and the projected bounds across frames.
+    const columns = this.barColumns
+    const width = Math.max(18, s * 1.5) + 4
+    for (const column of columns) if (column) column.length = 0
     for (const [e, m] of view.mobs) {
       statusArt(this,e,m,s,t)
       if (e === view.game.leader && view.game.raging(e)) furyArt(this, e, s, t)
@@ -242,13 +247,27 @@ export class Effects {
         w = Math.max(18, s * (boss ? 1.5 : 0.78)),
         h = Math.max(4, w * (boss ? 0.122 : 0.156))
       let [x, y] = this.point(e, m.userData.height + 0.38)
-      for (
-        let i = 0;
-        i < 4 && bars.some((b) => Math.abs(b.x - x) < (w + b.w) / 2 + 3 && Math.abs(b.y - y) < h + 4);
-        i++
-      )
-        y -= h + 4
-      bars.push({ x, y, w })
+      const index = Math.max(0, Math.floor(x / width))
+      for (let attempt = 0; attempt < 5; attempt++) {
+        let next = y
+        for (let k = index - 1; k <= index + 1; k++) {
+          const bucket = columns[k]
+          if (!bucket) continue
+          for (const b of bucket) {
+            const separation = (h + b.h) / 2 + 4
+            if (Math.abs(b.x - x) < (w + b.w) / 2 + 3 && Math.abs(b.y - y) < separation - .01)
+              next = Math.min(next, b.y - separation)
+          }
+        }
+        if (next === y) break
+        y = next
+      }
+      const bar = m.userData.bar ??= { w, h }
+      bar.x = x
+      bar.y = y
+      bar.w = w
+      bar.h = h
+      ;(columns[index] ??= []).push(bar)
       const a = x - w * 0.5,
         b = y - h / 2
       if (e.mark > 0) this.circle(a - 4, y, h * 0.52, '#ff78e4')

@@ -11,6 +11,7 @@ import { stats } from './game'
 import { sight, towerRate, windup } from './rivals.js'
 import { pose } from './strike.js'
 import { Effects } from './fx'
+import { TowerBatch } from './tower-batch.js'
 import { MobBatch } from './mob-batch.js'
 const V = T.Vector3
 const tau = Math.PI * 2
@@ -104,9 +105,13 @@ export class View {
       opacity: 0.33,
       depthWrite: false,
     })
+    this.batteries = new TowerBatch(this.scene)
     this.crowd = new MobBatch(this.scene, this.shadowGeo, this.shadowMat)
     this.scene.onBeforeRender = () => {
-      if (!this.world.visible && !this.intro && !this.ending) this.crowd.collect(this.mobs)
+      if (!this.world.visible && !this.intro && !this.ending) {
+        this.crowd.collect(this.mobs)
+        this.batteries.collect(this.towerObjs)
+      }
     }
     this.lanes = []
     this.range = new T.Mesh(
@@ -251,6 +256,7 @@ export class View {
     if (this.ending || this.intro) this.resetCamera()
     if (this.root) {
       this.clearMobs()
+      this.batteries.clear()
       dispose(this.root)
       this.fx.list = []
       this.ghost = null
@@ -378,6 +384,7 @@ export class View {
     this.moveCamera(zoom, dx, dy)
   }
   place(t, remove = false) {
+    if (!this.batteries.dirty) this.batteries.clear()
     if (this.towerObjs.has(t)) dispose(this.towerObjs.get(t))
     this.towerObjs.delete(t)
     this.pads[t.id].visible = remove
@@ -654,6 +661,7 @@ export class View {
     try {
       this.renderer.render(this.scene, this.camera)
     } finally {
+      this.batteries.restore()
       this.crowd.restore()
     }
     this.fx.draw(realTime)

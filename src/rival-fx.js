@@ -1,4 +1,4 @@
-import { towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
+import { sight, towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
 
 const { sin, cos, PI } = Math
 const tau = PI * 2
@@ -49,6 +49,19 @@ function markedTower(fx, target, d, r, s, t) {
   if (d.warning) {
     fx.ring(target.x, target.z, 1.12, color, t, true)
     orbit(fx, x, y, s * 1.08, 4, -t, color, true)
+    return
+  }
+  if (r.power) {
+    const rate = towerRate(fx.view.game, target)
+    const range = sight(fx.view.game, target)
+    if (!rate) {
+      fx.circle(u,v,s*.44,metal)
+      for (const sign of [-1,1]) fx.line([[u - s*.22,v - sign*s*.22],[u + s*.22,v + sign*s*.22]],2.5,color)
+      fx.ring(target.x,target.z,1,color,t)
+    } else if (rate < 1 || range < 1) {
+      orbit(fx,u,v,s*.76,5,-t,color)
+      if (range < 1) fx.ring(target.x,target.z,target.range * range,color,t)
+    }
     return
   }
   const elapsed = (r.duration - d.active) / 60
@@ -225,6 +238,145 @@ function powerArt(fx, r, d, s, t, x, y) {
   }
 }
 
+function orderArt(fx, r, d, s, t, x, y) {
+  const { id, color, metal, power } = r
+  const { game } = fx.view
+  const boss = d.enemy
+  const age = r.duration - d.active
+  const elapsed = age / 60
+  const [u,v] = fx.point(boss)
+  const c = fx.ctx
+  const ward = (cx, cy, radius, sides) => {
+    const path = Array.from({length: sides + 1}, (_,i) => {
+      const a = i * tau / sides
+      return [cx + radius * sin(a), cy + radius * cos(a)]
+    })
+    fx.line(path, Math.max(2, s * .075), color)
+    c.fillStyle = color + '33'
+    c.fill()
+  }
+  const life = (a,b) => {
+    const w = Math.max(3, s * .17)
+    const h = b - s * (.6 + .5 * (t % 1))
+    fx.halo(a,h,w * 3,color)
+    fx.line([[a - w,h],[a + w,h]], 2, '#fff')
+    fx.line([[a,h - w],[a,h + w]], 2, '#fff')
+  }
+  const trail = (e, length) => {
+    for (let i = 0; i < length; i++) {
+      const p = game.road.at(Math.max(0, e.d - .18 * i))
+      fx.halo(...fx.view.screen(...p, .16), s * .54 * (1 - i / length), color)
+    }
+  }
+  if (id === 'sirocco') {
+    const phase = age * PI / 90
+    const a = fx.point(d, .12)
+    for (const sign of [-1,1]) {
+      const b = fx.view.screen(d.x + 23 * cos(phase + .676 * sign), d.z + 23 * sin(phase + .676 * sign), .12)
+      fx.line([a,b], 2, color + 'b0')
+    }
+    const b = fx.view.screen(d.x + 23 * cos(phase), d.z + 23 * sin(phase), .12)
+    fx.line([a,b], 8, color + '5a')
+    fx.line([a,b], 2, '#fff2b5')
+  } else if (id === 'ridge') {
+    const target = game.towers.find(a => d.targets.includes(a.id))
+    if (target) {
+      for (let i=0; i<24; i++) {
+        const [p,q] = fx.view.screen(i - 12, target.z + sin(7 * i + t), .4)
+        fx.line([[p-3,q],[p+3,q]], 1.5, '#fff')
+        fx.line([[p,q-3],[p,q+3]], 1.5, '#fff')
+      }
+    }
+  } else if (id === 'resin' || id === 'drought') {
+    for (let i=0; i<37; i++) {
+      const a = (innerWidth * (.238 * i + .03 * t)) % innerWidth
+      const b = innerHeight * ((i * .191 + t * .43) % 1)
+      if (id === 'resin') fx.line([[a,b],[a-1,b+7]], 2, color + 'ae')
+      else fx.line([[a,b],[a+9,b-2]], 2, color + '9d')
+    }
+  } else if (id === 'briar') {
+    const target = game.towers.find(a => d.targets.includes(a.id))
+    if (target) tether(fx, fx.point(target,1.3), [x,y], color, t, false)
+  } else if (id === 'vault' || id === 'rift' || id === 'maelstrom') {
+    const moving = id === 'rift' ? d.charge : true
+    if (moving) {
+      const destination = id === 'vault' ? game.road.at(d.enemy.d + 2) : [boss.x,boss.z]
+      const b = fx.view.screen(...destination,.15)
+      tether(fx,fx.point(d,.1),b,color,t,false)
+      orbit(fx,...b,s * 1.18,7,t * 2,color,true)
+    }
+    if (id === 'maelstrom') for (let j=0; j<3; j++) {
+      const path = Array.from({length: 19}, (_,i) => {
+        const angle = j * tau / 3 + t * 3 + i * .17
+        return [u + s * i * .14 * cos(angle),v + s * i * .11 * sin(angle)]
+      })
+      fx.line(path,2,color)
+    }
+  } else if (id === 'scarab' && !d.charge || id === 'reef') {
+    life(x,y)
+    if (id === 'reef') for (const side of [-1,1]) {
+      for (let j=0;j<4;j++) {
+        const a = u + side * (.55 + j * .18) * s
+        const rise = s * (.81 + .26 * sin(j * 3.9))
+        fx.line([[a,v],[a+side*2,v-rise]],4,metal)
+        fx.line([[a,v-rise*.6],[a-side*6,v-rise*.8]],3,color)
+      }
+    }
+  } else if (id === 'ash' || id === 'bat') {
+    for (const sign of [-1,1]) for (let i=0; i<5; i++) {
+      const a = x + s * sign * (1.11 + .16 * i)
+      const b = y + s * (.6 - .245 * i + .18 * sin(4*t+i*.4))
+      fx.line([[x + s * sign * .55,y+s*.29],[a,b],[a - s*sign*.14,b+s*.22]],3,color)
+    }
+  } else if (id === 'ore' || id === 'gear' || id === 'flint' || id === 'fuse') {
+    const n = id === 'ore' ? Math.ceil(d.charge) : id === 'gear' ? 3 - d.charge : id === 'fuse' ? 6 : d.charge
+    orbit(fx,x,y,s * 1.35,n,t*2,color,true)
+    if (id === 'fuse') tether(fx, [u,v], [x+s*.71,y-s], color, t, true)
+  } else if (id === 'trunk') {
+    fx.ring(boss.x,boss.z,3,color,-t,true)
+  } else if (id === 'eclipse' && d.active <= 180) {
+    fx.halo(x,y,s*1.76,color)
+    trail(boss,18)
+  } else if (id === 'glacier' && boss.slow > 0 || id === 'chisel' && d.charge ||
+      id === 'floe' && boss.hp >= boss.max / 2 || id === 'veil' && !mirrorTarget(game)) {
+    ward(x,y,s*1.26,id === 'chisel' ? 5 : id === 'floe' ? 4 : id === 'veil' ? 18 : 8)
+  }
+  if (power.priority) {
+    let target, score = -Infinity
+    for (const e of game.enemies) {
+      const value = power.priority(d,e)
+      if (value > score) { target = e; score = value }
+    }
+    if (target) orbit(fx,...fx.body(target),s,4,t,color,true)
+  }
+  if (power.speed || ['fern','dew','swarm','eclipse'].includes(id)) {
+    const partner = id === 'binary' && mirrorTarget(game)
+    if (partner) tether(fx,[x,y],fx.body(partner),color,t,false)
+    if (id === 'sail' || id === 'dew') fx.ring(boss.x,boss.z,5,color,t)
+    for (const e of game.enemies) {
+      if (e === boss) continue
+      const [a,b] = fx.body(e)
+      if (id === 'fern' && power.hidden(d,e)) orbit(fx,a,b,s*.66,5,-t,color,true)
+      if (id === 'dew' && Math.hypot(e.x-boss.x,e.z-boss.z) <= 5)
+        orbit(fx,a,b,s*(1 - (age%60)/90),6,t,color)
+      if (id === 'swarm') life(a,b)
+      if (id === 'eclipse' && d.active > 180) ward(a,b,s*.66,6)
+      if (['sail','drum','chime','coffer'].includes(id)) {
+        const speed = power.speed(d,e,game)
+        if (!speed) fx.ring(e.x,e.z,.58,color)
+        else if (speed > 1) {
+          const w = s * .24
+          fx.line([[a-w,b],[a,b-w],[a+w,b]],2.5,color)
+          if (id === 'coffer') fx.circle(a,b+2,3,'#ffde5c')
+        }
+      }
+    }
+  }
+  if (id === 'bat' || id === 'flint') trail(boss, 9)
+  if (id === 'magma' && Math.abs(elapsed - 2) < .3)
+    fx.ring(boss.x,boss.z,(elapsed - 1.7)*11,color)
+}
+
 export function furyArt(fx, e, s, time) {
   const t = reduced?.matches ? 0 : time
   const [x, y] = fx.point(e)
@@ -293,7 +445,8 @@ export function rivalEffects(fx) {
         orbit(fx, x, y, radius * (1 + 2.6 * a), 14, a, color, true)
         c.globalAlpha = 1
       }
-      powerArt(fx, r, d, s, t, x, y)
+      if (r.power) orderArt(fx, r, d, s, t, x, y)
+      else powerArt(fx, r, d, s, t, x, y)
       if (id === 'blink') tether(fx, fx.point(d, 1), [x, y], color, t, true)
       if (id === 'bloom' || id === 'drain' || id === 'pack') {
         for (const e of game.enemies) if (e !== d.enemy && Math.hypot(e.x - d.enemy.x, e.z - d.enemy.z) <= 5) {

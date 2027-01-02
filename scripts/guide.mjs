@@ -2,11 +2,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { levels, stats, mods } from '../src/game.js'
 import { chapters, rules } from '../src/campaign.js'
 import { forecast } from '../src/weather.js'
-import { run } from './strategy.mjs'
+import { run, point } from './strategy.mjs'
 import plans from './plans.mjs'
 import assert from 'node:assert/strict'
 
-const point = ([x, z]) => [x, z].map((n) => Math.round(n * 100) / 100)
 const stages = levels.map((l) => {
   const waves = []
   let road,

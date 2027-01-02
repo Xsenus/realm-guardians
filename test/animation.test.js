@@ -9,6 +9,7 @@ import { castle, portal } from '../src/landmarks.js'
 import { react, pose } from '../src/strike.js'
 import { createBossFall } from '../src/boss-fall.js'
 import { MobBatch } from '../src/mob-batch.js'
+import { TowerBatch } from '../src/tower-batch.js'
 
 // Catch bad coordinates before they disappear inside a WebGL draw call.
 function inspect(root, label, vertices = false) {
@@ -120,4 +121,45 @@ test('a crowded wave preserves individual poses, status glows and fallback model
   crowd.restore()
   assert.ok(!crowd.layer.visible)
   assert.ok([...mobs.values()].every(m => m.visible && m.userData.shadow.visible))
+})
+
+test('tower instances preserve individual aim and recoil and release only the batch', () => {
+  const scene = new T.Scene()
+  const batch = new TowerBatch(scene)
+  for (const type of types) for (const [lvl, mod] of [[1], [2], [3], [3, 1], [3, 2]]) {
+    const towers = new Map()
+    const sources = []
+    for (let i = 0; i < 2; i++) {
+      const model = tower(type, lvl, mod)
+      model.position.set(i * 5, .15, -i)
+      model.userData.tick(.2 + i, 1 - i, i)
+      model.updateMatrixWorld(true)
+      towers.set({ type, lvl, mod }, model)
+      const meshes = []
+      model.traverse(o => { if (o.isMesh) meshes.push(o) })
+      sources.push(meshes)
+    }
+    batch.collect(towers)
+    const parts = batch.layer.children
+    assert.equal(parts.length, type === 'archer' ? 0 : sources[0].length, type)
+    let freed = 0
+    const count = parts.length
+    for (const [j, part] of parts.entries()) {
+      part.addEventListener('dispose', () => freed++)
+      part.geometry.addEventListener('dispose', () => assert.fail('freed source geometry'))
+      for (let i = 0; i < 2; i++) {
+        const source = sources[i][j]
+        assert.deepEqual(part.geometry.attributes.position.array, source.geometry.attributes.position.array, type)
+        const m = new T.Matrix4()
+        part.getMatrixAt(i, m)
+        assert.deepEqual(m.elements, source.matrixWorld.elements.map(Math.fround), type)
+      }
+    }
+    for (const model of towers.values()) assert.equal(model.visible, type === 'archer')
+    batch.restore()
+    for (const model of towers.values()) assert.ok(model.visible)
+    batch.clear()
+    batch.clear()
+    assert.equal(freed, count)
+  }
 })

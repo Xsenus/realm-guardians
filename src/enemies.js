@@ -322,7 +322,7 @@ export function enemy(type, rival) {
 
 // Attach each piece to the moving rig, so it travels with the head, arm or
 // torso and is also part of the fragments produced by the death sequence.
-function regalia(body, h, arm, { color, metal, id }) {
+function regalia(body, h, arm, { color, metal, id, index }) {
   const crown = (count, height, width, material = color) => {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1) - 0.5
@@ -357,6 +357,105 @@ function regalia(body, h, arm, { color, metal, id }) {
   h.oval(color, [0, 0.175, 0.255], [0.066, 0.105, 0.052])
   body.oval(color, [0, 0.422, 0.234], [0.086, 0.115, 0.044])
   const edgeMetal = 0xbec5dc
+  if (index >= 40) {
+    // Each chapter has a silhouette. The four ranks have a different
+    // headpiece, cape trim and hand-held weapon anchored at the palm.
+    const rank = index % 4
+    const chapter = Math.floor((index - 40) / 4)
+    for (const sign of [-1, 1]) {
+      body.box(metal, [sign * .19, .37, -.27], [.39, .6, .08], [-.3, sign * .15, sign * .19])
+      body.box(color, [sign * .35, .37, -.25], [.046, .6, .09], [-.3, sign * .15, sign * .19])
+      if (rank % 2) h.box(gold, [sign * .235, .028, .122], [.058, .287, .155], [.15, sign * .26, 0])
+      if (rank >= 2) h.pipe(light, [sign * .22, .09, 0], [sign * .47, .28, -.16], .088, .015)
+    }
+    const count = 3 + rank
+    switch (chapter) {
+      case 0:
+        // A fan of parade plumes.
+        for (let i = 0; i < count; i++) {
+          const a = i / (count - 1) - .5
+          h.oval(i % 2 ? light : color, [a * .66,.36 - a * a * .29,-.075], [.094,.244,.08], [-.37,0,-a * 1.8])
+        }
+        break
+      case 1:
+        halo(6 + rank, .61, true)
+        h.pipe(metal, [0,.16,0], [0,.33,0], .28,.17,9)
+        h.oval(color, [0,.38,0], [.094,.139,.094])
+        break
+      case 2:
+        crown(count + 1,.54,.79,light)
+        for (const sign of [-1,1]) for (let i = 0; i <= rank + 1; i++)
+          h.pipe(i % 2 ? color : light, [sign * .24,.17,-i*.08], [sign * (.33+i*.04),-.22+i*.056,-i*.08], .068, 0, 4)
+        break
+      case 3:
+        antlers(count, 1.43 + rank * .43)
+        for (const s of [-1,1]) for (const a of [0,1,2])
+          h.oval(a === 1 ? color : metal,[s * (.3+.036*a), .15+.086*a, .02], [.148,.052,.059], [0,0,s * .39*a])
+        break
+      case 4:
+        for (let i=0; i<count; i++) {
+          const a = i / (count - 1) - .5
+          h.box(i % 2 ? metal : edgeMetal, [a*.63,.25+.14*Math.cos(a*4),-.04], [.48/count,.29,.26])
+          h.box(color,[a*.63,.3+.14*Math.cos(a*4),.097],[.31/count,.052,.04])
+        }
+        break
+      case 5:
+        for (const s of [-1,1]) for (let i=0; i<count; i++)
+          h.pipe(i % 2 ? color : gold,[s*.18,.06,-.075], [s * (.61-i*.07),.05+.12*i,-.19], .09, 0, 4)
+        h.band(light,[0,.33,-.03],.148)
+        break
+      case 6:
+        wings(4, .44 + rank * .044)
+        for (const s of [-1,1]) {
+          h.pipe(metal,[s*.17,.14,0],[s*(.22+.07*rank),.55,-.15],.156,0,4)
+          h.oval(color,[s*.125,.122,.22],[.17,.045,.055],[0,0,s*.45])
+        }
+        break
+      case 7:
+        h.band(gold,[0,.3,0],.204)
+        for (let i=0; i<6 + rank; i++) {
+          const a = i * 2 * Math.PI / (6 + rank)
+          h.box(color,[.249*Math.cos(a),.3+.249*Math.sin(a),0],[.1,.073,.12],[0,0,a])
+        }
+        h.oval(metal,[0,.3,0],[.12,.12,.089])
+        break
+      case 8:
+        for (let i = -count; i <= count; i++) {
+          const x = .34*i/count
+          h.pipe(i % 2 ? gold : color,[x,.14,-.066],[x*1.41+.065,.66-Math.abs(x)*.81,-.26],.088,0,5)
+        }
+        break
+      case 9:
+        halo(4 + rank,.64,false)
+        h.oval(ink,[0,.32,0],[.175,.175,.1])
+        h.band(color,[0,.32,.03],.17)
+        for (let i=0; i<count; i++)
+          h.oval(light,[(i/(count-1)-.5)*.51,.19,.175],[.037,.044,.036])
+        break
+    }
+    arm.pipe(ink,[.375,.07,.16],[.604,.87,.16],.046,.06)
+    arm.pipe(gold,[.56,.68,.16],[.6,.81,.16],.088)
+    if (rank === 0) {
+      arm.pipe(color,[.65,.96,.04],[.65,.96,.28],.212,.212,9)
+      arm.pipe(gold,[.65,.96,.25],[.65,.96,.309],.233,.226,9)
+      arm.oval(metal,[.65,.96,.309],[.172,.172,.074])
+    } else if (rank === 1) {
+      arm.band(gold,[.63,.98,.16],.18)
+      arm.oval(color,[.63,.98,.16],[.11,.16,.11])
+      arm.pipe(light,[.63,1.14,.16],[.7,1.32,.16],.075,0,4)
+    } else if (rank === 2) {
+      for (const sign of [-1,1])
+        arm.pipe(edgeMetal,[.60,.91,.16],[.60 + sign*.22,1.15,.16],.124,.054,4)
+      arm.pipe(color,[.60,.78,.16],[.68,1.38,.16],.124,0,4)
+    } else {
+      arm.box(gold,[.63,.94,.16],[.34,.14,.12],[0,0,-.25])
+      for (const sign of [-1,1]) {
+        arm.box(edgeMetal,[.63 + sign*.21,.94,.16],[.16,.41,.13],[0,0,-.22])
+        arm.box(color,[.63 + sign*.21,.94,.16],[.084,.26,.14],[0,0,-.22])
+      }
+    }
+    return
+  }
   switch (id) {
     case 'surf':
       for (const sign of [-1, 1]) for (let j = 0; j < 3; j++)

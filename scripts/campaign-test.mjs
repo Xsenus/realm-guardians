@@ -8,6 +8,7 @@ import { run } from './strategy.mjs'
 import plans from './plans.mjs'
 import { snapshot, restore } from '../src/save.js'
 import { Game } from '../src/game.js'
+import { rivals } from '../src/rivals.js'
 const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 mkdirSync('test-results', { recursive: true })
 const errors = []
@@ -208,14 +209,14 @@ async function checkBoss() {
   await reduced.close()
   console.log('PASS · boss reveal at 3×, frozen battle, rotation, skip, resume, full scene and name-only alerts')
 }
-function beforeBossKill(index, nth = 1) {
+function beforeBossKill(index, nth = 1, style = plans[index]) {
   let frame, battle, kills = 0
-  run(index, plans[index], true, null, game => {
+  run(index, style, true, null, game => {
     game.emit = (key, unit) => {
       if (key === 'kill' && unit.type === 'boss' && ++kills === nth) frame = game.frames
     }
   })
-  run(index, plans[index], true, null, game => {
+  run(index, style, true, null, game => {
     if (game.frames === frame - 3) battle = snapshot(game)
   })
   assert.ok(restore(battle))
@@ -270,7 +271,8 @@ async function checkBossFall() {
   assert.equal(await p.textContent('#gold'), String(after.gold))
   await p.close()
 
-  const wave = beforeBossKill(1)
+  // A different defence leaves the first boss alone at the end of wave 5.
+  const wave = beforeBossKill(0, 1, 1)
   const next = await open(wave, 390, 844, false, true)
   await next.evaluate(() => {
     document.querySelector('.pause .primary').click()
@@ -287,8 +289,22 @@ async function checkBossFall() {
   assert.equal(await camera(next), '')
   await next.close()
 
-  // The second boss of wave 4 on map 17 falls on the board after a reload.
-  const second = beforeBossKill(16, 2)
+  // On map 2 the ordinary boss closes wave 5 on the board. The
+  // cutscene is reserved for the lord, but the reward must still show.
+  const early = beforeBossKill(1)
+  const ordinary = await open(early, 390, 844, false, true)
+  await ordinary.evaluate(() => {
+    document.querySelector('.pause .primary').click()
+    window.step(100)
+  })
+  assert.ok(await ordinary.isHidden('#intro'))
+  assert.ok(await ordinary.isVisible('#launch'))
+  assert.match(await ordinary.textContent('#toast'), /45 монет/)
+  assert.equal(await ordinary.textContent('#gold'), String(early.gold + 95))
+  await ordinary.close()
+
+  // The second boss of wave 4 on map 11 falls on the board after a reload.
+  const second = beforeBossKill(10, 2)
   const later = await open(second, 960, 600, false, true)
   await later.evaluate(() => {
     document.querySelector('.pause .primary').click()
@@ -545,14 +561,49 @@ async function checkProgress() {
   await click(p, '#lordBook')
   await click(p, '#rankTab')
   const rows = p.locator('[data-ranked]')
-  assert.equal(await rows.count(), 40)
+  assert.equal(await rows.count(), 80)
   assert.equal(await rows.first().getAttribute('data-ranked'), '19')
   assert.ok((await rows.first().textContent()).includes((final.lordBest / 60).toFixed(2)))
   await cap(p, 'lord-ranking')
+  await click(p, '[data-filter="pending"]')
+  assert.equal(await rows.count(), 79)
+  await click(p, '[data-filter="won"]')
+  assert.equal(await rows.count(), 1)
   await rows.first().click()
   assert.match(await p.textContent('#lordDetail'), /Пожиратель звёзд/)
   await p.close()
   console.log('PASS · lock, specialization, replay, stats, unlock, next level, final battle and reload')
+}
+// Optional full visual pass. Keep the 80 screenshots outside the build.
+async function checkRoster() {
+  const p = await open(atEnd(4), 568, 320, false, true)
+  await p.evaluate(() => { const time = performance.now(); performance.now = () => time })
+  const tap = selector => p.locator(selector).evaluate(b => b.click())
+  mkdirSync('test-results/lords', { recursive: true })
+  for (const r of rivals) {
+    await tap('.pause [data-action="2"]')
+    await tap('#lordBook')
+    await tap(`[data-region="${Math.floor((r.map - 1) / 20)}"]`)
+    await tap(`[data-lord="${r.index}"]`)
+    await tap('.lords .primary')
+    await tap('#launch')
+    await p.evaluate(() => window.step(250))
+    assert.equal(await p.textContent('#introTitle strong'), r.name)
+    await tap('#skipIntro')
+    await p.evaluate(() => {
+      for (let i = 0; i < 16; i++) window.step(250)
+    })
+    assert.equal(await p.getAttribute('#duel', 'data-rival'), r.id)
+    assert.ok(await p.isVisible('#duel'))
+    const resources = await p.locator('#resources').boundingBox()
+    const ward = await p.locator('#ward').boundingBox()
+    assert.ok(resources.y + resources.height < ward.y && ward.x + ward.width <= 568, r.id)
+    await cap(p, 'lords/' + r.id)
+    await tap('#hint button')
+    assert.deepEqual(errors, [])
+  }
+  await p.close()
+  console.log('PASS ·', rivals.length, 'lord entrances, attacks and ward positions')
 }
 async function checkLord() {
   let first
@@ -579,7 +630,10 @@ async function checkLord() {
   await tap('#pause')
   await tap('.pause [data-action="2"]')
   await tap('#lordBook')
-  assert.equal(await p.locator('[data-lord]').count(), 40)
+  assert.equal(await p.locator('[data-lord]').count(), 80)
+  assert.equal(await p.locator('[data-lord]:visible').count(), 16)
+  await tap('[data-region="4"]')
+  assert.ok(await p.isVisible('[data-lord="79"]'))
   await tap('[data-lord="19"]')
   assert.match(await p.textContent('#lordDetail'), /Пожиратель звёзд/)
   await tap('.lords .primary')
@@ -640,7 +694,8 @@ async function pictures() {
   }
 }
 try {
-  if (manual) await pictures()
+  if (process.argv.includes('--all-lords')) await checkRoster()
+  else if (manual) await pictures()
   else {
     await checkIntro()
     await checkBoss()

@@ -168,7 +168,9 @@ export function restore(data, emit = () => {}) {
     game.leaderSlot = game.wave === level.waves ? roster.indexOf('boss') : -1
     game.rivalSlot = game.rival ? game.leaderSlot : -1
     if (data.leader != null) {
-      check(!game.rival && game.leaderSlot >= 0 && spawned > game.leaderSlot)
+      // A save from before the expansion may already contain the
+      // ordinary leader on one of the newly assigned maps.
+      check((!game.rival || game.rival.power) && !data.duel && !data.trophy && game.leaderSlot >= 0 && spawned > game.leaderSlot)
       integer(data.leader, 0, data.enemies.length - 1)
     }
     const duel = data.duel
@@ -229,6 +231,9 @@ export function restore(data, emit = () => {}) {
       const castInterval = duel.interval ?? 570
       check(castInterval === d.interval || castInterval === 570)
       d.interval = castInterval
+      const limit = { scarab: 60, chisel: 1, ore: 5, gear: 2, flint: 10, rift: 1 }[game.rival.id] ?? 0
+      d.charge = number(duel.charge ?? 0, 0, duel.active ? limit : 0)
+      check(game.rival.id === 'ore' || Number.isInteger(d.charge))
       d.facets = integer(duel.facets ?? 0, 0, game.rival.id === 'wax' ? 3 : 0)
       d.boost = integer(duel.boost ?? 0, 0, game.rival.id === 'comet' ? 300 : game.rival.id === 'relay' ? 6 : 0)
       d.next = integer(duel.next, d.age + 1, d.age + castInterval)

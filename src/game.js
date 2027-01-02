@@ -1,5 +1,5 @@
 import { tr } from './locale.js'
-import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist, canopy, fury } from './rivals.js'
+import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist, canopy, fury, furyThreshold, mirrorTarget } from './rivals.js'
 import { flights, isNew, newStats, newMods, rankFor, resolveMagic } from './roster.js'
 import { forecast, outage, reinforcements } from './weather.js'
 import { goldPrice } from './holiday.js'
@@ -400,6 +400,8 @@ export class Game {
     if (!spell && this.traits.has('armor') && (e.type === 'guard' || e.type === 'boss')) damage *= 0.77
     if (!spell && this.weather?.code === 'a') damage *= 0.75
     if (e.mark > 0) damage *= 1 + e.expose
+    const power = this.duel?.active && this.rival.power
+    if (!spell && power?.damage) damage = power.damage(this.duel, e, damage, this)
     if (e === this.duel?.enemy) damage = resist(this, damage, spell)
     else if (canopy(this, e)) damage *= .5
     e.hp -= damage
@@ -409,7 +411,7 @@ export class Game {
         this.duelTime = Math.max(1, this.duel.age)
         this.duel = null
         this.trophy = true
-      }
+      } else power?.loss?.(this.duel, this)
       this.gold += e.gold
       this.kills++
       this.emit('kill', e)
@@ -445,6 +447,7 @@ export class Game {
   }
   impact(shot) {
     const { target, type, damage, mod = 0 } = shot
+    if (type === 'meteor' && this.duel?.active) this.rival.power?.meteor?.(this.duel)
     if (isNew(type)) {
       resolveMagic(this, shot)
     } else if (type === 'salute') {
@@ -481,8 +484,10 @@ export class Game {
     const range = (this.weather?.code === 'f' ? t.range * 0.8 : t.range) * sight(this, t)
     const { type, mod, damage } = t
     const power = this.duel?.active && this.rival.id
+    const rule = power && this.rival.power
     for (const e of this.enemies) {
       if (e.hp <= 0 || !inRange(e, t, range)) continue
+      if (rule?.hidden?.(this.duel,e,t)) continue
       if (power === 'burrow' && e === this.duel.enemy) continue
       if (power === 'hush' && inRange(e, t, 2)) continue
       if (power === 'taunt' && e === this.duel.enemy) {
@@ -498,6 +503,7 @@ export class Game {
       if (type === 'lotus') score += 150 * (Number(e.mark > 0) + Number(e.poison > 0) + Number(e.slow > 0))
       if (type === 'venom' && e.poison > 0) score -= 150
       if (type === 'rune' && e.mark > 0) score -= 150
+      if (rule?.priority) score = rule.priority(this.duel,e)
       if (score > best) {
         target = e
         best = score
@@ -567,10 +573,11 @@ export class Game {
         }
       this.hurt(target, damage)
     } else this.shots.push(s)
+    if (this.duel?.active) rule?.fired?.(this.duel,t)
     this.emit('fire', s)
   }
   raging(enemy) {
-    return this.leader === enemy && !this.drill && enemy.hp < enemy.max * .2 && enemy.slow <= 0
+    return this.leader === enemy && !this.drill && enemy.hp < enemy.max * furyThreshold(this.level.index) / 100 && enemy.slow <= 0
   }
   update(dt) {
     if (this.phase !== 'wave') return
@@ -588,6 +595,9 @@ export class Game {
           ? (0.78 - 0.014 * this.wave - 0.0014 * this.level.index) / (this.traits.has('swarm') ? 1.2 : 1)
           : Math.max(0.47, 1.08 - this.wave * 0.048 - this.level.index * 0.034)
     }
+    // Pick a single partner before movement so the pair cannot switch
+    // mid-step and the rest of the wave need no further nearest searches.
+    const partner = power === 'binary' ? mirrorTarget(this) ?? null : null
     for (const e of this.enemies) {
       if (e.hp <= 0) continue
       if (e.poison > 0) {
@@ -604,7 +614,7 @@ export class Game {
       if (code === 'r') e.hp = Math.min(e.max, e.hp + e.max * dt * 0.02)
       const raging = this.raging(e)
       e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1) *
-        pace(this, e) * (raging ? 1 + fury(this.level.index) : 1)
+        pace(this, e, partner) * (raging ? 1 + fury(this.level.index) : 1)
       ;[e.x, e.z] = this.road.at(e.d)
       if (e.d >= this.road.len - 0.55) {
         e.hp = 0
@@ -620,7 +630,7 @@ export class Game {
     }
     this.shots = this.shots.filter((s) => {
       if (power === 'gravity' && s.type !== 'meteor' && this.duel) return true
-      s.time -= dt
+      s.time -= dt * (this.duel?.active && s.type !== 'meteor' ? this.rival.power?.flight ?? 1 : 1)
       if (s.time > 0) return true
       this.impact(s)
       return false

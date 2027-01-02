@@ -58,12 +58,13 @@ function shatter(model, origin) {
   const vertices = new T.Float32BufferAttribute(positions, 3).setUsage(T.DynamicDrawUsage)
   geo.setAttribute('position', vertices)
   geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide, flatShading: true })
   const debris = new T.Mesh(geo, material)
   debris.position.copy(origin)
   debris.frustumCulled = false
   const { shadow } = model.userData
   const shadows = new T.InstancedMesh(shadow.geometry, shadow.material, pieces.length)
+  shadows.instanceMatrix.setUsage(T.DynamicDrawUsage)
   shadows.frustumCulled = false
   debris.add(shadows)
   model.parent.add(debris)
@@ -90,7 +91,6 @@ function shatter(model, origin) {
       }
       vertices.needsUpdate = true
       shadows.instanceMatrix.needsUpdate = true
-      geo.computeVertexNormals()
     },
     dispose() {
       debris.removeFromParent()

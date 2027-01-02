@@ -16,7 +16,7 @@
 .campaign .bookfoot { display:flex; justify-content:center; flex-wrap:wrap; gap:.6rem; }
 #modal #lordTraining { width:100%; margin:0 0 10px; }
 #modal .dialog.lords { width:min(94vw, 615px); }
-.lordGrid { display:grid; grid-template-columns:repeat(10,1fr); gap:5px; margin:4px; }
+.lordGrid { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin:10px 3px; }
 .lordGrid button {
   display:flex; align-items:center; justify-content:center; padding:6px 0; gap:3px; border-radius:10px;
   font:clamp(12px,2.4vw,16px) 'Russo One', sans-serif;
@@ -112,7 +112,7 @@
   background:#101a2d;
   border-radius:12px;
   padding:4px;
-  margin-bottom:12px;
+  margin-bottom:8px;
 }
 .lordTabs button {
   display:flex; flex:1; justify-content:center; align-items:center;
@@ -140,7 +140,7 @@
 .lordRules { margin-top:9px; font-size:max(13px,1rem); }
 .lordRules summary { color:#bcd3ec; cursor:pointer; padding:4px 0; }
 @media (min-height:500px) {
-  #modal .lordActions { position:sticky; bottom:0; background:var(--surface); padding-bottom:5px; }
+  #modal .lordActions { position:sticky; bottom:0; background:var(--surface); padding-bottom:5px; box-shadow:0 10px 0 var(--surface); }
 }
 @media (max-width:400px) {
   #modal .lordActions .button { padding-inline:4px; font-size:13px; gap:4px; }
@@ -152,9 +152,27 @@
 }
 @media (max-width:550px) {
   .lordGrid { grid-template-columns:repeat(8,1fr); gap:5px; }
-  .lordGrid button { flex-direction:column; gap:0; padding:3px 0; }
+  .lordGrid button { flex-direction:column; gap:0; padding:3px 0; min-height:46px; }
   .lordGrid .sigil { width:1.8em; height:1.8em; }
   .lordTabs button { gap:3px; }
   .lordRow { grid-template-columns:1.6em 2.8em minmax(0,1fr) 3.6em 5.2em; }
   .lordRow .sigil { width:2.1em; height:2.1em; }
+}
+
+.lordGrid button[hidden] { display:none; }
+.lordFilter { display:flex; gap:5px; }
+.lordFilter button {
+  flex:1; min-height:36px; border:1px solid #809bc14d; border-radius:9px;
+  color:#c4d6eb; font:800 clamp(12px,1rem,16px) Nunito,sans-serif;
+  background:#132138; padding:3px 1px; white-space:nowrap;
+}
+.lordFilter button[aria-pressed="true"] { color:#142133; background:#ffdb8d; border-color:#ffecc3; }
+.lordFilter button:hover { border-color:#ffdb8d; }
+.lordFilter button b { font-family:'Russo One',sans-serif; font-weight:400; margin-left:3px; }
+.lordFilter.regions button { font-variant-numeric:tabular-nums; }
+@media (max-width:380px) {
+  .lordFilter { gap:3px; }
+  .lordFilter button { font-size:11.5px; }
+  .lordFilter:not(.regions) button { flex:auto; }
+  .lordFilter button b { margin-left:0; }
 }

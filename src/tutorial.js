@@ -215,9 +215,10 @@ export function newRivalPractice(emit = () => {}, rival) {
   // Allow enough health to survive that tower until the guided interruption.
   game.drill = { health: rival.id === 'void' ? 900 : 420 }
   game.level = { ...game.level, name: rival.name }
-  game.build(0, rival.id === 'spores' ? 'venom' : 'archer', true)
+  game.build(0, rival.id === 'spores' ? 'venom' : rival.id === 'glacier' ? 'frost' : 'archer', true)
   game.build(3, 'cannon', true)
   game.build(4, 'archer', true)
+  if (rival.id === 'cave') game.build(6, 'archer', true)
   const archer = rival.id === 'void' ? game.towers[2] : game.towers.at(-1)
   game.gold = 500
   game.upgrade(archer)

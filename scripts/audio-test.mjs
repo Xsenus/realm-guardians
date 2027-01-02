@@ -3,6 +3,7 @@ import { launchBrowser } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { rivals } from '../src/rivals.js'
 import { types } from '../src/game.js'
 
 const browser = await launchBrowser()
@@ -17,7 +18,7 @@ try {
     return route.fulfill({contentType: 'text/javascript', body: modules.get(pathname)})
   })
   await p.goto('https://score.test/')
-  const result = await p.evaluate(async (types) => {
+  const result = await p.evaluate(async ({types, lordCount}) => {
     const sampleRate = 44100
     let timeline,
       now = 0
@@ -58,19 +59,27 @@ try {
         a.scoreFrame(g, '')
       }
     })
-    const lords = await samples('lords', 121, 70, 80, a => {
-      a.sound('click')
-      for (let index = 0; index < 40; index++) {
-        const rival = { index }
-        for (let i = 0; i < 90; i++) {
-          oscillators = 0
-          now = index * 3 + i / 30
-          a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
-          if (i === 30) a.sound('rivalWarn', rival)
-          if (i === 60) a.sound(index % 2 ? 'ward' : 'rivalStrike', rival)
+    // Limit the number of scheduled oscillators in each offline context.
+    // Sample every change of score and both cues without a growing graph.
+    const lords = []
+    for (let start = 0; start < lordCount; start += 8) {
+      const count = Math.min(8, lordCount - start)
+      const block = await samples('lords' + start, count * 3 + 1, 70, 80, a => {
+        a.sound('click')
+        for (let offset = 0; offset < count; offset++) {
+          const rival = { index: start + offset }
+          for (let i = 0; i < 90; i++) {
+            oscillators = 0
+            now = offset * 3 + i / 30
+            a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
+            if (i === 30) a.sound('rivalWarn', rival)
+            if (i === 60) a.sound('rivalStrike', rival)
+          }
         }
-      }
-    })
+      })
+      for (let i = 0; i < count * 3; i++)
+        lords.push(block.subarray(i * sampleRate, (i + 1) * sampleRate).reduce((max,x) => Math.max(max, Math.abs(x)), 0))
+    }
     const shots = await samples('shots', types.length * 2 + 2, 0, 80, (a) => {
       types.forEach((type, i) => {
         oscillators = 0
@@ -156,7 +165,7 @@ try {
     for (let i = 0; i < packed.length; i += 8192)
       bytes += String.fromCharCode(...packed.subarray(i, i + 8192))
     return {
-      lords: Array.from({ length: 120 }, (_, i) => section(lords, i, 1)),
+      lords,
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
       boss: [section(boss, 0, .8), section(boss, 1.46, .65), section(fall, 0, .75), section(fall, 1.28, .65)],
@@ -167,7 +176,8 @@ try {
       interruption: [section(interrupted,0,.04),section(interrupted,.041,.95),section(interrupted,1,.5)],
       audio: btoa(bytes),
     }
-  }, types)
+  }, {types, lordCount: rivals.length})
+  assert.equal(result.lords.length, rivals.length * 3)
   assert.equal(result.silence, 0)
   const [before,during,after] = result.interruption
   console.log('Audio interruption peaks',before,during,after)
@@ -205,7 +215,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 40 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 80 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

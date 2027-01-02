@@ -30,7 +30,7 @@ export function mergeRecords(a, b) {
     // A legacy seal proves at least one victory, but tells us nothing
     // about the duration of that duel. Never infer it from whole-map time.
     const sealed = [a, b].map(s => s?.[i]).filter(entry => entry?.sigil === 1)
-    if ((i % 5 === 2 || i % 5 === 4) && sealed.length) {
+    if (i % 5 !== 0 && sealed.length) {
       r.sigil = 1
       const valid = n => Number.isSafeInteger(n) && n > 0 && n < 1e9
       r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))

@@ -1,3 +1,4 @@
+import { orders, closest } from './orders.js'
 import { tr } from './locale.js'
 
 // The accent and metal colours are shared by the model,
@@ -126,8 +127,13 @@ const roster = [
     tr('Разгоняется в течение 5 с. Лёд сбрасывает разгон.', 'Accelerates for 5s. Frost resets the acceleration.'),
     tr('Цепочка ледяных башен остановит набор скорости.', 'Use a line of frost towers to cancel the speed build-up.')],
 ]
-export const rivals = roster.map(([id, color, metal, duration, name, skill, effect, tip], index) =>
-  ({ id, color, metal, duration, name, skill, effect, tip, index, map: index % 20 * 5 + (index < 20 ? 5 : 3) }))
+function mapFor(index) {
+  if (index < 40) return index % 20 * 5 + (index < 20 ? 5 : 3)
+  return Math.floor((index - 40) / 2) * 5 + (index % 2 ? 4 : 2)
+}
+export const rivals = [...roster, ...orders].map(([id, color, metal, duration, name, skill, effect, tip, power], index) =>
+  ({ id, color, metal, duration, name, skill, effect, tip, power, index, map: mapFor(index) }))
+export const furyThreshold = index => 20 + Math.floor(index / 5)
 const byMap = new Map(rivals.map(r => [r.map - 1, r]))
 export const rivalAt = index => byMap.get(index) ?? null
 export const fury = index => (index + 1) / 500
@@ -137,7 +143,7 @@ export const firstCast = 24
 export const bounty = 75
 export function encounter(enemy) {
   enemy.gold += bounty
-  return { enemy, age: 0, next: firstCast, interval: cadence(enemy.rival.map - 1), facets: 0, boost: 0, warning: 0, active: 0, targets: [], casts: 0,
+  return { enemy, age: 0, next: firstCast, interval: cadence(enemy.rival.map - 1), charge: 0, facets: 0, boost: 0, warning: 0, active: 0, targets: [], casts: 0,
     blocked: 0, shield: 0, stash: 0, x: enemy.x, z: enemy.z }
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -154,6 +160,10 @@ function aim(game, d) {
   const target = ['roots', 'venom'].includes(id) ? towers[0] ?? d.enemy : d.enemy
   d.x = target.x
   d.z = target.z
+  if (game.rival.power) {
+    d.targets = game.rival.power.targets?.(towers).map(t => t.id) ?? []
+    return
+  }
   const popular = id === 'echo' && mostCommon(towers)
   const area = {
     echo: t => t.type === popular,
@@ -175,6 +185,7 @@ function strike(game, d) {
   const boss = d.enemy
   d.active = game.rival.duration
   const id = game.rival.id
+  game.rival.power?.strike?.(game,d)
   if (id === 'surf') for (const e of game.enemies) if (escort(d, e)) {
     e.d += Math.max(0, Math.min(1.5, game.road.len - 2 - e.d))
     ;[e.x, e.z] = game.road.at(e.d)
@@ -220,7 +231,8 @@ function strike(game, d) {
 export function tickDuel(game) {
   const d = game.duel
   d.age++
-  if (d.active && !--d.active) d.shield = d.facets = d.boost = 0
+  if (d.active && !--d.active) d.charge = d.shield = d.facets = d.boost = 0
+  if (d.active) game.rival.power?.tick?.(game,d)
   if (d.active && game.rival.id === 'comet') d.boost = d.enemy.slow > 0 ? 0 : d.boost + 1
   if (d.active && game.rival.id === 'relay') {
     d.boost = 0
@@ -252,6 +264,7 @@ export function towerRate(game, t) {
   const i = d.targets.indexOf(t.id)
   if (i < 0) return 1
   const elapsed = game.rival.duration - d.active
+  if (game.rival.power?.rate) return game.rival.power.rate(d, i, elapsed, t, game)
   switch (game.rival.id) {
     case 'time': return 0.5
     case 'venom': return 0.6
@@ -263,11 +276,13 @@ export function towerRate(game, t) {
 }
 export function sight(game, t) {
   if (!game.duel?.active || !game.duel.targets.includes(t.id)) return 1
+  if (game.rival.power?.sight) return game.rival.power.sight(game.duel)
   return game.rival.id === 'mist' ? 2 / 3 : game.rival.id === 'venom' ? 0.72 : 1
 }
-export function pace(game, e) {
+export function pace(game, e, partner) {
   const d = game.duel
   if (!d?.active) return 1
+  if (game.rival.power?.speed) return game.rival.power.speed(d, e, game, partner)
   if (d.enemy === e && game.rival.id === 'comet') return 1 + d.boost / 200
   if (d.enemy === e && game.rival.id === 'relay') return 1 + d.boost / 10
   if (game.rival.id === 'rush' && d.enemy === e) return 2
@@ -277,18 +292,7 @@ export function pace(game, e) {
 export function canopy(game, e) {
   return game.duel?.active && game.rival.id === 'canopy' && escort(game.duel, e)
 }
-export function mirrorTarget(game) {
-  const d = game.duel
-  let nearest, range = Infinity
-  for (const e of game.enemies) if (escort(d, e)) {
-    const gap = distance(e, d.enemy)
-    if (gap < range) {
-      nearest = e
-      range = gap
-    }
-  }
-  return nearest
-}
+export const mirrorTarget = game => closest(game, game.duel)
 export const invulnerableBeat = game => Math.floor((game.rival.duration - game.duel.active) / 60) % 2 === 0
 export function resist(game, damage, spell) {
   const d = game.duel
