@@ -344,6 +344,16 @@ export function sound(key) {
       rush(t, 980, 150, 0.31, 0.14)
       tone(t, 105, 0.285, 0.1, 45, 'sine')
       break
+    case 'bossFall':
+      rush(t, 1420, 94, 1.14, .21, .09)
+      tone(t, 158, 1.06, .16, 36, 'triangle', .025)
+      break
+    case 'bossShatter':
+      tone(t, 124, .78, .29, 34, 'sine')
+      rush(t, 880, 92, .63, .34)
+      for (const delay of [.02, .06, .09, .16, .22, .34, .41])
+        rush(t + delay, random(2300, 5900), 620, .19, .13)
+      break
     case 'bossLanding':
       tone(t, 145, .64, .21, 39, 'triangle')
       rush(t, 620, 90, .69, .28)

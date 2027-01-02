@@ -3,6 +3,7 @@ import { collapseEffects } from './collapse.js'
 import { victoryEffects } from './victory.js'
 import { introEffects } from './intro.js'
 import { bossEffects } from './boss.js'
+import { fallEffects } from './boss-fall.js'
 import { outage } from './weather.js'
 import { castFx, impactFx, projectile, contact } from './magic.js'
 // Screen-space effects use projected world coordinates so impacts follow their targets.
@@ -199,6 +200,11 @@ export class Effects {
       s = view.px,
       t = view.time
     c.clearRect(0, 0, innerWidth, innerHeight)
+    if (view.intro?.fall) {
+      // Let the lethal spell or projectile finish as the camera moves in.
+      this.animate(dt, s)
+      return fallEffects(this)
+    }
     if (view.intro?.boss) return bossEffects(this)
     if (view.intro) return introEffects(this, view.intro.pose)
     const { chosen, aim } = view.input

@@ -14,7 +14,7 @@ import './polish.css'
 import { lesson, newPractice, practiceLesson, soloObjective, soloFeedback, defeatTip } from './tutorial.js'
 import { collapseDuration } from './collapse.js'
 import { victoryDuration, victorySounds } from './victory.js'
-import { bossIdentity } from './boss.js'
+import { bossAlreadyGone, bossIdentity } from './boss.js'
 import './tutorial.css'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
@@ -146,6 +146,8 @@ const hud = $('#hud'),
 let training = false, tutorialKey, tutorialPreference, prompt, guided, practice
 let pendingIntro = null
 let pendingBoss = null
+let pendingFall = null
+const shownFalls = new WeakSet()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const inLesson = () => practice && !practice.solo
 let game,
@@ -375,6 +377,7 @@ function canGuideBattle() {
 function prepareLevel(index, saved = null, replay = false) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
+  if (saved && bossAlreadyGone(saved)) shownFalls.add(game)
   game.sale = seasonal
   const eligible = canGuideBattle()
   if (replay) rememberTutorial('replay')
@@ -423,22 +426,36 @@ function announceBoss(enemy) {
   persist()
   startIntro(enemy, name)
 }
-function startIntro(boss, name) {
+function announceFall(fall) {
+  const { boss } = fall
+  if (mode || (shownFalls.has(game) && game.phase !== 'won')) {
+    view.fx.pop(boss, '+' + boss.gold, '#ffdf63')
+    return
+  }
+  shownFalls.add(game)
+  sum = 0
+  if (game.phase === 'wave') persist()
+  startIntro(boss, tr('Вожак повержен', 'Boss defeated'), fall)
+  sound('bossFall')
+}
+function startIntro(boss, name, fall = null) {
   mode = 'intro'
   platform.gameplay(false)
   tip.hidden = true
   $('#toast').hidden = true
   hud.inert = true
   hud.hidden = true
-  intro.classList.toggle('bossEntrance', !!boss)
+  intro.classList.toggle('bossEntrance', !!boss && !fall)
+  intro.classList.toggle('bossDefeat', !!fall)
   intro.hidden = false
   $('#introTitle small').textContent = boss ? tr('Вожак', 'Boss') : $('#level small').textContent
+  if (fall) $('#introTitle small').innerHTML = coin + '+' + boss.gold
   $('#introTitle strong').textContent = name
   introBar.style.transform = 'scaleX(0)'
   intro.style.setProperty('--veil', boss ? 0 : 1)
   intro.style.setProperty('--title', boss ? 0 : 1)
   skipIntro.focus({ preventScroll: true })
-  view.startIntro(boss)
+  view.startIntro(boss, fall)
   if (!boss) {
     if (navigator.userActivation?.hasBeenActive) sound('rift')
     last = performance.now()
@@ -446,19 +463,25 @@ function startIntro(boss, name) {
 }
 function finishIntro(skipped) {
   if (mode !== 'intro') return
-  const boss = view.intro.boss
+  const { boss, fall } = view.intro
   view.resetCamera()
-  view.draw(0)
   intro.hidden = true
   mode = ''
   hud.hidden = false
+  last = performance.now()
+  if (fall && game.phase === 'won') {
+    beginEnding()
+    view.draw(0)
+    return
+  }
+  view.draw(0)
   hud.inert = false
   if (!skipped && !boss) hud.classList.add('arriving')
   positionRing()
   if (focus) info(true)
   if (!boss) levelNotice()
+  if (fall && game.phase === 'ready') waveNotice()
   canvas.focus({ preventScroll: true })
-  last = performance.now()
 }
 skipIntro.onclick = () => finishIntro(true)
 reducedMotion.addEventListener('change', () => {
@@ -650,6 +673,9 @@ function progress() {
   updateText(waveProgress, label)
   waveBar.style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
 }
+function waveNotice() {
+  toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
+}
 function onEvent(key, o) {
   // Queue the save after the action has fully updated projectiles and enemies.
   if (!practice && ['build', 'upgrade', 'sell', 'start', 'spell', 'wave'].includes(key))
@@ -659,9 +685,13 @@ function onEvent(key, o) {
     sound('boss')
   } else if (key === 'impact') sound(o.type + 'Impact')
   else if (key === 'fire') sound(o.type)
-  else if (key !== 'impact' && key !== 'spawn' && key !== 'hit') sound(key)
+  else if (key !== 'win' && key !== 'spawn' && key !== 'hit') sound(key)
   if (['build', 'upgrade', 'sell'].includes(key)) view.place(o, key === 'sell')
-  view.event(key, o)
+  const fall = view.event(key, o, !reducedMotion.matches)
+  if (fall) {
+    if (!pendingFall) pendingFall = fall
+    else view.fx.pop(o, '+' + o.gold, '#ffdf63')
+  }
   if (inLesson() && key === 'spawn') syncHint()
   if (practice?.solo && key === 'leak' && o.type === 'boss') practice.bossEscaped = true
   if (key === 'leak' && !game.lives) game.breach = { type: o.type, tip: defeatTip(game, o.type) }
@@ -676,7 +706,7 @@ function onEvent(key, o) {
       updateMarket()
     }
     if (chosen === 'meteor') clear()
-    toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
+    if (!pendingFall || shownFalls.has(game)) waveNotice()
   }
   if (key === 'win' || key === 'lose') finish()
 }
@@ -1590,6 +1620,11 @@ function finish() {
     // Commit the result before the first frame of the ending, even on pagehide.
     persist(true)
   }
+  // The result is already durable. Only the celebration waits for the fall.
+  if (game.phase !== 'won' || !pendingFall) beginEnding()
+}
+function beginEnding() {
+  if (game.phase === 'won') sound('win')
   if (reducedMotion.matches) return showResult()
   mode = 'ending'
   hud.inert = true
@@ -1861,9 +1896,9 @@ function loop(now) {
   if (mode === 'intro') {
     const previous = view.intro.pose
     view.draw(dt)
-    const { age, duration, pose, boss } = view.intro
+    const { age, duration, pose, boss, fall } = view.intro
     if (boss) {
-      if (!previous?.impact && pose.impact > 0) sound('bossLanding')
+      if (!previous?.impact && pose.impact > 0) sound(fall ? 'bossShatter' : 'bossLanding')
       intro.style.setProperty('--title', pose.title)
     } else if ((!previous || previous.arrival < 0) && pose.arrival >= 0 && navigator.userActivation?.hasBeenActive) sound('arrival')
     introBar.style.transform = `scaleX(${Math.min(1, age / duration)})`
@@ -1889,6 +1924,10 @@ function loop(now) {
     if (game.phase === 'ready') game.countdown()
     else game.update(1 / 60)
     sum -= 1 / 60
+    if (pendingFall) {
+      announceFall(pendingFall)
+      pendingFall = null
+    }
     if (pendingBoss) {
       if (!mode && game.phase === 'wave' && pendingBoss.hp > 0) announceBoss(pendingBoss)
       pendingBoss = null

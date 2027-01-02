@@ -212,10 +212,10 @@
 }
 #introTitle small::after { transform:scaleX(-1); }
 #introTitle strong { font-weight:400; }
-#intro.bossEntrance::before {
+#intro:is(.bossEntrance,.bossDefeat)::before {
   background:linear-gradient(#130824f2, #240f35a8 17%, transparent 36%, transparent 70%, #190816aa);
 }
-#intro.bossEntrance #introTitle {
+#intro:is(.bossEntrance,.bossDefeat) #introTitle {
   top:max(6vh, env(safe-area-inset-top), var(--vk-top, 0px));
   font-size:clamp(18px,min(6.2vw,6.1vh),54px);
   text-wrap:balance;
@@ -225,6 +225,12 @@
   text-shadow:0 3px 0 #431025,0 0 .58em #ff603583;
 }
 #intro.bossEntrance #introTitle small { color:#ff9553; }
+#intro.bossDefeat #introTitle small {
+  gap:.35em;
+  letter-spacing:.03em;
+  font-size:.58em;
+}
+#intro.bossDefeat #introTitle small svg { width:1.28em; height:1.28em; }
 #skipIntro {
   display:flex;
   align-items:center;

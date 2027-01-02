@@ -208,6 +208,102 @@ async function checkBoss() {
   await reduced.close()
   console.log('PASS · boss reveal at 3×, frozen battle, rotation, skip, resume, full scene and name-only alerts')
 }
+function beforeBossKill(index, nth = 1) {
+  let frame, battle, kills = 0
+  run(index, plans[index], true, null, game => {
+    game.emit = (key, unit) => {
+      if (key === 'kill' && unit.type === 'boss' && ++kills === nth) frame = game.frames
+    }
+  })
+  run(index, plans[index], true, null, game => {
+    if (game.frames === frame - 3) battle = snapshot(game)
+  })
+  assert.ok(restore(battle))
+  return battle
+}
+async function checkBossFall() {
+  const first = beforeBossKill(0)
+  const p = await open(first, 960, 600, false, true)
+  await p.evaluate(() => {
+    document.querySelector('.pause .primary').click()
+    document.querySelector('#speed').click()
+    document.querySelector('#speed').click()
+    window.step(250)
+  })
+  assert.ok(await p.isVisible('#intro.bossDefeat #skipIntro'))
+  assert.ok(await p.isHidden('#hud'))
+  const after = await stored(p, 'realm-battle-v1')
+  const expected = restore(first)
+  for (let i = 0; i < 3; i++) expected.update(1 / 60)
+  assert.deepEqual(after, snapshot(expected))
+  assert.equal(after.gold, first.gold + 50)
+  assert.equal(after.kills, first.kills + 1)
+  const initial = await camera(p)
+  await p.evaluate(() => {
+    for (let i = 0; i < 4; i++) window.step(250)
+  })
+  assert.notEqual(await camera(p), initial)
+  await cap(p, 'boss-topple')
+  await resizeFrame(p, 390, 844)
+  await p.evaluate(() => {
+    for (let i = 0; i < 3; i++) window.step(250)
+    window.dispatchEvent(new Event('blur'))
+    window.step(250)
+    window.dispatchEvent(new Event('focus'))
+  })
+  assert.equal(await p.textContent('#introTitle strong'), 'Вожак повержен')
+  assert.equal(await p.textContent('#introTitle small'), '+50')
+  assert.equal(await p.locator('#introTitle').evaluate(el => getComputedStyle(el).opacity), '1')
+  assert.deepEqual(await stored(p, 'realm-battle-v1'), after)
+  await cap(p, 'boss-debris')
+  await click(p, '#skipIntro')
+  assert.equal(await camera(p), '')
+  assert.equal(await p.textContent('#speed'), '3×')
+  assert.ok(await p.locator('#hud').evaluate(hud => !hud.inert && !hud.hidden))
+  await p.reload()
+  await p.waitForSelector('#boot', { state: 'detached' })
+  await p.evaluate(() => {
+    document.querySelector('.pause .primary').click()
+    window.step(100)
+  })
+  assert.ok(await p.isHidden('#intro'))
+  assert.equal(await p.textContent('#gold'), String(after.gold))
+  await p.close()
+
+  const wave = beforeBossKill(1)
+  const next = await open(wave, 390, 844, false, true)
+  await next.evaluate(() => {
+    document.querySelector('.pause .primary').click()
+    window.step(100)
+  })
+  assert.ok(await next.isVisible('#intro.bossDefeat'))
+  const ready = await stored(next, 'realm-battle-v1')
+  assert.equal(ready.phase, 'ready')
+  assert.equal(ready.gold, wave.gold + 50 + 45)
+  assert.equal(ready.intermission, 420)
+  await next.keyboard.press('Escape')
+  assert.ok(await next.isVisible('#launch'))
+  assert.match(await next.textContent('#toast'), /45 монет/)
+  assert.equal(await camera(next), '')
+  await next.close()
+
+  // The second boss of wave 4 on map 17 falls on the board after a reload.
+  const second = beforeBossKill(16, 2)
+  const later = await open(second, 960, 600, false, true)
+  await later.evaluate(() => {
+    document.querySelector('.pause .primary').click()
+    window.step(100)
+  })
+  assert.ok(await later.isHidden('#intro'))
+  assert.ok(await later.isVisible('#launch'))
+  assert.equal(await later.textContent('#gold'), String(second.gold + 95))
+  await later.evaluate(() => {
+    for (let i = 0; i < 6; i++) window.step(200)
+  })
+  assert.equal(await camera(later), '')
+  await later.close()
+  console.log('PASS · boss deaths during battle and at wave end, one reward, paused timers, skip, rotation and reload')
+}
 async function checkCelebration() {
   const p = await open({ ...atEnd(0), lives: 10 }, 960, 600, false, true)
   await p.evaluate(() => {
@@ -219,6 +315,12 @@ async function checkCelebration() {
   assert.equal((await stored(p, 'realm-stars'))[0], 2)
   assert.equal(await stored(p, 'realm-battle-v1'), null)
   assert.equal((await stored(p, 'realm-records'))[0].wins, 1)
+  assert.ok(await p.isVisible('#intro.bossDefeat'))
+  assert.ok(await p.isHidden('#modal'))
+  await p.evaluate(() => {
+    for (let i = 0; i < 12; i++) window.step(250)
+  })
+  assert.ok(await p.isHidden('#intro'))
   assert.ok(await p.locator('#hud.celebrating').evaluate(hud => hud.inert))
   await p.keyboard.press('Escape')
   await p.keyboard.press('Space')
@@ -482,6 +584,7 @@ try {
   else {
     await checkIntro()
     await checkBoss()
+    await checkBossFall()
     await checkCelebration()
     await checkDefeat()
     await checkProgress()

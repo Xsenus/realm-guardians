@@ -73,6 +73,11 @@ try {
       now = 1.46
       a.sound('bossLanding')
     })
+    const fall = await samples('bossFall', 3, 0, 80, a => {
+      a.sound('bossFall')
+      now = 1.28
+      a.sound('bossShatter')
+    })
     const intro = await samples('intro', 6, 0, 80, a => {
       a.sound('rift')
       now = 4
@@ -87,6 +92,8 @@ try {
       a.sound('collapse')
       a.sound('boss')
       a.sound('bossLanding')
+      a.sound('bossFall')
+      a.sound('bossShatter')
       a.sound('rift')
       a.sound('arrival')
       a.sound('firework')
@@ -135,7 +142,7 @@ try {
     return {
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
-      boss: [section(boss, 0, .8), section(boss, 1.46, .65)],
+      boss: [section(boss, 0, .8), section(boss, 1.46, .65), section(fall, 0, .75), section(fall, 1.28, .65)],
       intro: [section(intro, 0, .9), section(intro, 4, .9)],
       fireworks: [section(fireworks, .65, .35), section(fireworks, 1.72, .35)],
       score: [section(track, 0, 12), section(track, 13, 18), section(track, 32, 8)],
@@ -181,7 +188,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, flyover, boss entrance, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }
