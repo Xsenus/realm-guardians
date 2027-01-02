@@ -135,7 +135,7 @@ test('counterplay changes damage, pulses and healing without affecting meteors',
   damage(flux.g,flux.escort,0)
 })
 
-test('all 64 records and 63 crowns survive a merge, incomplete chains stay locked',()=>{
+test('all 128 records and 127 crowns survive a merge, incomplete chains stay locked',()=>{
   const records = {}
   for(const list of ranks) {
     const r=list.find(r=>r.map===100)
@@ -156,5 +156,5 @@ test('all 64 records and 63 crowns survive a merge, incomplete chains stay locke
   const partial={sigil:1,phoenixWins:1,mageWins:100,mageCrown:1}
   assert.ok(!tierUnlocked(partial,7))
   assert.equal(mergeRecords(copy,{99:partial})[99].mageWins,1)
-  assert.ok(!tierUnlocked(copy[99],64))
+  assert.ok(!tierUnlocked(copy[99],128))
 })

@@ -1,3 +1,4 @@
+import { astralModel, poseAstral } from './astral-models.js'
 import { elementModel, poseElement } from './element-models.js'
 import { eclipseModel, poseEclipse } from './eclipse-models.js'
 import { clanModels, poseClan } from './clan-models.js'
@@ -314,7 +315,8 @@ function sculpt(type, rival, compact = false) {
   const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, (_,i) =>
     (workspace[i] ??= new Part()).begin(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = rival?.tier >= 32 ? elementModel(parts,rival) :
+  const rig = rival?.astral ? astralModel(parts,rival) :
+    rival?.tier >= 32 ? elementModel(parts,rival) :
     rival?.tier >= 16 ? eclipseModel(parts,rival) :
     rival?.tier >= 8 ? clanModels[rival.tier-8](parts,rival) :
     rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
@@ -341,19 +343,25 @@ export function portraitCamera(model) {
   camera.updateMatrixWorld()
   model.rotation.y = -.39
   model.updateMatrixWorld(true)
-  const bounds = new THREE.Box3()
+  // Exact projected extents. Only x and y contribute to the orthographic
+  // fit, and affine transforms never need perspective division.
+  let left=Infinity, right=-Infinity, bottom=Infinity, top=-Infinity
   const view = new THREE.Matrix4()
-  const point = new THREE.Vector3()
-  model.traverse(part => {
-    if (!part.isMesh) return
-    view.multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld)
-    const positions = part.geometry.attributes.position
-    for (let i = 0; i < positions.count; i++)
-      bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(view))
-  })
-  const { x, y } = bounds.getCenter(point)
-  const size = bounds.getSize(point)
-  const radius = Math.max(size.x, size.y) * .53
+  for (const part of model.children) {
+    const m=view.multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld).elements
+    const points=part.geometry.attributes.position.array
+    for(let i=0;i<points.length;i+=3){
+      const x=points[i], y=points[i+1], z=points[i+2]
+      const u=m[0]*x+m[4]*y+m[8]*z+m[12]
+      const v=m[1]*x+m[5]*y+m[9]*z+m[13]
+      left=Math.min(left,u)
+      right=Math.max(right,u)
+      bottom=Math.min(bottom,v)
+      top=Math.max(top,v)
+    }
+  }
+  const x=(left+right)*.5, y=(bottom+top)*.5
+  const radius = Math.max(right-left,top-bottom)*.53
   camera.left = x - radius
   camera.right = x + radius
   camera.top = y + radius
@@ -391,7 +399,24 @@ export function enemy(type, rival) {
   }
   head.position.set(...rig.neck)
   head.rotation.x = rig.tilt
-  rig.height ??= new THREE.Box3().setFromObject(root, true).max.y
+  if (rig.height == null) {
+    // At rest every part except the head is axis aligned. Project just
+    // the vertical coordinate, including the head's initial pitch.
+    root.updateMatrixWorld(true)
+    let top=-Infinity
+    for(const part of root.children){
+      const m=part.matrixWorld.elements, points=part.geometry.attributes.position.array
+      if(m[1]===0 && m[9]===0){
+        let max=-Infinity
+        for(let i=1;i<points.length;i+=3)max=Math.max(max,points[i])
+        top=Math.max(top,m[5]*max+m[13])
+      }else{
+        for(let i=0;i<points.length;i+=3)
+          top=Math.max(top,m[1]*points[i]+m[5]*points[i+1]+m[9]*points[i+2]+m[13])
+      }
+    }
+    rig.height=top
+  }
   root.userData.height = rig.height
   const floating = type === 'mage'
   const offset = Math.random() * Math.PI * 2
@@ -440,7 +465,8 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
-    if (rival?.tier>=32) poseElement(root.children,rig,rival,seconds,phase,bounce,cast)
+    if (rival?.astral) poseAstral(root.children,rig,rival,seconds,phase,bounce,cast)
+    else if (rival?.tier>=32) poseElement(root.children,rig,rival,seconds,phase,bounce,cast)
     else if (rival?.tier>=16) poseEclipse(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     else if (rival?.tier>=8) poseClan(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     else if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)

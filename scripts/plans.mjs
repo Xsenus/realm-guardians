@@ -44,6 +44,7 @@ const eclipse = [
 const elements = Array.from({length:32},(_,i)=>({
   ...eclipse.at(-1), 78:i<17?28:i<28?27:40, 99:i===31?40:21,
 }))
-const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans,...eclipse,...elements]
+const astral = Array.from({length:64},(_,i)=>({...elements.at(-1),99:i<55?17:40}))
+const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans,...eclipse,...elements,...astral]
 export const trialPlans = [plans,legendPlans,...layouts.map(layout =>
   legendPlans.map((style,i) => layout[i+1] ?? style))]

@@ -1,3 +1,4 @@
+import { stasisReady } from './astral.js'
 import { counterReady } from './elements.js'
 import { sight, towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
 import { openingFrames, finaleFrames, plated } from './legends.js'
@@ -498,12 +499,51 @@ function elementStrike(fx,r,s,t,x,y,age){
   }
 }
 
+// A trail connects the moving stars. Each sky follows its own trajectory.
+function astralStrike(fx,r,s,t,x,y,age) {
+  const size=Math.max(9,s*.88)*(.74+.26*sin(PI*age))
+  const path=[]
+  for(let i=0;i<9;i++){
+    const u=i/8, a=tau*(u+age), h=u*2-1
+    let dx,dy
+    switch(r.sky){
+      case 0: dx=h; dy=.65*h-.55+1.4*age; break
+      case 1: dx=h; dy=.42*sin(2*a)+.34*cos(a); break
+      case 2: dx=h*cos(a*2); dy=h*sin(a*2); break
+      case 3: dx=cos(a); dy=.57*sin(a)-.42*dx; break
+      case 4: dx=cos(a); dy=sin(a); dx*=.72+.35*cos(age*tau*3); break
+      case 5: dx=h; dy=.4*sin(a)+(i%2?-.7:.3); break
+      case 6: dx=h; dy=1.6*((u+age*2)%1)-.8; break
+      default: dx=u*cos(2*a); dy=.82*u*sin(2*a)
+    }
+    path.push([x+size*dx,y+size*dy])
+  }
+  fx.halo(x,y,size*1.6,r.color)
+  fx.line(path,4,r.metal)
+  fx.line(path,1.8,r.color)
+  for(let i=0;i<path.length;i+=2){
+    const [u,v]=path[i], w=Math.max(2,size*(.13+.05*sin(i+8*t)))
+    fx.line([[u-w,v],[u+w,v]],2,r.scale)
+    fx.line([[u,v-w*1.7],[u,v+w*1.7]],2,r.scale)
+    fx.circle(u,v,w*.62,'#fff')
+  }
+}
+
 function sealLight(fx,r,s,t,x,y) {
   const size=Math.max(7,s*(.33+.025*sin(8*t)))
   const v=y-s*1.6
   fx.halo(x,v,size*2.7,r.color)
   fx.circle(x,v,size,r.scale)
-  if (r.counter) {
+  if (r.astral) {
+    const star=[]
+    for(let i=0;i<=8;i++){
+      const a=i*PI/4+t, radius=size*(i%2?.33:1.24)
+      star.push([x+cos(a)*radius,v+sin(a)*radius])
+    }
+    fx.line(star,3,r.metal)
+    fx.line(star,1.4,'#ffcc42')
+    orbit(fx,x,v,size*1.65,3+r.sky,-t,r.color,true)
+  } else if (r.counter) {
     fx.line(runes[r.school].map(([a,b])=>[x+a*size*.8,v+b*size*.8]),2,r.metal)
     orbit(fx,x,v,size*1.46,4,t,r.color,true)
   } else if (r.tier>=24) {
@@ -576,7 +616,9 @@ function ancientArt(fx,r,d,s,t,x,y) {
     for (const tower of game.towers) {
       if (!d.targets.includes(tower.id)) continue
       const [a,b] = fx.point(tower,.35)
-      if (r.counter) {
+      if (r.astral) {
+        astralStrike(fx,r,s,t,a,b-.45*s,age)
+      } else if (r.counter) {
         elementStrike(fx,r,s,t,a,b-.45*s,age)
       } else if (r.tier >= 16) {
         eclipseStrike(fx,r,s,t,a,b-.45*s,age)
@@ -617,7 +659,7 @@ function ancientArt(fx,r,d,s,t,x,y) {
   for(const e of game.enemies) {
     const shield = rule.armour?.(d,e,game) < 1
     const boost = rule.pace?.(d,e,game) > 1
-    const pulse = r.counter ? (elapsed-27)%54 : (elapsed-25)%50
+    const pulse = r.astral ? (elapsed-12)%24 : r.counter ? (elapsed-27)%54 : (elapsed-25)%50
     const healing = rule.mend && pulse >= 0 && pulse < 22 && rule.mend(d,e)
     if (!shield && !boost && !healing) continue
     const [u,v] = fx.body(e)
@@ -835,7 +877,7 @@ export function rivalEffects(fx) {
       if (d.targets.length > 0 && d.targets.length <= 3) {
         for (const tower of game.towers) if (d.targets.includes(tower.id)) tether(fx, [x, y], fx.point(tower, 1.3), color, t, false)
       }
-      orbit(fx, x, y, radius * (2 - f), 12, t * 1.5, counterReady(r,d) ? '#ffda56' : color, true)
+      orbit(fx, x, y, radius * (2 - f), 12, t * 1.5, stasisReady(r,d) ? '#6afcff' : counterReady(r,d) ? '#ffda56' : color, true)
       fx.halo(x, y, radius * f * 1.7, color)
     } else {
       const elapsed = (r.duration - d.active) / 60

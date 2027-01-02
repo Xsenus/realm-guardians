@@ -23,11 +23,15 @@ export function hasBattleProgress(game) {
     towers.some(({ id, type, lvl }) => lvl !== 1 || !level.built.some(([pad, name]) => pad === id && name === type))
 }
 // Keep the original save keys, including the first crown.
+// The first seal opens both independent paths. Indices are also save IDs.
+export const astralStart = 64
 const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage',
   'wolf','stag','owl','turtle','scorpion','mantis','ray','engine',
   'lion','bear','boar','croc','bat','bee','octo','shark','tiger','panda','rhino','newt','gargoyle','wasp','squid','orca',
   ...['ember','surf','briar','volt'].flatMap(school=>
-    ['guard','axe','seer','bow','smith','saber','lance','bell'].map(role=>school+role))]
+    ['guard','axe','seer','bow','smith','saber','lance','bell'].map(role=>school+role)),
+  ...['comets','nebula','quasar','orbit','pulsar','aurora','meteor','abyss'].flatMap(sky=>
+    ['cobra','jelly','wyvern','jackal','beetle','griffin','nautilus','manticore'].map(form=>sky+form))]
 const winsKey = groups.map(k=>k+'Wins')
 const bestKey = groups.map(k=>k+'Best')
 const crownKey = groups.map(k=>k==='legend' ? 'crown' : k+'Crown')
@@ -35,7 +39,7 @@ const valid = n => Number.isSafeInteger(n) && n > 0 && n < 1e9
 export function tierUnlocked(record, tier) {
   if (!tier) return true
   if (record?.sigil !== 1 || !Number.isInteger(tier) || tier < 1 || tier >= groups.length) return false
-  for (let k=1; k<tier; k++) if (!valid(record[winsKey[k]])) return false
+  for (let k=tier>=astralStart?astralStart:1; k<tier; k++) if (!valid(record[winsKey[k]])) return false
   return true
 }
 // The SDK reserves 79 kB for a profile, including a live battle. Keep
@@ -51,51 +55,61 @@ function encode(value) {
   }
   return out + alphabet[value]
 }
-function expand(record) {
-  const data = record?.duels1
-  if (typeof data !== 'string' || !data || data.length > 14*(groups.length-1)) return record
+const codes = new Int8Array(128).fill(-1)
+for(let i=0;i<alphabet.length;i++) codes[alphabet.charCodeAt(i)] = i
+const paths = [[1,astralStart,'duels1'],[astralStart,groups.length,'sky1']]
+function decode(data,start,end) {
+  if (typeof data !== 'string' || !data || data.length > 14*(end-start)) return
   let pos = 0
   const read = () => {
     let n = 0
     for (let k=0; k<=30 && pos<data.length; k+=5) {
-      const digit = alphabet.indexOf(data[pos++])
-      if (digit < 0) break
+      const digit = codes[data.charCodeAt(pos++)]
+      if (!(digit >= 0)) break
       n += (digit%32) * 2**k
       if (digit < 32) return n
     }
     return NaN
   }
   const fields = {}
-  for (let i=1; pos<data.length; i++) {
+  for (let i=start; pos<data.length; i++) {
     const score = read(), time = read()
     const wins = Math.floor(score/2)
-    if (i>=groups.length || !valid(wins) || (time!==0 && !valid(time))) return record
+    if (i>=end || !valid(wins) || (time!==0 && !valid(time))) return
     fields[winsKey[i]] = wins
     if (score%2) fields[crownKey[i]] = 1
     if (time) fields[bestKey[i]] = time
   }
-  return { ...record, ...fields }
+  return fields
+}
+function expand(record) {
+  if (!record.duels1 && !record.sky1) return record
+  const fields={...record}
+  for(const [start,end,key] of paths) Object.assign(fields,decode(record[key],start,end))
+  return fields
 }
 
 export function compactRecords(records, cache) {
   const out = { ...records }
   for (const [index,r] of Object.entries(out)) {
-    if (!r?.sigil || !valid(r[winsKey[8]])) continue
+    if (!r?.sigil || (!valid(r[winsKey[8]]) && !valid(r[winsKey[astralStart]]))) continue
     const saved = cache?.get(r)
     if (saved) {
       out[index] = saved
       continue
     }
     const row = { ...r }
-    let data = ''
-    for (let i=1; i<groups.length && valid(r[winsKey[i]]); i++) {
-      data += encode(2*r[winsKey[i]] + Number(r[crownKey[i]]===1))
-      data += encode(valid(r[bestKey[i]]) ? r[bestKey[i]] : 0)
-      delete row[winsKey[i]]
-      delete row[bestKey[i]]
-      delete row[crownKey[i]]
+    for (const [start,end,key] of paths) {
+      let data = ''
+      for (let i=start; i<end && valid(r[winsKey[i]]); i++) {
+        data += encode(2*r[winsKey[i]] + Number(r[crownKey[i]]===1))
+        data += encode(valid(r[bestKey[i]]) ? r[bestKey[i]] : 0)
+        delete row[winsKey[i]]
+        delete row[bestKey[i]]
+        delete row[crownKey[i]]
+      }
+      if (data) row[key] = data
     }
-    row.duels1 = data
     out[index] = row
     cache?.set(r,row)
   }
@@ -116,15 +130,21 @@ export function mergeRecords(a, b) {
       if (times.length) r.lordBest = Math.min(...times)
       // Each source must establish its own uninterrupted chain. Drop it
       // at the first missing win instead of rescanning every prefix.
-      let champions = sealed
-      for (let tier = 1; tier < groups.length; tier++) {
-        const wins = winsKey[tier], best = bestKey[tier], crown = crownKey[tier]
-        champions = champions.filter(s => valid(s[wins]))
-        if (!champions.length) break
-        r[wins] = Math.max(...champions.map(s => s[wins]))
-        const times = champions.map(s => s[best]).filter(valid)
-        if (times.length) r[best] = Math.min(...times)
-        if (champions.some(s => s[crown] === 1)) r[crown] = 1
+      for(const [start,end] of paths){
+        let champions = sealed
+        for (let tier=start; tier<end; tier++) {
+          const wins = winsKey[tier], best = bestKey[tier], crown = crownKey[tier]
+          champions = champions.filter(s => valid(s[wins]))
+          if (!champions.length) break
+          let total=0,time=Infinity
+          for(const row of champions){
+            total=Math.max(total,row[wins])
+            if(valid(row[best]))time=Math.min(time,row[best])
+            if(row[crown]===1)r[crown]=1
+          }
+          r[wins]=total
+          if(time!==Infinity)r[best]=time
+        }
       }
     }
     for (const field of [
@@ -207,7 +227,10 @@ export function mapRanking(records, rivals) {
     const { wins, crown } = lordRecord(records, r)
     row.total++
     if (wins) row.won++
-    else if (!row.next || row.next.tier > r.tier) row.next = r
+    else {
+      if (!row.next || row.next.tier > r.tier) row.next = r
+      if (r.astral && (!row.sky || row.sky.tier > r.tier)) row.sky = r
+    }
     if (crown) row.crowns++
     if (row.last.tier < r.tier) row.last = r
   }

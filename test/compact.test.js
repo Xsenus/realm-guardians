@@ -27,7 +27,7 @@ test('a complete campaign plus an active battle round-trips through the cloud qu
   assert.ok(Buffer.byteLength(JSON.stringify(saved))<79000)
   const loaded=mergeProfiles({},saved.guardiansProgress)
   assert.deepEqual(loaded.records,records)
-  assert.equal(lordRanking(loaded.records,allRivals).filter(entry=>entry.crown).length,5040)
+  assert.equal(lordRanking(loaded.records,allRivals).filter(entry=>entry.crown).length,10160)
   assert.ok(tierUnlocked(loaded.records[99],63))
   const old={99:{sigil:1,lordWins:6,legendWins:2,legendBest:60}}
   const combined=mergeRecords(old,profile.records)
@@ -53,4 +53,19 @@ test('compaction preserves missing times, large counts and invalidates only repl
     assert.equal(restored[99].lordWins,1)
     assert.equal(restored[99].legendWins,undefined)
   }
+})
+test('a local seal opens two independent paths and corruption is isolated to one path',()=>{
+  const base={sigil:1,lordWins:1}
+  assert.ok(tierUnlocked(base,64))
+  assert.ok(!tierUnlocked(base,65))
+  const records=mergeRecords({99:{...base,cometscobraWins:1,cometscobraBest:455}})
+  const packed=compactRecords(records)
+  assert.ok(packed[99].sky1)
+  assert.deepEqual(mergeRecords(packed),records)
+  assert.ok(tierUnlocked(records[99],65))
+  assert.ok(!tierUnlocked(records[99],2))
+  const broken=mergeRecords({99:{...packed[99],sky1:'?',legendWins:2}})
+  assert.equal(broken[99].legendWins,2)
+  assert.ok(!tierUnlocked(broken[99],65))
+  assert.ok(tierUnlocked(broken[99],2))
 })

@@ -94,7 +94,7 @@ const finales = [
     { hidden: (d,e,t) => e === d.enemy && distance(t,e) > 2 }],
 ]
 export const plated = (d,e) => (e === d.enemy) === (Math.floor((finaleFrames - d.active) / 30) % 2 === 0)
-export const legendBonus = (map, tier = 1) => 1 + map / 1000 + (tier <= 15 ? tier * .02 : .30 + Math.min(16,tier-15)*.01 + Math.max(0,tier-31)*.0035)
+export const legendBonus = (map, tier = 1) => 1 + map / 1000 + (tier <= 15 ? tier * .02 : .30 + Math.min(16,tier-15)*.01 + Math.min(32,Math.max(0,tier-31))*.0035 + Math.max(0,tier-63)*.002)
 export const legends = names.flatMap((row,chapter) => row.map((ru,slot) => {
   const number = chapter * 8 + slot
   const map = chapter * 10 + Math.floor(slot / 4) * 5 + slot % 4 + 2

@@ -1,3 +1,4 @@
+import { astralRanks } from './astral.js'
 import { elementRanks } from './elements.js'
 import { eclipseRanks } from './eclipse.js'
 import { clanRanks } from './clans.js'
@@ -228,6 +229,17 @@ const fanfares=[
   ['30762815','81205670','50148723','21463071','72316805','34065127','18063524','60825413'],
 ]
 const elementAnswers=['74035201','60137802','30428651','04156270','61074823','70318502','86240371','12086407']
+// One call per constellation and an answering figure per creature.
+// The path and finale transpose and vary the mode of the two movements.
+const skyCalls=['30145807','20531084','63010527','17830205','46107803','71405026','60512740','83047201']
+const skyAnswers=['54120683','30517082','20318645','57604103','62817305','83076214','70206145','41835076']
+function astralScore({name,sky,form,opening,finale}){
+  const swing=(form+finale)%8
+  const answer=skyAnswers[form]
+  return [name,[52,48,54,49,51,46,53,47][sky]+opening,(sky+form+finale)%5,
+    [132,85,120,110,146,101,135,93][sky]+form+finale,(sky+form)%4,
+    skyCalls[sky]+answer.slice(swing)+answer.slice(0,swing),changes[opening],pulses[swing]]
+}
 function elementScore(r) {
   const {school,role,opening,finale}=r
   return [r.name,[46,52,48,54][school]+opening,(role+opening)%5,
@@ -275,11 +287,11 @@ const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
 export const duelTracks = []
 // Bound retained audio data on long gallery and practice sessions.
 const recent = new Map()
-for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat(),...eclipseRanks.flat(),...elementRanks.flat()].entries()) {
+for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat(),...eclipseRanks.flat(),...elementRanks.flat(),...astralRanks.flat()].entries()) {
   Object.defineProperty(duelTracks,index,{enumerable:true, get() {
     if (!recent.has(index)) {
       if (recent.size === 12) recent.delete(recent.keys().next().value)
-      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=32 ? elementScore(seed) : seed.tier>=16 ? eclipseScore(seed) : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
+      recent.set(index, compose(Array.isArray(seed) ? seed : seed.astral ? astralScore(seed) : seed.tier>=32 ? elementScore(seed) : seed.tier>=16 ? eclipseScore(seed) : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
     }
     return recent.get(index)
   }})

@@ -173,21 +173,25 @@ export class View {
   }
   thumbnail(scene, cam, size) {
     const r3 = this.renderer
-    const tile = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
+    // The icon tray and the portraits have fixed resolutions. Keep one
+    // scratch surface of each size for the lifetime of the renderer.
+    this.tiles ??= new Map()
+    if (!this.tiles.has(size)) {
+      const tile = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
+      const image = document.createElement('canvas')
+      image.width = image.height = size
+      const ctx = image.getContext('2d')
+      this.tiles.set(size, {tile,image,ctx,data:ctx.createImageData(size,size),pixels:new Uint8Array(size*size*4)})
+    }
+    const {tile,image,ctx,data,pixels} = this.tiles.get(size)
     const previous = r3.getRenderTarget()
-    const pixels = new Uint8Array(size * size * 4)
     try {
       r3.setRenderTarget(tile)
       r3.render(scene, cam)
       r3.readRenderTargetPixels(tile, 0, 0, size, size, pixels)
     } finally {
       r3.setRenderTarget(previous)
-      tile.dispose()
     }
-    const image = document.createElement('canvas')
-    image.width = image.height = size
-    const ctx = image.getContext('2d')
-    const data = ctx.createImageData(size, size)
     // WebGL returns scanlines bottom-up, ImageData starts at the top.
     const stride = size * 4
     for (let y = 0; y < size; y++)
@@ -358,7 +362,7 @@ export class View {
     const px = w / (camera.right - camera.left)
     // Leave room for reaching forelegs, the turtle shell and the rotor.
     const tier = this.intro.boss.rival?.tier
-    const height = tier === 4 ? .176 : tier === 8 || tier === 11 || tier === 15 ? .199 : .222
+    const height = tier>=64 ? .193 : tier === 4 ? .176 : tier === 8 || tier === 11 || tier === 15 ? .199 : .222
     const close = Math.min(5.8, Math.min(height * h, (fall ? .192 : .216) * w) / px)
     const zoom = 1 + (close - 1) * focus
     // Interpolate the subject's screen position so zooming in can't push it

@@ -192,6 +192,14 @@ export function sound(key, rival) {
       rush(t, 290, 1700, 0.73, 0.085)
       break
     }
+    case 'stasisReady':
+      bell(t,523,.055,.29)
+      bell(t+.052,784,.043,.31)
+      break
+    case 'stasis':
+      rush(t,4300,540,.36,.086)
+      tone(t,392,.31,.095,196,'sine')
+      break
     case 'counterReady':
       bell(t,hz(scoresRoot(rival)+19),.086,.32)
       break
@@ -202,6 +210,17 @@ export function sound(key, rival) {
     case 'rivalStrike': {
       const pitch = hz(scoresRoot(rival))
       // Each family has a recognisable cue even when the music is muted.
+      if (rival.astral) {
+        const {sky,form}=rival
+        const base=pitch*(1+form*.12)
+        const sweep=[.5,2,.75,1.5,.4,1.9,.65,1.22][sky]
+        rush(t,660+420*form,300+190*sky,.38,.1)
+        for(let i=0;i<4;i++){
+          const f=base*(1+((sky+i*3)%7)*.25)
+          tone(t+i*(.041+.005*sky),f,.21,.076,f*sweep,form%2?'sine':'triangle')
+        }
+        break
+      }
       if (rival.tier>=32) {
         const {school,role}=rival
         const base=pitch*[1.2,.83,1,1.6][school]

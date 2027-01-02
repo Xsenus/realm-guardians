@@ -8,7 +8,7 @@ import { types } from '../src/game.js'
 
 const browser = await launchBrowser()
 try {
-  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans', 'eclipse', 'elements'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans', 'eclipse', 'elements', 'astral'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   const serve = route => {
     const {pathname} = new URL(route.request().url())
@@ -55,10 +55,10 @@ try {
     }
     // Limit the number of scheduled oscillators in each offline context.
     // Sample every change of score and both cues without a growing graph.
-    // Only the peak meter needs these short previews. 22.05 kHz covers
-    // the cue frequencies and halves offline PCM storage. Use the full
+    // Only the peak meter needs these short previews. 16 kHz covers
+    // the cue frequencies with smaller offline PCM buffers. Use the full
     // 44.1 kHz mix for the recordings and the other effect tests.
-    const previewRate = 22050
+    const previewRate = 16000
     const lords = []
     for (let start = 0; start < roster.length; start += 8) {
       const count = Math.min(8, roster.length - start)
@@ -71,6 +71,8 @@ try {
             now = offset * 3 + i / 30
             a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
             if (i === 30) a.sound('rivalWarn', rival)
+            if (rival.astral && i===33) a.sound('stasisReady',rival)
+            if (rival.astral && i===36) a.sound('stasis',rival)
             if (rival.tier>=32 && i===40) a.sound('counterReady',rival)
             if (rival.tier>=32 && i===48) a.sound('counter',rival)
             if (i === 60) a.sound('rivalStrike', rival)
@@ -200,11 +202,11 @@ try {
     } finally { await p.close() }
   }
   const result = await measure([])
-  const roster = rivals.map(({index,tier,finale,school,role}) => ({index,tier,finale,school,role}))
+  const roster = rivals.map(({index,tier,finale,school,role,astral,sky,form}) => ({index,tier,finale,school,role,astral,sky,form}))
   const lords = []
-  const batch = 320
-  for (let i=0; i<roster.length; i+=batch*2) {
-    const part = await Promise.all([i,i+batch].filter(j=>j<roster.length)
+  const batch = 160, lanes = 4
+  for (let i=0; i<roster.length; i+=batch*lanes) {
+    const part = await Promise.all(Array.from({length:lanes},(_,j)=>i+j*batch).filter(j=>j<roster.length)
       .map(j=>measure(roster.slice(j,j+batch))))
     lords.push(...part.flat())
     console.log('Rendered lord scores', lords.length/3, '/', roster.length)
@@ -247,7 +249,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 5120 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 10240 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

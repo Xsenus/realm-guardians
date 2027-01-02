@@ -10,7 +10,7 @@ import { enemy, portraitCamera } from '../src/enemies.js'
 
 test('each elemental order covers 80 combinations at strictly escalating difficulty',()=>{
   assert.equal(elementRanks.length,32)
-  for(const field of ['id','name','skill'])assert.equal(new Set(allRivals.map(r=>r[field])).size,5120,field)
+  for(const field of ['id','name','skill'])assert.equal(new Set(allRivals.map(r=>r[field])).size,10240,field)
   for(const list of elementRanks){
     assert.equal(new Set(list.map(r=>r.opening+'/'+r.finale)).size,80)
     for(const {tier,map,duration,finish} of list){
@@ -85,8 +85,8 @@ test('every elemental practice demonstrates both phases and teaches counter or s
   }
 })
 
-test('all seven joints of every elemental lord animate with finite bounds and retire together',()=>{
-  for(const r of elementRanks.flat()){
+test('all seven joints of every elemental and astral lord animate with finite bounds and retire together',()=>{
+  for(const r of allRivals)if(r.tier>=32){
     const root=enemy('boss',r)
     assert.equal(root.children.length,7)
     let retired=0

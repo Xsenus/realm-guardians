@@ -1,3 +1,4 @@
+import { stasisStart } from './astral.js'
 import { finaleFrames } from './legends.js'
 import { tr } from './locale.js'
 import { Game, stats } from './game.js'
@@ -209,7 +210,7 @@ export function lesson(game, { pad, chosen, focus, page }) {
 
 // Let a real attack land first. The second wind-up waits for the student,
 // then the same aim check as the six-step lesson teaches the counterattack.
-export function newRivalPractice(emit = () => {}, rival, seal = false) {
+export function newRivalPractice(emit = () => {}, rival, seal = false, stasis = false) {
   const game = newPractice()
   game.rival = rival
   // A tier III tower near the gate must not end these drills before
@@ -223,6 +224,7 @@ export function newRivalPractice(emit = () => {}, rival, seal = false) {
     game.drill.health = rival.tier === 2 && rival.finale === 3 ? 600 :
       rival.tier === 3 && rival.finale === 0 ? 1050 : 800
   }
+  if (stasis && rival.astral && !seal) game.drill.stasis = true
   if (seal && rival.power?.breakable) game.drill.seal = true
   const rule = rival.power?.rule
   if (rule?.scout) game.drill.scout = true
@@ -286,9 +288,19 @@ export function rivalLesson(game, { chosen }) {
       text: tr('Ударьте в кольцо перед владыкой.', 'Strike the ring just ahead of the lord.'),
     }
   }
+  if (d.casts >= 2 && d.warning && game.drill.stasis) {
+    if (d.warning>stasisStart) return {step:3,running:true,text:tr(
+      'Дождитесь голубой зоны на шкале.','Wait for the blue band on the meter.')}
+    return {step:3,target:'#ward',text:tr(
+      'Нажмите «Оберег» или E. Стазис замедлит всех врагов на дороге. На эту атаку можно ответить только раз.',
+      'Tap Ward or E to slow all enemies on the road. You can only answer once per attack.')}
+  }
   if (d.casts >= 2 && d.warning && r.counter) {
     if (d.warning>r.counter) return {step:3,running:true,text:tr(
       'Дождитесь золотой зоны на шкале оберега.','Wait for the ward meter to reach the gold band.')}
+    if (r.astral) return {step:3,target:'#ward',text:tr(
+      'Нажмите «Оберег» или E. Золотой контрудар снимет до 4% здоровья босса.',
+      'Tap Ward or E. A gold counter takes up to 4% of the lord’s health.')}
     return {step:3,target:'#ward',text:tr(
       'Сейчас! Нажмите «Оберег» или E. Контрудар снимет до 2% здоровья босса.',
       'Now! Tap Ward or E to reflect up to 2% of the boss’s health.')}
