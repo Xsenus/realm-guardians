@@ -39,7 +39,8 @@ function browserGuard(name) {
       storage = undefined
     }
     if (!isPage || !locks?.request) {
-      writable = !!storage || !isPage
+      // A revision marker alone cannot serialize overlapping SDK writes.
+      writable = !isPage
       return Promise.resolve()
     }
     // У других страниц с доступной меткой может быть общая блокировка.

@@ -189,6 +189,12 @@ function profile() {
 
 // Ignore stale tabs after another local session changes the battle.
 let localSlot
+// Reading the same battle in the menu is not a new save. In particular,
+// pagehide in a second tab must not change the revision of the first one.
+let openedProfile
+function contentOf({ time: _time, ...data }) {
+  return JSON.stringify(data)
+}
 function readSlot(key) {
   try { return localStorage.getItem(key) }
   catch {
@@ -205,6 +211,10 @@ function persist(urgent = false) {
   if (account.storageKey && !account.player) {
     data.unverified = true
     data.baseTime = account.baseTime
+  }
+  if (openedProfile !== undefined) {
+    if (contentOf(data) === openedProfile) return
+    openedProfile = undefined
   }
   if (account.storageBlocked) {
     account.schedule(data, urgent)
@@ -404,7 +414,7 @@ function canGuideBattle() {
   return game.level.index === 0 && game.wave <= 3 && !lesson(game, { pad: -1 })?.done
 }
 
-function prepareLevel(index, saved = null, replay = false) {
+function prepareLevel(index, saved = null, replay = false, opening = false) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
@@ -419,6 +429,11 @@ function prepareLevel(index, saved = null, replay = false) {
   treasury()
   displayBattle()
   pendingIntro = saved ? null : game
+  if (opening && account.storageKey && localSlot && account.player && !account.android) {
+    const initial = profile()
+    if (import.meta.env.MODE === 'vk' || account.serverProfile) initial.serverRevision = account.revision
+    openedProfile = contentOf(initial)
+  }
   persist()
 }
 function init(index, replay = false) {
@@ -1852,7 +1867,24 @@ async function boot() {
       battle = JSON.parse(localSlot)
     }
     saved = restore(battle, onEvent)
-    if (battle != null && (!saved || !unlocked(saved.level.index))) throw Error('Unavailable battle')
+    if (battle != null && !saved) throw Error('Unreadable battle')
+    if (saved && !unlocked(saved.level.index)) {
+      // A refunded pass can lock a valid battle. Keep the old save until
+      // the player explicitly chooses an accessible map and a copy is durable.
+      const key = account.storageKey || saveKey
+      const copy = JSON.stringify({ stars, records, battle })
+      const archive = key + ':locked:' + crypto.randomUUID()
+      const proceed = window.confirm(tr(
+        'Карта закрыта. Сохранить копию боя на устройстве и продолжить на доступной карте? Отмена оставит бой без изменений.',
+        'Map locked. Save a copy of this battle on your device and continue on an available map? Cancel to keep the battle unchanged.',
+      ))
+      if (!proceed || account.storageBlocked || localStorage.getItem(key) !== localSlot)
+        throw Error('Keep locked battle')
+      localStorage.setItem(archive, copy)
+      if (localStorage.getItem(archive) !== copy || localStorage.getItem(key) !== localSlot)
+        throw Error('Backup unavailable')
+      saved = null
+    }
   } catch {
     // A future save version, unreadable storage or temporarily missing campaign
     // pass must never trigger init()'s first autosave over the original slot.
@@ -1870,7 +1902,7 @@ async function boot() {
   tutorialPreference = readLocal(tutorialKey)
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
-  prepareLevel(saved?.level.index ?? frontier(stars), saved)
+  prepareLevel(saved?.level.index ?? frontier(stars), saved, false, true)
   badge(account)
   setInterval(() => badge(account), 1000)
   window.onresize = () => { resizePending = true }

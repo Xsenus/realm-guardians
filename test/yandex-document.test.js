@@ -290,3 +290,32 @@ test('clearing storage must not revive the first snapshot in another tab', async
     names.forEach((name,i)=>backup[i]?Object.defineProperty(globalThis,name,backup[i]):Reflect.deleteProperty(globalThis,name))
   }
 })
+
+test('a storage marker without Web Locks cannot serialize document updates', async () => {
+  const names = ['window', 'navigator', 'localStorage']
+  const backup = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name))
+  const cells = new Map()
+  const storage = {
+    getItem: k => cells.get(k) ?? null, setItem: (k, v) => cells.set(k, v), removeItem: k => cells.delete(k),
+  }
+  try {
+    for (const [name, value] of Object.entries({window:new EventTarget(),navigator:{},localStorage:storage}))
+      Object.defineProperty(globalThis, name, {configurable:true, value})
+    let writes = 0
+    const sdk = { getPlayer: async () => ({
+      getUniqueID: () => 'test', getData: async () => ({battle:2, wallet:100}), setData: async () => { writes++ },
+    }) }
+    const open = () => documentPlayers(sdk, 'game')()
+    const a = await open(), b = await open()
+    assert.equal((await a.getData()).battle, 2)
+    assert.equal((await b.getData()).wallet, 100)
+    await assert.rejects(a.setData({wallet:200}, true))
+    await assert.rejects(b.setData({battle:3}, true))
+    assert.equal(writes, 0)
+  } finally {
+    names.forEach((name, i) => {
+      if (backup[i]) Object.defineProperty(globalThis, name, backup[i])
+      else delete globalThis[name]
+    })
+  }
+})
