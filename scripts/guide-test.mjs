@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { run } from './strategy.mjs'
-import { legendPlans } from './plans.mjs'
-import { legends } from '../src/legends.js'
+import { trialPlans } from './plans.mjs'
+import { ranks } from '../src/rivals.js'
 import { Game } from '../src/game.js'
 
 const text = readFileSync('docs/strategies.html', 'utf8')
@@ -53,12 +53,12 @@ for (const sale of [false, true]) {
   )
 }
 
-for (const r of legends) {
+for (const r of ranks.slice(1).flat()) {
   const i = r.map - 1
   let battle
-  const result = run(i, legendPlans[i], true, g => { battle = g }, null, true)
+  const result = run(i, trialPlans[r.tier][i], true, g => { battle = g }, null, r.tier)
   assert.equal(battle.rival, r)
   assert.equal(result.lives, 20, r.id)
   assert.ok(battle.trophy && battle.perfectWard && battle.phase === 'won', r.id)
 }
-console.log('PASS ·', legends.length, 'legend rematches with crowns')
+console.log('PASS ·', '240 rematches with crowns')

@@ -216,10 +216,17 @@ export function newRivalPractice(emit = () => {}, rival) {
   // the second cast, when the player learns to block.
   const nearGate = rival.id === 'cave' || rival.id === 'rust'
   game.drill = { health: rival.id === 'void' || nearGate ? 900 : 420 }
+  // Start the low-health skills with a wounded boss. This lets the
+  // student see the actual shield and healing pulses on the first cast.
+  if (rival.tier >= 2) {
+    game.drill.wounded = rival.finale === 3
+    game.drill.health = rival.tier === 2 && rival.finale === 3 ? 600 :
+      rival.tier === 3 && rival.finale === 0 ? 1050 : 800
+  }
   game.level = { ...game.level, name: rival.name }
   game.build(0, rival.id === 'spores' ? 'venom' : rival.id === 'glacier' ? 'frost' : 'archer', true)
   game.build(3, 'cannon', true)
-  game.build(4, 'archer', true)
+  game.build(rival.tier >= 2 ? 1 : 4, 'archer', true)
   // Keep the rockfall and corrosion targets clear of the duel panel
   // on short landscape screens. Pad 1 is beside the central cannon.
   if (nearGate) game.build(1, 'archer', true)
@@ -257,7 +264,7 @@ export function rivalLesson(game, { chosen }) {
   }
   return {
     step: 2, running: true,
-    text: r.legend && d.active ? (d.active > finaleFrames ? r.start : r.end) :
+    text: r.tier && d.active ? (d.active > finaleFrames ? r.start : r.end) :
       d.casts && !d.warning ? r.tip :
       tr('Посмотрите первую атаку. Оберег опробуем на следующей.', 'Watch the first attack. We’ll use the ward on the next one.'),
   }

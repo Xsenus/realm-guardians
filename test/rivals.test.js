@@ -12,7 +12,7 @@ const tick = (g, n = 1) => {
   for (let i = 0; i < n; i++) g.update(1 / 60)
 }
 function encounter(r, play = true) {
-  const g = new Game(r.map - 1, undefined, false, r.legend)
+  const g = new Game(r.map - 1, undefined, false, r.tier)
   g.towers = []
   g.wave = g.level.waves - 1
   g.start()
@@ -48,9 +48,9 @@ test('the last four maps of each group have a lord and exactly one boss slot is 
   }
 })
 
-test('all 160 scores have two original movements and survive manual track changes', () => {
+test('all 320 scores have two original movements and survive manual track changes', () => {
   assert.equal(duelTracks.length, allRivals.length)
-  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 320)
+  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 640)
   for (const rival of allRivals) {
     const game = { rival }
     const [a, b] = duelTracks[rival.index]

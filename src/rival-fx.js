@@ -361,6 +361,69 @@ function legendArt(fx, r, d, s, t, x, y) {
   }
 }
 
+function ancientArt(fx,r,d,s,t,x,y) {
+  const {color,metal,scale,opening,power:{rule}} = r
+  const {game} = fx.view
+  if (d.active > finaleFrames) {
+    const age = (r.duration - d.active) / (r.duration - finaleFrames)
+    for (const tower of game.towers) {
+      if (!d.targets.includes(tower.id)) continue
+      const [a,b] = fx.point(tower,.35)
+      if (r.tier === 2) {
+        // Angular rock pillars climb around each stunned tower.
+        for(let i=0;i<5;i++){
+          const theta = i*tau/5 + opening
+          const u = a + cos(theta)*s*.87, v = b + sin(theta)*s*.49
+          const h = Math.min(1, age*7, (1-age)*5)*s*(.55+.28*cos(i*8+opening))
+          const w = s*.18
+          fx.line([[u-w,v],[u-w*.66,v-h],[u,v-h-w],[u+w,v-h*.75],[u+w,v],[u-w,v]],1.5,color)
+          fx.ctx.fillStyle = metal
+          fx.ctx.fill()
+          fx.line([[u-w*.66,v-h],[u,v-h-w],[u+w,v-h*.75]],2.5,scale)
+        }
+      } else {
+        const end = fx.point(tower,1.05)
+        const launch = fx.point(d.enemy,1.45)
+        // Keep long breaths translucent and taper to a fan of embers.
+        fx.line([launch,end],3,scale+'88')
+        for (let i=0;i<9;i++) {
+          const f = (i/9 + t*1.72) % 1
+          const dx = s*f*.36*sin(i*7+opening+t*8)
+          const u=launch[0]+(end[0]-launch[0])*f+dx
+          const v=launch[1]+(end[1]-launch[1])*f-s*.83*sin(f*PI)
+          fx.circle(u,v,s*(.064+.16*f),i%2 ? color : scale)
+        }
+      }
+    }
+    return
+  }
+  const elapsed = finaleFrames-d.active
+  orbit(fx,x,y,s*1.52,3+r.finale,-t,color,true)
+  for(const e of game.enemies) {
+    const shield = rule.armour?.(d,e,game) < 1
+    const boost = rule.pace?.(d,e,game) > 1
+    const pulse = (elapsed-25)%50
+    const healing = rule.mend && pulse >= 0 && pulse < 22 && rule.mend(d,e)
+    if (!shield && !boost && !healing) continue
+    const [u,v] = fx.body(e)
+    const w=s*(e === d.enemy ? .97 : .55)
+    if (shield) {
+      for (const side of [-1,1]) {
+        const path = [[u,v-w],[u+side*w,v-w*.6],[u+side*w*.8,v+w*.5],[u,v+w]]
+        fx.line(path,4,metal)
+        fx.line(path,2,color)
+      }
+    } else if (boost) {
+      const a = w * (.3+.15*Math.sin(t*7))
+      for(const side of [-1,1]) fx.line([[u+side*w,v+a],[u+side*w,v-a],[u+side*w*.52,v-w]],2.5,color)
+    } else {
+      const h=v-w*(.75+pulse/15)
+      fx.line([[u-w*.3,h],[u+w*.3,h]],3,'#a5ffcb')
+      fx.line([[u,h-w*.3],[u,h+w*.3]],3,'#a5ffcb')
+    }
+  }
+}
+
 function orderArt(fx, r, d, s, t, x, y) {
   const { id, color, metal, power } = r
   const { game } = fx.view
@@ -568,7 +631,8 @@ export function rivalEffects(fx) {
         orbit(fx, x, y, radius * (1 + 2.6 * a), 14, a, color, true)
         c.globalAlpha = 1
       }
-      if (r.legend) legendArt(fx, r, d, s, t, x, y)
+      if (r.tier > 1) ancientArt(fx,r,d,s,t,x,y)
+      else if (r.legend) legendArt(fx, r, d, s, t, x, y)
       else if (r.power) orderArt(fx, r, d, s, t, x, y)
       else powerArt(fx, r, d, s, t, x, y)
       if (id === 'blink') tether(fx, fx.point(d, 1), [x, y], color, t, true)

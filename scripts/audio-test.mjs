@@ -9,7 +9,7 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   await p.route('**/*', route => {
     const {pathname} = new URL(route.request().url())
@@ -216,7 +216,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 160 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 320 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

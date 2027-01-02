@@ -22,10 +22,10 @@ function duel(r) {
 }
 
 test('every seal has a unique legend with progressively higher health bonus and shorter cooldown', () => {
-  assert.equal(allRivals.length,160)
+  assert.equal(allRivals.length,320)
   for (const key of ['name','skill','effect','color','id','index'])
-    assert.equal(new Set(allRivals.map(r => r[key])).size,160,key)
-  assert.equal(new Set(allRivals.map(r => sigil(r,false))).size,160)
+    assert.equal(new Set(allRivals.map(r => r[key])).size,320,key)
+  assert.equal(new Set(allRivals.map(r => sigil(r,false))).size,320)
   assert.equal(new Set(legends.map(r => [r.opening,r.finale].join('/'))).size,80)
   let previous = 0
   for (const r of legends) {

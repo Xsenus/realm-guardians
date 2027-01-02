@@ -97,5 +97,11 @@ const crests = [
 const runes = ['M8 13L12 8L16 13M12 8V17','M8 12A4 4 0 1 0 8 11.9','M8 10H16M12 10V16',
   'M8 10L11 13L8 16M13 10L16 13L13 16','M8 9H16L15 14L12 16L9 14Z','M9 16V8L16 11L9 13',
   'M7 13H10L12 8L14 15L17 11','M8 8Q8 17 16 16L12 13Z']
+const stones = ['M8 16V10H16V16M12 12V16','M8 9H16L12 16Z','M9 10L15 14M9 14L15 10',
+  'M12 8L16 12L12 16L8 12Z','M9 9V15H15V9','M8 15L12 9L16 15','M9 8V16M15 8V16','M8 11H16M8 14H16']
+const wings = ['M8 10L12 16L16 10','M9 10L12 8L15 10L12 16Z','M8 10L13 12L8 15M16 9V15',
+  'M8 12Q12 6 16 12Q12 18 8 12Z','M8 8L12 13L16 8M12 13V16','M9 8L14 12L9 16',
+  'M8 12H16M12 8V16','M7 9L12 12L17 9M7 13L12 16L17 13']
+const centres = [null,runes,stones,wings]
 export const sigil = (r, earned) => `<i class="sigil${earned ? ' earned' : ''}" style="--ink:${r.color};--metal:${r.metal}">
-<svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${r.legend ? crests[r.opening] + runes[r.finale] : marks[r.index]}"/></svg></i>`
+<svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${r.tier ? crests[r.opening] + centres[r.tier][r.finale] : marks[r.index]}"/></svg></i>`

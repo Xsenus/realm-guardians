@@ -98,6 +98,10 @@ test('a crowded wave preserves individual poses, status glows and fallback model
     scene.add(model, u.shadow)
     model.position.x = mobs.size * .5
     u.tick(.2, mobs.size)
+    model.rotation.y = mobs.size * .31
+    model.children[0].scale.set(1.05,.86,1.05)
+    model.children[0].rotation.x = .18
+    model.children[1].rotation.z = -.23
     u.material.emissive.setRGB(mobs.size / 16, 0, .5)
     mobs.set({ type }, model)
   }
@@ -108,15 +112,36 @@ test('a crowded wave preserves individual poses, status glows and fallback model
   for (const [e, model] of mobs) {
     if (e.type === 'boss' && !e.rival) assert.ok(!model.visible)
     if (model.visible) continue
-    const { parts, glow } = crowd.types.get(e.type)
+    const {mesh,glow,torso,skull,body,neck,stride} = crowd.types.get(e.type)
     const index = model.position.x >= 2.5 ? 1 : 0
-    assert.equal(glow.getX(index), model.userData.material.emissive.r)
-    for (const [i, part] of parts.entries()) {
-      assert.ok(part.geometry.attributes.position.array.every(Number.isFinite))
-      const actual = new T.Matrix4()
-      part.getMatrixAt(index, actual)
-      assert.deepEqual(actual.elements, model.children[i].matrixWorld.elements.map(Math.fround))
+    assert.equal(glow.getX(index),model.userData.material.emissive.r)
+    const matrix = new T.Matrix4()
+    mesh.getMatrixAt(index,matrix)
+    const {position,joint} = mesh.geometry.attributes
+    const seen = new Set()
+    // Reconstruct every vertex with the packed pose used by the shader,
+    // including the non-uniform torso scale from a hit.
+    for(let i=0;i<position.count;i++) {
+      const part=joint.getX(i)
+      seen.add(part)
+      const point=new T.Vector3().fromBufferAttribute(position,i)
+      const expected=point.clone().applyMatrix4(model.children[part].matrixWorld)
+      if(part===0) {
+        point.multiply(new T.Vector3().fromBufferAttribute(body,index))
+        point.applyQuaternion(new T.Quaternion().fromBufferAttribute(torso,index))
+        point.y+=body.getW(index)
+      } else if(part===1) {
+        point.applyQuaternion(new T.Quaternion().fromBufferAttribute(skull,index))
+        point.y+=neck.getX(index)
+        point.z+=neck.getY(index)
+      } else {
+        point.y+=part===2 ? stride.getX(index) : stride.getZ(index)
+        point.z+=part===2 ? stride.getY(index) : stride.getW(index)
+      }
+      assert.ok(point.applyMatrix4(matrix).distanceTo(expected)<1e-5,e.type)
     }
+    assert.equal(seen.size,4)
+    assert.equal(crowd.layer.children.length,crowd.types.size+1)
   }
   crowd.restore()
   assert.ok(!crowd.layer.visible)
@@ -176,7 +201,8 @@ test('unique portraits release their meshes and the active lord stays out of the
   for (const part of lord.children)
     part.geometry.addEventListener('dispose',() => assert.fail('freed active lord'))
   portrait.userData.material.dispose()
-  assert.equal(freed,5)
+  assert.equal(freed,portrait.children.length)
+  assert.equal(freed,7)
   for (const model of [lord,enemy('boss'),enemy('boss')]) {
     const shadow = new T.Group()
     model.userData.shadow = shadow

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { dragon, titan } from './ancient-models.js'
 
 // The sculpt is baked once per species. The head, body and two opposing
 // arm/leg pairs move independently. Lords also wield a separate weapon.
@@ -33,6 +34,13 @@ class Part {
       point.fromBufferAttribute(vertices, i).applyMatrix4(transform)
       this.xyz.push(point.x, point.y, point.z)
       this.rgb.push(rgb.r, rgb.g, rgb.b)
+    }
+  }
+  web(color,a,b,c) {
+    const rgb = new THREE.Color(color)
+    for (const point of [a,b,c,a,c,b]) {
+      this.xyz.push(...point)
+      this.rgb.push(rgb.r,rgb.g,rgb.b)
     }
   }
   box(c, p, s, r) {
@@ -248,15 +256,15 @@ function boss(body, h, legs, rival, weapon) {
 }
 
 function sculpt(type, rival, compact = false) {
-  const parts = Array.from({ length: rival ? 5 : 4 }, () => new Part(compact))
+  const parts = Array.from({ length: rival?.tier === 3 ? 7 : rival ? 5 : 4 }, () => new Part(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = shape(parts[0], parts[1], [
+  const rig = rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
     [-1, parts[2]],
     [1, parts[3]],
   ], rival, parts[4])
   const geometry = parts.map(part => part.bake())
   // Place the weapon pivot at the palm, independent of the walking legs.
-  if (rival) geometry[4].translate(-.43, -.32, -.16)
+  if (rival && !rig.pivot) geometry[4].translate(-.43, -.32, -.16)
   return { ...rig, geometry }
 }
 
@@ -266,7 +274,7 @@ export const troopGeometry = type => sculpt(type, null, true).geometry
 
 export function enemy(type, rival) {
   // A portrait leaves behind just its thumbnail. Keeping every unique
-  // lord in the shared troop cache would retain 160 full sculptures.
+  // lord in the shared troop cache would retain all of their meshes.
   if (!rival && !models.has(type)) models.set(type, sculpt(type))
   const rig = rival ? sculpt(type, rival) : models.get(type)
   const root = new THREE.Group()
@@ -277,7 +285,7 @@ export function enemy(type, rival) {
   const ground = rival?.id === 'burrow' ? new THREE.Plane(up, 0) : null
   if (ground) material.clippingPlanes = [ground]
   root.userData.material = material
-  const [body, head, left, right, weapon] = rig.geometry.map((geometry) => {
+  const [body, head, left, right, weapon, west, east] = rig.geometry.map((geometry) => {
     const mesh = new THREE.Mesh(geometry, material)
     mesh.castShadow = true
     mesh.receiveShadow = true
@@ -285,7 +293,11 @@ export function enemy(type, rival) {
     return mesh
   })
   root.scale.setScalar(rig.scale)
-  if (weapon) weapon.position.set(.43, .32, .16)
+  if (weapon) weapon.position.set(...(rig.pivot ?? [.43,.32,.16]))
+  if (west) {
+    west.position.set(-.203,.603,-.143)
+    east.position.set(.203,.603,-.143)
+  }
   head.position.set(...rig.neck)
   head.rotation.x = rig.tilt
   rig.height ??= new THREE.Box3().setFromObject(root, true).max.y
@@ -301,7 +313,25 @@ export function enemy(type, rival) {
       : 0.032 + 0.019 * Math.cos(phase * 2) + 0.009 * Math.sin(4 * seconds + offset)
     body.position.y = bounce
     body.rotation.z = 0.046 * stride
-    if (weapon) {
+    if (west) {
+      // The wings hinge at the two shoulders, the tail follows the stride.
+      const beat = Math.sin(seconds * (4.1 + .19 * rival.finale) + offset)
+      for (const wing of [west,east]) {
+        const side = wing === west ? -1 : 1
+        wing.position.y = .603 + bounce
+        wing.rotation.x = -.32 + .13*beat
+        wing.rotation.y = side * (-.09 + .24 * beat + .4 * cast)
+        wing.rotation.z = side * (.095 * beat + .16 * cast)
+      }
+      weapon.position.y = rig.pivot[1] + bounce
+      weapon.rotation.x = .18 * Math.sin(seconds*3 + offset)
+      weapon.rotation.y = .56 * Math.sin(seconds*2.9 + offset) + .17*stride
+    } else if (rig.pivot) {
+      weapon.position.y = rig.pivot[1] + bounce
+      weapon.rotation.x = .19 * stride - 1.18 * cast
+      weapon.rotation.z = .14 + .26 * cast
+      weapon.rotation.y = .21 * Math.sin(seconds*2.3) - .32 * cast
+    } else if (weapon) {
       weapon.position.y = .32 + bounce + .09 * cast
       weapon.rotation.x = .18 * stride - .64 * cast
       weapon.rotation.z = .28 * cast
@@ -314,7 +344,7 @@ export function enemy(type, rival) {
     }
     head.position.y = rig.neck[1] + bounce * 1.26
     head.rotation.z = -0.042 * stride
-    head.rotation.x = rig.tilt + 0.027 * Math.cos(phase * 2)
+    head.rotation.x = rig.tilt + 0.027 * Math.cos(phase * 2) - (west ? .27 * cast : 0)
     head.rotation.y = 0.095 * stride + 0.076 * Math.sin(seconds * 2 + offset)
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)

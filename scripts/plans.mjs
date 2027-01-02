@@ -4,3 +4,8 @@ export default plans
 // Alternate layouts for harder final waves, keyed by displayed map number.
 const changes = { 62: 21, 75: 23, 77: 20, 78: 14, 82: 24, 85: 21, 87: 18, 89: 14, 90: 25, 93: 21, 95: 21, 97: 26, 99: 21 }
 export const legendPlans = plans.map((style,i) => changes[i + 1] ?? style)
+
+const titans = { 77:22, 85:27, 92:21 }
+const dragons = { 77:22, 78:16, 83:17, 85:28 }
+export const trialPlans = [plans,legendPlans,...[titans,dragons].map(layout =>
+  legendPlans.map((style,i) => layout[i+1] ?? style))]

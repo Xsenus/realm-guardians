@@ -1,3 +1,4 @@
+import { stoneLords, skyLords } from './ancients.js'
 import { legends } from './legends.js'
 import { tr } from './locale.js'
 // Five original themes per chapter. Scale degrees 1–9, zero is a rest.
@@ -174,7 +175,22 @@ for (const { name, index, opening, finale } of legends) {
   scores.push([title, 55 + (opening * 3 + finale) % 11, (chapter + finale) % 5,
     97 + chapter * 2 + finale * 2, opening % 4, calls[chapter] + answers[finale], changes[opening], pulses[finale]])
 }
-export const duelTracks = scores.map(([title, key, mode, tempo, timbre, subject, roots, arp]) =>
+// A low, dotted march for stone and an ascending flight for the dragons.
+// Each region has its own theme. The attack supplies the second phrase.
+const marches = ['10104503','30513020','50100436','40302720','50704103','20502530','10401052','60650320','70107053','80301740']
+const flights = ['35010786','24037108','50210678','35702468','60430758','50236705','57310486','60438507','31506387','40860375']
+const endings = ['30071510','64030021','50710543','02103760','20740403','04510320','10703210','76020351']
+for (const { name, tier, map, opening, finale } of [...stoneLords,...skyLords]) {
+  const region = Math.floor((map-1)/10)
+  const sky = tier === 3
+  const theme = (sky ? flights : marches)[region]
+  const answer = sky ? [...endings[finale]].reverse().join('') : endings[finale]
+  scores.push([name,(sky ? 62 : 52) + opening, (opening + region) % 5,
+    (sky ? 114 : 88) + region + finale * 2, (tier + opening) % 4, theme + answer, changes[opening], pulses[finale]])
+}
+// Expand only the selected themes. Merely opening the game should not
+// build 10,240 bars or allocate their chord and melody arrays.
+const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
   [0, 1].map(movement => {
     const pitch = d => key + scales[mode][(d + 70) % 7] + 12 * Math.floor(d / 7)
     const notesByBar = Array.from({ length: 16 }, (_, bar) => {
@@ -195,4 +211,9 @@ export const duelTracks = scores.map(([title, key, mode, tempo, timbre, subject,
     })
     return { name: title + (movement ? ' · II' : ' · I'), notesByBar, bpm: tempo + movement * 8,
       voice: (timbre + movement) % 4, accent: 3 + tempo % 3, arpeggio: movement ? [...arp].reverse().join('') : arp }
-  }))
+  })
+export const duelTracks = []
+for (const [index, score] of scores.entries()) {
+  let pair
+  Object.defineProperty(duelTracks,index,{enumerable:true, get:() => pair ??= compose(score)})
+}

@@ -29,6 +29,8 @@ const patterns = [
   'Q1F1Q2R2S1S1Q1S1',
   'R2Q1Q2Q1R1S1',
   'Q1R2Q2R1S1S1S1F1',
+  'Q2Q1R2S1Q2Q1S1S1',
+  'Q1Q2R2S1Q2Q1S1S1',
 ]
 const kinds = {
   Q: 'quake',
@@ -106,8 +108,8 @@ export function cast(g) {
   }
   if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...point(best))
 }
-export function run(index, style, meteors = true, trace = null, observe = null, legend = false) {
-  const g = new Game(index, undefined, false, legend)
+export function run(index, style, meteors = true, trace = null, observe = null, tier = 0) {
+  const g = new Game(index, undefined, false, tier)
   const result = []
   for (let w = 1; w <= g.level.waves; w++) {
     fortify(g, style)

@@ -22,6 +22,13 @@ export function hasBattleProgress(game) {
     towers.length !== level.built.length ||
     towers.some(({ id, type, lvl }) => lvl !== 1 || !level.built.some(([pad, name]) => pad === id && name === type))
 }
+// Keep the original save keys, including the first crown.
+const winsKey = ['lordWins','legendWins','titanWins','dragonWins']
+const bestKey = ['lordBest','legendBest','titanBest','dragonBest']
+const crownKey = [null,'crown','titanCrown','dragonCrown']
+export function tierUnlocked(record, tier) {
+  return !tier || (record?.sigil === 1 && (tier === 1 || record[winsKey[tier-1]] > 0))
+}
 export function mergeRecords(a, b) {
   const records = {}
   for (let i = 0; i < count; i++) {
@@ -36,12 +43,14 @@ export function mergeRecords(a, b) {
       r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))
       const times = sealed.map(s => s.lordBest).filter(valid)
       if (times.length) r.lordBest = Math.min(...times)
-      const champions = sealed.filter(s => valid(s.legendWins))
-      if (champions.length) {
-        r.legendWins = Math.max(...champions.map(s => s.legendWins))
-        const records = champions.map(s => s.legendBest).filter(valid)
-        if (records.length) r.legendBest = Math.min(...records)
-        if (champions.some(s => s.crown === 1)) r.crown = 1
+      for (let tier = 1; tier <= 3; tier++) {
+        const wins = winsKey[tier], best = bestKey[tier], crown = crownKey[tier]
+        const champions = sealed.filter(s => valid(s[wins]) && tierUnlocked(s,tier))
+        if (!champions.length || !tierUnlocked(r,tier)) break
+        r[wins] = Math.max(...champions.map(s => s[wins]))
+        const times = champions.map(s => s[best]).filter(valid)
+        if (times.length) r[best] = Math.min(...times)
+        if (champions.some(s => s[crown] === 1)) r[crown] = 1
       }
     }
     for (const field of [
@@ -71,22 +80,21 @@ export function recordResult(records, stars, g) {
   const win = g.phase === 'won',
     frames = g.frames
   const best = win && frames > 0 && (!old.best || frames < old.best)
-  const legend = g.rival?.legend
-  const victory = win && g.trophy
-  g.newSigil = !!(victory && !(legend ? old.legendWins : old.sigil))
-  const defeated = victory && !legend
-  const conquered = victory && legend
-  const legendWins = (old.legendWins || 0) + Number(!!conquered)
-  const legendBest = conquered && g.duelTime && (!old.legendBest || g.duelTime < old.legendBest) ? g.duelTime : old.legendBest
-  const crown = old.crown || (conquered && g.perfectWard && g.lives === 20)
-  const lordWins = (old.lordWins ?? Number(!!old.sigil)) + Number(!!defeated)
-  const lordBest = defeated && g.duelTime && (!old.lordBest || g.duelTime < old.lordBest) ? g.duelTime : old.lordBest
+  const tier = g.rival?.tier ?? 0
+  const victory = win && g.trophy && tierUnlocked(old, tier)
+  const wins = winsKey[tier], time = bestKey[tier]
+  const count = old[wins] ?? Number(!tier && !!old.sigil)
+  g.newSigil = !!(victory && !count)
+  const trophies = {}
+  if (victory) {
+    trophies[wins] = count + 1
+    if (!tier) trophies.sigil = 1
+    if (g.duelTime && (!old[time] || old[time] > g.duelTime)) trophies[time] = g.duelTime
+    if (tier && g.perfectWard && g.lives === 20) trophies[crownKey[tier]] = 1
+  }
   records[i] = {
-    ...(legendWins && { legendWins }),
-    ...(legendBest && { legendBest }),
-    ...(crown && { crown: 1 }),
-    ...(lordWins && { sigil: 1, lordWins }),
-    ...(lordBest && { lordBest }),
+    ...old,
+    ...trophies,
     wins: (old.wins || 0) + Number(win),
     defeats: (old.defeats || 0) + Number(!win),
     kills: (old.kills || 0) + g.kills,
@@ -104,8 +112,9 @@ export function recordResult(records, stars, g) {
 }
 export function lordRecord(records, r) {
   const record = records[r.map - 1]
-  if (r.legend) return { rival: r, wins: record?.legendWins || 0, best: record?.legendBest, crown: record?.crown === 1 }
-  return { rival: r, wins: record?.lordWins ?? Number(!!record?.sigil), best: record?.lordBest }
+  const tier = r.tier ?? 0
+  return { rival: r, wins: record?.[winsKey[tier]] ?? Number(!tier && !!record?.sigil),
+    best: record?.[bestKey[tier]], ...(tier && { crown: record?.[crownKey[tier]] === 1 }) }
 }
 export function lordRanking(records, rivals) {
   return rivals.map(r => lordRecord(records, r)).sort((a, b) => b.wins - a.wins || (a.best ?? Infinity) - (b.best ?? Infinity) || a.rival.map - b.rival.map)

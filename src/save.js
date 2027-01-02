@@ -45,6 +45,7 @@ export function snapshot(game) {
     version: 2,
     balance: 22,
     ...(game.rival?.legend && { legend: true }),
+    ...(game.rival?.tier > 1 && { tier: game.rival.tier }),
     ...(game.perfectWard && { perfectWard: true }),
     sale: game.sale,
     waveFrames: game.waveFrames,
@@ -136,10 +137,12 @@ export function restore(data, emit = () => {}) {
   try {
     check([1, 2].includes(data.version) && typeof emit === 'function')
     check(data.legend == null || data.legend === true)
-    const game = new Game(integer(data.index, 0, levels.length - 1), undefined, false, data.legend)
-    if (data.legend) check(game.rival?.legend)
+    if (data.tier != null) check(!data.legend && (data.tier === 2 || data.tier === 3))
+    const tier = data.tier ?? (data.legend ? 1 : 0)
+    const game = new Game(integer(data.index, 0, levels.length - 1), undefined, false, tier)
+    if (tier) check(game.rival?.tier === tier)
     if (data.perfectWard != null) {
-      check(data.perfectWard === true && data.legend && data.trophy)
+      check(data.perfectWard === true && tier && data.trophy)
       game.perfectWard = true
     }
     game.sale = data.sale === true
@@ -178,7 +181,7 @@ export function restore(data, emit = () => {}) {
     if (data.leader != null) {
       // A save from before the expansion may already contain the
       // ordinary leader on one of the newly assigned maps.
-      check(!data.legend && (!game.rival || game.rival.power) && !data.duel && !data.trophy && game.leaderSlot >= 0 && spawned > game.leaderSlot)
+      check(!tier && (!game.rival || game.rival.power) && !data.duel && !data.trophy && game.leaderSlot >= 0 && spawned > game.leaderSlot)
       integer(data.leader, 0, data.enemies.length - 1)
     }
     const duel = data.duel
@@ -237,7 +240,7 @@ export function restore(data, emit = () => {}) {
       d.age = integer(duel.age, 0, game.waveFrames)
       // Saves made before per-map timing keep their original rhythm.
       const castInterval = duel.interval ?? 570
-      check(castInterval === d.interval || (!data.legend && castInterval === 570))
+      check(castInterval === d.interval || (!tier && castInterval === 570))
       d.interval = castInterval
       const limit = { scarab: 60, chisel: 1, ore: 5, gear: 2, flint: 10, rift: 1 }[game.rival.id] ?? 0
       d.charge = number(duel.charge ?? 0, 0, duel.active ? limit : 0)

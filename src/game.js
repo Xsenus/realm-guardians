@@ -246,10 +246,10 @@ export function health(type, n, w, factor = levels[n].strength) {
 const inRange = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r
 
 export class Game {
-  constructor(index, emit = () => {}, sale = false, legend = false) {
+  constructor(index, emit = () => {}, sale = false, tier = 0) {
     this.sale = sale
     this.level = levels[index]
-    this.rival = rivalAt(index, legend)
+    this.rival = rivalAt(index, tier)
     this.duel = null
     // Sequential campaign simulations have cleared the previous maps.
     // Live play replaces this with the actual number of different wins.
@@ -389,8 +389,9 @@ export class Game {
     if (leader) this.leader = e
     if (special) {
       e.rival = this.rival
-      if (e.rival.legend) e.hp = e.max = Math.ceil(max * legendBonus(e.rival.map))
+      if (e.rival.tier) e.hp = e.max = Math.ceil(max * legendBonus(e.rival.map,e.rival.tier))
       if (this.drill?.health) e.hp = e.max = this.drill.health
+      if (this.drill?.wounded) e.max = e.hp * 2
       this.duel = encounter(e)
     }
     this.spawned++
@@ -412,7 +413,7 @@ export class Game {
         e.gold += this.duel.stash
         this.duelTime = Math.max(1, this.duel.age)
         // Killing the lord during a warning also prevents that attack.
-        if (e.rival.legend && this.duel.casts === this.duel.blocked + Number(!!this.duel.warning))
+        if (e.rival.tier && this.duel.casts === this.duel.blocked + Number(!!this.duel.warning))
           this.perfectWard = true
         this.duel = null
         this.trophy = true

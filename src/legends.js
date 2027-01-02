@@ -94,7 +94,7 @@ const finales = [
     { hidden: (d,e,t) => e === d.enemy && distance(t,e) > 2 }],
 ]
 export const plated = (d,e) => (e === d.enemy) === (Math.floor((finaleFrames - d.active) / 30) % 2 === 0)
-export const legendBonus = map => 1 + map / 1000 + .02
+export const legendBonus = (map, tier = 1) => 1 + map / 1000 + tier * .02
 export const legends = names.flatMap((row,chapter) => row.map((ru,slot) => {
   const number = chapter * 8 + slot
   const map = chapter * 10 + Math.floor(slot / 4) * 5 + slot % 4 + 2
@@ -114,7 +114,7 @@ export const legends = names.flatMap((row,chapter) => row.map((ru,slot) => {
   if (second.damage) power.damage = (d,e,n,g) => d.active <= finaleFrames ? second.damage(d,e,n,g) : n
   if (second.hidden) power.hidden = (d,e,t) => d.active <= finaleFrames && second.hidden(d,e,t)
   if (second.tick) power.tick = second.tick
-  return { id: 'legend' + map, legend: true, index: 80 + number, map, name,
+  return { id: 'legend' + map, legend: true, tier: 1, index: 80 + number, map, name,
     color, metal: metals[chapter], opening, finale, first, last, start, end,
     skill: first + ' → ' + last, duration: openingFrames + finaleFrames, power,
     effect: tr('Сначала', 'First') + ' · ' + start + tr(' Через 2 с', ' After 2s') + ' · ' + end, tip }

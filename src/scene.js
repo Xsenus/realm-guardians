@@ -95,6 +95,7 @@ export class View {
     this.mobs = new Map()
     this.falls = new Set()
     this.icons = {}
+    this.portraits = new Map()
     this.cache = document.createElement('canvas')
     this.cache.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1'
     canvas.before(this.cache)
@@ -154,20 +155,26 @@ export class View {
   }
   portraitOf(type, rival) {
     const key = rival ? 'boss-' + rival.id : type
-    if (this.icons[key]) return this.icons[key]
+    if (this.portraits.has(key)) return this.portraits.get(key)
     const m = enemy(type, rival),
       scene = new T.Scene()
     const h = m.userData.height,
-      r = h * (rival ? 0.57 : 0.69)
+      r = h * (rival?.tier === 3 ? .84 : rival ? .57 : .69)
     m.rotation.y = -0.39
     scene.add(m)
     lights(scene, false)
     const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
     cam.position.set(0, 4, 9)
     cam.lookAt(0, h * 0.52, 0)
-    this.icons[key] = this.thumbnail(scene, cam, 152)
-    m.userData.material.dispose()
-    return this.icons[key]
+    try {
+      const url = this.thumbnail(scene, cam, 152)
+      // One full page of seals plus the regular troop portraits.
+      if (this.portraits.size >= 24) this.portraits.delete(this.portraits.keys().next().value)
+      this.portraits.set(key,url)
+      return url
+    } finally {
+      m.userData.material.dispose()
+    }
   }
   thumbnail(scene, cam, size) {
     const r3 = this.renderer
@@ -640,7 +647,7 @@ export class View {
       let cast = 0
       if (d?.warning) cast = T.MathUtils.smoothstep(windup - d.warning, 0, windup)
       if (d?.active) cast = 1 - T.MathUtils.smoothstep(e.rival.duration - d.active, 0, 15)
-      if (d?.active && e.rival.legend && Math.abs(d.active - finaleFrames) < 16)
+      if (d?.active && e.rival.tier && Math.abs(d.active - finaleFrames) < 16)
         cast = T.MathUtils.smoothstep(16 - Math.abs(d.active - finaleFrames), 0, 16)
       let depth = 0
       if (d && e.rival.id === 'burrow') {
