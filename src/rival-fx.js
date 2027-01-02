@@ -464,15 +464,84 @@ function clanStrike(fx,r,s,t,x,y,age,stopped) {
   }
 }
 
+// The same sun or moon on the caster signals that a meteor can still interrupt it.
+function sealLight(fx,r,s,t,x,y) {
+  const size=Math.max(7,s*(.33+.025*sin(8*t)))
+  const v=y-s*1.6
+  fx.halo(x,v,size*2.7,r.color)
+  fx.circle(x,v,size,r.scale)
+  if (r.tier>=24) {
+    fx.circle(x+size*.36,v-size*.27,size*.83,r.metal)
+    orbit(fx,x,v,size*1.65,3,-t,r.color,true)
+  } else {
+    fx.circle(x,v,size*.7,'#fffada')
+    for(let i=0;i<8;i++){
+      const a=i*PI/4+t, u=cos(a)*size, w=sin(a)*size
+      fx.line([[x+1.22*u,v+1.22*w],[x+1.7*u,v+1.7*w]],2,r.scale)
+    }
+  }
+}
+
+function eclipseStrike(fx,r,s,t,x,y,age) {
+  const w=Math.max(8,s*.72)*(.68+.32*sin(PI*age))
+  const {color,metal,scale}=r
+  const mark=r.tier%8
+  const sign=r.tier<24 ? 1 : -1
+  const stroke=(points,c=color)=>{
+    fx.line(points,4,metal)
+    fx.line(points,1.9,c)
+  }
+  fx.halo(x,y,w*1.65,color)
+  if(mark===0){
+    for(let i=-1;i<=1;i++){
+      const a=x+i*w*.44
+      stroke([[a-w*.46*sign,y+w*.89],[a,y],[a+w*.19*sign,y-w*.78]],i?color:scale)
+    }
+  }else if(mark===1){
+    for(let i=0;i<2;i++)orbit(fx,x,y,w*(.4+(age*2+i*.5)%1),8,t*sign,i?color:scale,true)
+    fx.circle(x,y,.27*w,scale)
+  }else if(mark===2 || mark===3){
+    for(const side of [-1,1]){
+      const dx=side*w, dy=mark===2?w:-w
+      const u=x+dx*(.8-age*.33)
+      stroke([[x+dx*.17,y+dy*.57],[u,y+dy*.44],[x+dx*.69,y-dy*.91],[u+dx*.25,y+dy*.62],[x+dx*.17,y+dy*.57]])
+    }
+  }else if(mark===4){
+    for(const side of [-1,1]) for(let i=0;i<2;i++) {
+      const dx=side*w*(.37+(age+i*.5)%1)
+      stroke([[x+dx*.51,y-w*.63],[x+dx,y],[x+dx*.51,y+w*.63]],i?color:scale)
+    }
+  }else if(mark===5){
+    const hex=[]
+    for(let i=0;i<=6;i++)hex.push([x+w*cos(t*sign+PI*i/3),y+w*sin(t*sign+PI*i/3)])
+    stroke(hex)
+    orbit(fx,x,y,w*.55,3,-t,scale,true)
+  }else if(mark===6){
+    for(let i=0;i<6;i++) {
+      const a=i*PI/3+age*sign
+      fx.circle(x+w*age*cos(a),y+w*age*sin(a),w*(.49-.3*age),i%2?metal:color)
+    }
+  }else{
+    for(let i=-1;i<=1;i++) {
+      const line=[]
+      for(let j=-4;j<=4;j++)line.push([x+w*j/4,y+w*(i*.51+.22*cos(j+t*sign*12))])
+      stroke(line,i?color:scale)
+    }
+  }
+}
+
 function ancientArt(fx,r,d,s,t,x,y) {
   const {color,metal,scale,opening,power:{rule}} = r
   const {game} = fx.view
+  if (r.power.breakable) sealLight(fx,r,s,t,x,y)
   if (d.active > finaleFrames) {
     const age = (r.duration - d.active) / (r.duration - finaleFrames)
     for (const tower of game.towers) {
       if (!d.targets.includes(tower.id)) continue
       const [a,b] = fx.point(tower,.35)
-      if (r.tier >= 8) {
+      if (r.tier >= 16) {
+        eclipseStrike(fx,r,s,t,a,b-.45*s,age)
+      } else if (r.tier >= 8) {
         clanStrike(fx,r,s,t,a,b-.45*s,age,towerRate(game,tower)===0)
       } else if (r.tier >= 4) {
         mythStrike(fx,r,s,t,a,b-.45*s,age)

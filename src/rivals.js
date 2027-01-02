@@ -1,3 +1,4 @@
+import { eclipseRanks } from './eclipse.js'
 import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
 import { stoneLords, skyLords } from './ancients.js'
@@ -138,12 +139,13 @@ function mapFor(index) {
 export const rivals = [...roster, ...orders].map(([id, color, metal, duration, name, skill, effect, tip, power], index) =>
   ({ id, color, metal, duration, name, skill, effect, tip, power, index, tier: 0, map: mapFor(index) }))
 export const furyThreshold = index => 20 + Math.floor(index / 5)
-export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies, ...clanRanks]
+export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies, ...clanRanks, ...eclipseRanks]
 export const allRivals = ranks.flat()
 const byMap = ranks.map(list => new Map(list.map(r => [r.map - 1,r])))
 export const rivalAt = (index, tier = 0) => byMap[Number(tier)]?.get(index) ?? null
 export const fury = index => (index + 1) / 500
-const intervals = [590,560,540,520,510,504,498,492,490,488,486,484,482,480,478,476]
+const intervals = [590,560,540,520,510,504,498,492,490,488,486,484,482,480,478,476,
+  ...eclipseRanks.map((_,i)=>475-i)]
 export const cadence = (index, tier = 0) => intervals[Number(tier)] - index
 export const windup = 180
 export const firstCast = 24
@@ -253,7 +255,7 @@ export function tickDuel(game) {
   }
   if (d.warning) {
     if (!--d.warning) strike(game, d)
-  } else if (d.age >= d.next && !(game.drill && d.blocked)) {
+  } else if (d.age >= d.next && !(game.drill && (d.blocked || game.drill.broken))) {
     aim(game, d)
     d.warning = windup
     d.casts++
@@ -288,8 +290,11 @@ export function towerRate(game, t) {
   }
 }
 export function sight(game, t) {
-  if (!game.duel?.active || !game.duel.targets.includes(t.id)) return 1
-  if (game.rival.power?.sight) return game.rival.power.sight(game.duel)
+  const d = game.duel
+  if (!d?.active) return 1
+  const i = d.targets.indexOf(t.id)
+  if (i<0) return 1
+  if (game.rival.power?.sight) return game.rival.power.sight(d,i,game.rival.duration-d.active,t)
   return game.rival.id === 'mist' ? 2 / 3 : game.rival.id === 'venom' ? 0.72 : 1
 }
 export function pace(game, e, partner) {

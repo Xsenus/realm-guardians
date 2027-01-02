@@ -195,6 +195,17 @@ export function sound(key, rival) {
     case 'rivalStrike': {
       const pitch = hz(scoresRoot(rival))
       // Each family has a recognisable cue even when the music is muted.
+      if (rival.tier>=16) {
+        const family = rival.tier-16, night = family>=8
+        const base = pitch * [.75,.5,.65,.8,2,1.35,1.5,.9][family%8]
+        const interval = .047+.007*(family%8)
+        rush(t,night ? 3900 : 510,night ? 180 : 2600,.44,.12)
+        for(let i=0;i<4;i++){
+          const start=base*(night ? 4-i*.75 : 1+i*.7)
+          tone(t+i*interval,start,.235,.082,start*(night ? .52 : 1.48),family%2 ? 'triangle' : 'sine')
+        }
+        break
+      }
       if (rival.tier>=8) {
         const c = rival.tier-8
         const base = pitch * [.75,1,1.5,.5,2,1.25,1.6,.65][c]

@@ -24,7 +24,8 @@ export function hasBattleProgress(game) {
 }
 // Keep the original save keys, including the first crown.
 const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage',
-  'wolf','stag','owl','turtle','scorpion','mantis','ray','engine']
+  'wolf','stag','owl','turtle','scorpion','mantis','ray','engine',
+  'lion','bear','boar','croc','bat','bee','octo','shark','tiger','panda','rhino','newt','gargoyle','wasp','squid','orca']
 const winsKey = groups.map(k=>k+'Wins')
 const bestKey = groups.map(k=>k+'Best')
 const crownKey = groups.map(k=>k==='legend' ? 'crown' : k+'Crown')
@@ -127,6 +128,22 @@ export function lordRecord(records, r) {
 }
 export function lordRanking(records, rivals) {
   return rivals.map(r => lordRecord(records, r)).sort((a, b) => b.wins - a.wins || (a.best ?? Infinity) - (b.best ?? Infinity) || a.rival.map - b.rival.map)
+}
+// Count distinct opponents. Replaying a favourite fight must never
+// displace a player’s most complete maps.
+export function mapRanking(records, rivals) {
+  const maps = new Map()
+  for (const r of rivals) {
+    if (!maps.has(r.map)) maps.set(r.map, { map:r.map, won:0, total:0, crowns:0, next:null, last:r })
+    const row = maps.get(r.map)
+    const { wins, crown } = lordRecord(records, r)
+    row.total++
+    if (wins) row.won++
+    else if (!row.next || row.next.tier > r.tier) row.next = r
+    if (crown) row.crowns++
+    if (row.last.tier < r.tier) row.last = r
+  }
+  return [...maps.values()].sort((a,b) => b.won-a.won || b.crowns-a.crowns || a.map-b.map)
 }
 export function summary(records, stars) {
   const sum = (k) => Object.values(records).reduce((a, b) => a + (b[k] || 0), 0)

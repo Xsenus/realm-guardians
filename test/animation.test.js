@@ -166,21 +166,36 @@ test('tower instances preserve individual aim and recoil and release only the ba
     }
     batch.collect(towers)
     const parts = batch.layer.children
-    assert.equal(parts.length, type === 'archer' ? 0 : sources[0].length, type)
+    assert.equal(parts.length, sources[0].length, type)
     let freed = 0
     const count = parts.length
     for (const [j, part] of parts.entries()) {
       part.addEventListener('dispose', () => freed++)
       part.geometry.addEventListener('dispose', () => assert.fail('freed source geometry'))
+      let visible = 0
       for (let i = 0; i < 2; i++) {
         const source = sources[i][j]
         assert.deepEqual(part.geometry.attributes.position.array, source.geometry.attributes.position.array, type)
         const m = new T.Matrix4()
-        part.getMatrixAt(i, m)
+        if (!source.visible || !source.parent.visible) continue
+        part.getMatrixAt(visible++, m)
         assert.deepEqual(m.elements, source.matrixWorld.elements.map(Math.fround), type)
       }
+      assert.equal(part.count, visible)
     }
-    for (const model of towers.values()) assert.equal(model.visible, type === 'archer')
+    for (const model of towers.values()) assert.equal(model.visible, false)
+    if (type==='archer') {
+      const bolt = sources[0].findIndex(o=>o.parent.name==='Arrows')
+      assert.equal(parts[bolt].count,1)
+      batch.restore()
+      for(const model of towers.values())model.userData.tick(2,0,1)
+      batch.collect(towers)
+      assert.equal(parts[bolt].count,0)
+      batch.restore()
+      for(const model of towers.values())model.userData.tick(3,0,0)
+      batch.collect(towers)
+      assert.equal(parts[bolt].count,2)
+    }
     batch.restore()
     for (const model of towers.values()) assert.ok(model.visible)
     batch.clear()

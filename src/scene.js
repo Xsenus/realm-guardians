@@ -116,6 +116,7 @@ export class View {
       }
     }
     this.lanes = []
+    this.heading = {x:0,z:0}
     this.range = new T.Mesh(
       new T.CircleGeometry(1, 96),
       new T.MeshBasicMaterial({ color: 0x36dbe7, transparent: true, opacity: 0.21, depthWrite: false }),
@@ -626,7 +627,7 @@ export class View {
     }
     for (const [e, m] of this.mobs) {
       const u = m.userData,
-        [x, z] = this.game.road.at(e.d + 0.08)
+        {x,z} = this.game.road.at(e.d + 0.08,this.heading)
       m.rotation.y = Math.atan2(x - e.x, z - e.z)
       const ground =
         Math.abs(e.x - this.world.userData.bx) < 1.35 && Math.abs(e.z - this.world.userData.bz) < 1 ? 0.28 : 0

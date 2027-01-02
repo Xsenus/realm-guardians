@@ -20,8 +20,6 @@ export class TowerBatch {
   build(towers) {
     const sets = new Map()
     for (const [t, model] of towers) {
-      // The archer hides its arrows while reloading.
-      if (t.type === 'archer') continue
       const key = t.type + t.lvl + (t.mod || 0)
       if (!sets.has(key)) sets.set(key, [])
       sets.get(key).push(model)
@@ -48,11 +46,17 @@ export class TowerBatch {
   collect(towers) {
     if (this.dirty) this.build(towers)
     for (const { models, rigs, parts } of this.groups) {
+      // Each archer hides its own bolts while reloading. Pack visible
+      // instances separately for every joint, including the empty case.
+      for (const part of parts) part.count = 0
       for (let i = 0; i < models.length; i++) {
         models[i].visible = false
-        for (let j = 0; j < parts.length; j++) parts[j].setMatrixAt(i, rigs[i][j].matrixWorld)
+        for (let j = 0; j < parts.length; j++) {
+          const source = rigs[i][j], part = parts[j]
+          if (source.visible && source.parent.visible) part.setMatrixAt(part.count++, source.matrixWorld)
+        }
       }
-      for (const part of parts) part.instanceMatrix.needsUpdate = true
+      for (const part of parts) if (part.count) part.instanceMatrix.needsUpdate = true
     }
     this.layer.visible = this.groups.length > 0
   }

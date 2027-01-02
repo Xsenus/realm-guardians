@@ -243,6 +243,7 @@ export function health(type, n, w, factor = levels[n].strength) {
   }
   return Math.round(units[type][0] * factor * (1 + 0.31 * (w - 1) + 0.021 * (w - 1) ** 2))
 }
+const meteorRadius = 2.55
 const inRange = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r
 
 export class Game {
@@ -457,7 +458,14 @@ export class Game {
   }
   impact(shot) {
     const { target, type, damage, mod = 0 } = shot
-    if (type === 'meteor' && this.duel?.active) this.rival.power?.meteor?.(this.duel)
+    if (type === 'meteor' && this.duel?.active) {
+      this.rival.power?.meteor?.(this.duel)
+      if (this.rival.power?.breakable && inRange(target,this.duel.enemy,meteorRadius)) {
+        this.duel.active = 0
+        if (this.drill?.seal) this.drill.broken = true
+        this.emit('sealBreak',this.duel)
+      }
+    }
     if (isNew(type)) {
       resolveMagic(this, shot)
     } else if (type === 'salute') {
@@ -467,7 +475,7 @@ export class Game {
           this.hurt(e, e === target ? damage * (mod === 2 ? 3 : 1.5) : damage)
         }
     } else if (type === 'cannon' || type === 'meteor') {
-      const radius = type === 'meteor' ? 2.55 : mod === 1 ? 2.1 : 1.42
+      const radius = type === 'meteor' ? meteorRadius : mod === 1 ? 2.1 : 1.42
       for (const e of this.enemies)
         if (inRange(target, e, radius)) {
           if (type === 'cannon' && e !== target && e.hp > 0) shot.chain.push(e)
@@ -625,7 +633,7 @@ export class Game {
       const raging = this.raging(e)
       e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1) *
         pace(this, e, partner) * (raging ? 1 + fury(this.level.index) : 1)
-      ;[e.x, e.z] = this.road.at(e.d)
+      this.road.at(e.d,e)
       if (e.d >= this.road.len - 0.55) {
         e.hp = 0
         if (e === this.duel?.enemy) this.duel = null
@@ -638,13 +646,19 @@ export class Game {
         }
       }
     }
-    this.shots = this.shots.filter((s) => {
-      if (power === 'gravity' && s.type !== 'meteor' && this.duel) return true
+    // Stable compaction preserves impact order without copying both
+    // lists every simulation step. A frozen volley keeps its full time.
+    let pending = 0
+    for (const s of this.shots) {
+      if (power === 'gravity' && s.type !== 'meteor' && this.duel) {
+        this.shots[pending++] = s
+        continue
+      }
       s.time -= dt * (this.duel?.active && s.type !== 'meteor' ? this.rival.power?.flight ?? 1 : 1)
-      if (s.time > 0) return true
-      this.impact(s)
-      return false
-    })
+      if (s.time > 0) this.shots[pending++] = s
+      else this.impact(s)
+    }
+    this.shots.length = pending
     for (const t of this.towers) {
       if (outage(t, this.towers, weather)) continue
       const rate = towerRate(this, t)
@@ -653,7 +667,9 @@ export class Game {
       if (t.timer > 0) continue
       this.attack(t)
     }
-    this.enemies = this.enemies.filter((e) => e.hp > 0)
+    let living = 0
+    for (const e of this.enemies) if (e.hp > 0) this.enemies[living++] = e
+    this.enemies.length = living
     if (!this.queue.length && !this.enemies.length) {
       this.shots = []
       if (this.wave === this.level.waves) {

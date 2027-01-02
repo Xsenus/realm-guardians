@@ -40,6 +40,15 @@ const patterns = [
   'Q1R1Q2R2S1S1Q1S1',
   'Q1Q1R1S1S1Q1S1S1',
   'Q2F1Q2R2S1S1Q1S1',
+  'S1Q1R2S1Q2Q1S1S1',
+  'R2R2Q2Q1Q1S1',
+  'Q2Q1R1S1S1Q1S1S1',
+  'R2S1Q2R1S1S1Q1S1',
+  'Q2R2R2S1Q2Q1S1S1',
+  'Q1Q1R2S1Q2R1S1S1',
+  'V1S1Q2R2S1S1Q1S1',
+  'Q1Q2R2S1F1Q1S1S1',
+  'Q1Q2R2S1S1Q1S1S1',
 ]
 const kinds = {
   Q: 'quake',
@@ -125,8 +134,10 @@ export function run(index, style, meteors = true, trace = null, observe = null, 
 
     trace?.(g, w)
     g.start()
+    // Stagger the final meteor volleys on the two tightest formations.
+    const offset = w !== g.level.waves ? 0 : tier>=16 && index===87 ? 15 : tier===24 && index===96 ? 10 : 0
     for (let frames = 0; frames < 10500 && g.phase === 'wave'; frames++) {
-      if (meteors && frames % 30 === 0) cast(g)
+      if (meteors && frames % 30 === offset) cast(g)
       observe?.(g, w, frames)
       g.update(1 / 60)
     }

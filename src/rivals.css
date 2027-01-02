@@ -223,7 +223,7 @@
 }
 .lordBooks {
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
+  grid-template-columns:repeat(5,minmax(0,1fr));
   gap:5px;
   margin-bottom:7px;
 }
@@ -236,8 +236,8 @@
   color:#d5e4ff;
 }
 .lordBooks small {
-  display:inline-block;
-  margin-inline-start:6px;
+  display:block;
+  margin:0;
   color:#bed1f1;
   font:800 .85em Nunito,sans-serif;
   font-variant-numeric:tabular-nums;
@@ -277,4 +277,30 @@
   .lordFilter:not(.regions) button { font-size:10px; }
   .lordTabs { gap:1px; padding:2px; }
   .lordTabs button { padding:0; }
+}
+#sealLesson {
+  width:100%;
+  min-height:40px;
+  color:#b5fff3;
+  font:1em 'Russo One',sans-serif;
+  background:linear-gradient(#20505b,#153646);
+  border:1px solid #5ccac1;
+  border-radius:10px;
+}
+.rankMode { margin-bottom:8px; }
+.lordRow.mapRow { grid-template-columns:2em minmax(0,1fr) 4.6em 4.6em; }
+.lordRow.mapRow > span:nth-child(2) { text-align:left; }
+.lordRow.mapRow > span:last-child { color:#ffdc91; }
+.mapBar {
+  display:block;
+  height:5px;
+  border-radius:5px;
+  margin-top:5px;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#111c32 calc(25% - 2px) 25%),
+    linear-gradient(90deg,#77e9db var(--pct),#475571 var(--pct));
+}
+@media (max-width:540px) {
+  .lordBooks { gap:2px; }
+  .lordBooks button { padding:0; font-size:clamp(10px,2.95vw,14px); }
+  .lordRow.mapRow { grid-template-columns:1.55em minmax(0,1fr) 3.6em 3.6em; }
 }

@@ -1,3 +1,4 @@
+import { eclipseRanks } from './eclipse.js'
 import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
 import { stoneLords, skyLords } from './ancients.js'
@@ -210,6 +211,21 @@ function clanScore(r) {
     [118,101,92,81,124,130,94,105][c]+region+r.finale, (c+region)%4,
     lead + replies[r.finale], changes[region], pulses[(c+r.finale)%8]]
 }
+// The animal supplies the opening phrase, the second ability answers it.
+// Day and night use different accents, bass movement and instruments.
+const chants = [
+  '40158703','63001532','38014057','20657103','70850219','10406735','43052801','68015403',
+  '37045801','54012308','81240650','97035012','22078601','63240159','50386907','80130472',
+]
+const cadences = ['31074208','72150384','10532046','62841020','80461253','73259104','64003782','28150306']
+function eclipseScore(r) {
+  const part = r.tier - 16
+  const region = Math.floor((r.map-1)/10)
+  const key = [54,46,49,59,61,64,52,47,51,60,48,57,50,62,55,49][part]
+  const tempo = [112,88,124,94,121,135,90,103,127,81,98,123,89,132,110,93][part]
+  return [r.name,key+r.opening,(region+part)%5,tempo+region+r.finale,(part+region)%4,
+    chants[part]+cadences[r.finale],changes[(part+region)%10],pulses[(r.finale+part)%8]]
+}
 function mythScore(r) {
   const f = r.tier - 4, region = Math.floor((r.map-1)/10)
   const motif = [calls,marches,flights,calls][f][region]
@@ -243,11 +259,11 @@ const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
 export const duelTracks = []
 // Bound retained audio data on long gallery and practice sessions.
 const recent = new Map()
-for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat()].entries()) {
+for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat(),...eclipseRanks.flat()].entries()) {
   Object.defineProperty(duelTracks,index,{enumerable:true, get() {
     if (!recent.has(index)) {
       if (recent.size === 12) recent.delete(recent.keys().next().value)
-      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
+      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=16 ? eclipseScore(seed) : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
     }
     return recent.get(index)
   }})

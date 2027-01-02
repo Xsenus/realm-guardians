@@ -9,7 +9,7 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans', 'eclipse'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   await p.route('**/*', route => {
     const {pathname} = new URL(route.request().url())
@@ -39,8 +39,8 @@ try {
         })
       }
     }
-    const samples = async (name, seconds, music, effects, play) => {
-      timeline = new OfflineAudioContext(1, sampleRate * seconds, sampleRate)
+    const samples = async (name, seconds, music, effects, play, rate=sampleRate) => {
+      timeline = new OfflineAudioContext(1, rate * seconds, rate)
       now = 0
       const audio = await import('/audio.js?' + name)
       audio.setMix('music', music)
@@ -68,6 +68,10 @@ try {
     })
     // Limit the number of scheduled oscillators in each offline context.
     // Sample every change of score and both cues without a growing graph.
+    // Only the peak meter needs these short previews. 22.05 kHz covers
+    // the cue frequencies and halves offline PCM storage. Use the full
+    // 44.1 kHz mix for the recordings and the other effect tests.
+    const previewRate = 22050
     const lords = []
     for (let start = 0; start < roster.length; start += 8) {
       const count = Math.min(8, roster.length - start)
@@ -84,9 +88,9 @@ try {
             if (i === 78 && rival.tier) a.sound('legendFinale', rival)
           }
         }
-      })
+      }, previewRate)
       for (let i = 0; i < count * 3; i++)
-        lords.push(block.subarray(i * sampleRate, (i + 1) * sampleRate).reduce((max,x) => Math.max(max, Math.abs(x)), 0))
+        lords.push(block.subarray(i * previewRate, (i + 1) * previewRate).reduce((max,x) => Math.max(max, Math.abs(x)), 0))
     }
     const shots = await samples('shots', types.length * 2 + 2, 0, 80, (a) => {
       types.forEach((type, i) => {
@@ -223,7 +227,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 1280 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 2560 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

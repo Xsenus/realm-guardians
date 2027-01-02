@@ -1,3 +1,4 @@
+import { eclipseModel, poseEclipse } from './eclipse-models.js'
 import { clanModels, poseClan } from './clan-models.js'
 import { mythModels, poseMyth } from './myth-models.js'
 import * as THREE from 'three'
@@ -60,12 +61,15 @@ class Part {
       : new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rotation || [])))
     const transform = new THREE.Matrix4().compose(vec(...at), q, vec(...size))
     const rgb = new THREE.Color(color)
-    const point = new THREE.Vector3()
+    const m = transform.elements
     const vertices = shape.getAttribute('position')
     this.reserve(vertices.count)
-    for (let i = 0; i < vertices.count; i++) {
-      point.fromBufferAttribute(vertices, i).applyMatrix4(transform)
-      this.vertex(point.x, point.y, point.z, rgb)
+    // Every sculpting transform is affine and the source is packed XYZ.
+    const positions = vertices.array
+    for (let i = 0; i < positions.length; i+=3) {
+      const x=positions[i], y=positions[i+1], z=positions[i+2]
+      this.vertex(m[0]*x + m[4]*y + m[8]*z + m[12],
+        m[1]*x + m[5]*y + m[9]*z + m[13], m[2]*x + m[6]*y + m[10]*z + m[14], rgb)
     }
   }
   web(color,a,b,c) {
@@ -297,7 +301,8 @@ function sculpt(type, rival, compact = false) {
   const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, (_,i) =>
     (workspace[i] ??= new Part()).begin(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = rival?.tier >= 8 ? clanModels[rival.tier-8](parts,rival) :
+  const rig = rival?.tier >= 16 ? eclipseModel(parts,rival) :
+    rival?.tier >= 8 ? clanModels[rival.tier-8](parts,rival) :
     rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
     rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
     [-1, parts[2]],
@@ -421,7 +426,8 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
-    if (rival?.tier>=8) poseClan(root.children,rig,rival.tier,seconds,phase,bounce,cast)
+    if (rival?.tier>=16) poseEclipse(root.children,rig,rival.tier,seconds,phase,bounce,cast)
+    else if (rival?.tier>=8) poseClan(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     else if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     if (ground) {
       // Keep the pivot, target, contact shadow and health bar on the road.

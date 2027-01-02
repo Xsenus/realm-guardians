@@ -48,9 +48,9 @@ test('the last four maps of each group have a lord and exactly one boss slot is 
   }
 })
 
-test('all 1280 scores have two original movements and survive manual track changes', () => {
+test('all 2560 scores have two original movements and survive manual track changes', () => {
   assert.equal(duelTracks.length, allRivals.length)
-  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 2560)
+  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 5120)
   for (const rival of allRivals) {
     const game = { rival }
     const [a, b] = duelTracks[rival.index]

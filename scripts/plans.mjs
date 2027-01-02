@@ -20,6 +20,25 @@ const clans = [
   { ...mages, 5:33, 62:30, 65:22, 70:24, 73:17, 79:24, 83:21, 84:26, 87:26, 90:31, 94:24, 95:24, 98:25, 100:21 },
   { ...mages, 5:33, 8:33, 62:34, 65:22, 70:24, 73:17, 78:16, 79:24, 83:21, 84:35, 85:32, 87:26, 88:36, 90:31, 92:37, 94:24, 98:25, 100:21 },
 ]
-const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans]
+const daylight = { ...clans[7], 32:40, 40:36, 47:32, 48:40, 52:40, 53:40, 58:40, 62:42, 63:37, 65:26, 73:21, 74:40, 75:46, 77:26, 78:41, 80:21, 82:37, 85:45, 88:40, 89:44, 90:39, 93:43, 94:37, 95:24, 99:40 }
+const eclipse = [
+  { ...daylight, 99:21 },
+  daylight,
+  daylight,
+  daylight,
+  daylight,
+  daylight,
+  daylight,
+  daylight,
+  { ...daylight, 100:38 },
+  { ...daylight, 100:38 },
+  daylight,
+  daylight,
+  { ...daylight, 100:38 },
+  daylight,
+  { ...daylight, 62:34 },
+  { ...daylight, 40:40, 48:14, 62:34 },
+]
+const layouts = [titans,dragons,spiders,spiders,phoenixes,mages,...clans,...eclipse]
 export const trialPlans = [plans,legendPlans,...layouts.map(layout =>
   legendPlans.map((style,i) => layout[i+1] ?? style))]

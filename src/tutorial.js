@@ -209,7 +209,7 @@ export function lesson(game, { pad, chosen, focus, page }) {
 
 // Let a real attack land first. The second wind-up waits for the student,
 // then the same aim check as the six-step lesson teaches the counterattack.
-export function newRivalPractice(emit = () => {}, rival) {
+export function newRivalPractice(emit = () => {}, rival, seal = false) {
   const game = newPractice()
   game.rival = rival
   // A tier III tower near the gate must not end these drills before
@@ -223,6 +223,7 @@ export function newRivalPractice(emit = () => {}, rival) {
     game.drill.health = rival.tier === 2 && rival.finale === 3 ? 600 :
       rival.tier === 3 && rival.finale === 0 ? 1050 : 800
   }
+  if (seal && rival.power?.breakable) game.drill.seal = true
   const rule = rival.power?.rule
   if (rule?.scout) game.drill.scout = true
   if (rule?.health) game.drill.health = rule.health
@@ -248,6 +249,25 @@ export function newRivalPractice(emit = () => {}, rival) {
 export function rivalLesson(game, { chosen }) {
   if (game.phase === 'won' || game.phase === 'lost') return null
   const d = game.duel, r = game.rival
+  if (game.drill.seal) {
+    if (!game.wave) return {step:1,target:'#launch',text:tr(
+      'Начните волну. На этот раз пропустите удар, чтобы разбить печать метеоритом.',
+      'Start the wave. Let the attack land, then break the seal with a meteor.')}
+    if (!d || game.casts) return {step:4,running:true,text:game.drill.broken
+      ? tr('Печать разбита! Башни закончат бой. Для короны нужен оберег.',
+        'Seal broken! Let the towers finish. Use the ward to earn a crown.')
+      : tr('Метеорит в пути.','Meteor incoming.')}
+    if (!d.active || d.active > finaleFrames) return {step:2,running:true,text:tr(
+      'Следите за боссом. Когда появится печать, время остановится.',
+      'Watch the boss. Time will stop when the seal appears.')}
+    if (chosen!=='meteor') return {step:3,target:'#spell',text:tr(
+      'Печать активна. Выберите метеорит, пока действует второе умение.',
+      'The seal is active. Select Meteor during the second ability.')}
+    const speed = d.enemy.speed * (r.power.speed?.(d,d.enemy,game) ?? 1)
+    return {step:4,aim:game.road.at(d.enemy.d + speed*.44),text:tr(
+      'Ударьте в кольцо. Босс должен попасть в область взрыва.',
+      'Strike the ring. Catch the boss in the blast.')}
+  }
   if (!game.wave) return {
     step: 1, target: '#launch',
     text: r.name + ' · ' + r.effect + tr(' Начните волну.', ' Start the wave.'),
