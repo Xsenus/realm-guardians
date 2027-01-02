@@ -31,7 +31,9 @@ function launch(network = 'vk', user = uid, offset = 0, platform = 'mobile_andro
   const ok = network === 'ok'
   const params = new URLSearchParams({ vk_app_id: app, vk_client: network,
     ...(ok ? { vk_ok_app_id: okApp, vk_ok_user_id: '440000000001' } : {}),
-    vk_platform: ok ? 'mobile_android_ok' : platform,
+    // Both sandbox clients use the same Android WebView capability gate.
+    // vk_client identifies OK independently of the platform.
+    vk_platform: platform,
     vk_ts: String(ok ? Date.now() + offset * 1000 : Math.floor(Date.now()/1000) + offset), vk_user_id: user })
   params.set('sign', createHmac('sha256', secret).update(params.toString()).digest('base64url'))
   return params.toString()

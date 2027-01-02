@@ -48,7 +48,9 @@ async function launch(mode,network,platform='mobile_android',failInit=false) {
       if(network==='vk' && path==='/api/vk/notice')
         return route.fulfill({json:notice({publisher:{operator:'Тест',contact:'qa@example.test'}})})
       if(path==='/api/vk/session'){
-        const state={network,owned:['campaign_pass'],reserve:0,sandbox:false,catalog:{reserve_100:7}}
+        // An existing reserve keeps the shop available for inspection even
+        // when this platform cannot advertise or start a new order.
+        const state={network,owned:['campaign_pass'],reserve:100,sandbox:false,catalog:{reserve_100:7}}
         return route.fulfill({json:{...row,token,epoch:'sample-vk',state}})
       }
       if(path==='/api/vk/save'){
@@ -103,27 +105,34 @@ try {
     const local=await q.evaluate(k=>JSON.parse(localStorage.getItem(k)),slot(net))
     assert.equal(local.serverRevision,expected.revision)
     assert.equal(checkpoint(local),checkpoint(expected.profile))
-    await q.click('.home [data-action="3"]')
+    await q.locator('.home').getByRole('button',{name:'Профиль',exact:true}).click()
     assert.match(await q.innerText('.cabinet'),/Все главы открыты навсегда/)
     assert.equal(await q.locator('#loginCode,#signOut').count(),0)
     await q.click('.cabinet .x')
     if(net==='ok')await q.clock.fastForward(31000)
-    await q.click('.home [data-action="4"]')
+    await q.locator('.home').getByRole('button',{name:'Магазин',exact:true}).click()
+    await q.locator('.market').waitFor()
+    assert.equal(await q.textContent('#reserve'),'100')
     assert.equal(await q.locator('[data-buy]').count(),0)
     if(net==='ok')assert.equal(await q.locator('#reward').count(),0)
     assert.deepEqual(row,expected)
     await q.close()
     console.log('PASS resumed',net,'revision',expected.revision,'rights retained, iOS checkout absent')
   }
-  const desktop=await launch('ok-game','ok','web')
-  await desktop.clock.fastForward(31000)
-  await desktop.click('.home [data-action="4"]')
-  assert.equal(await desktop.locator('#reward,[data-buy]').count(),0)
-  assert.ok(!await desktop.evaluate(()=>window.calls.some(c=>/Ads?$|OrderBox$/.test(c))))
-  await desktop.close()
-  console.log('PASS OK desktop and iOS, no native ads or checkout after delay')
+  // Unknown platform values must not opt into the Android WebView path.
+  for(const platform of ['web','mobile_android_ok']){
+    const page=await launch('ok-game','ok',platform)
+    await page.clock.fastForward(31000)
+    await page.locator('.home').getByRole('button',{name:'Магазин',exact:true}).click()
+    await page.locator('.market').waitFor()
+    assert.equal(await page.textContent('#reserve'),'100')
+    assert.equal(await page.locator('#reward,[data-buy]').count(),0)
+    assert.ok(!await page.evaluate(()=>window.calls.some(c=>/Ads?$|OrderBox$/.test(c))))
+    await page.close()
+    console.log('PASS OK',platform,'no native ads or checkout after delay')
+  }
   const web=await launch('web')
-  await web.click('.home [data-action="3"]')
+  await web.locator('.home').getByRole('button',{name:'Профиль',exact:true}).click()
   assert.equal(await web.locator('#loginCode').count(),1)
   assert.doesNotMatch(await web.innerText('.cabinet'),/Все главы открыты навсегда/)
   await web.close()
