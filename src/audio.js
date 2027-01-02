@@ -202,6 +202,13 @@ export function sound(key, rival) {
       else for (let i = 0; i < 5; i++) tone(t + i * 0.092, pitch * 2, 0.28, 0.08, pitch / (i + 1))
       break
     }
+    case 'legendFinale': {
+      const pitch = hz(scoresRoot(rival) + 7 + rival.finale)
+      rush(t, 480, 2900, .25, .085)
+      tone(t, pitch * .5, .42, .12, pitch * .25, 'triangle')
+      bell(t + .045, pitch * 2, .085, .54)
+      break
+    }
     case 'ward':
       rush(t, 710, 5300, 0.29, 0.14)
       flourish(t, [440, 660, 880, 1320], 0.06, 0.083)

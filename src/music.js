@@ -1,3 +1,4 @@
+import { legends } from './legends.js'
 import { tr } from './locale.js'
 // Five original themes per chapter. Scale degrees 1–9, zero is a rest.
 // Two-bar subjects, contrasting answers, a middle eight and a cadence.
@@ -159,6 +160,20 @@ const scores = [
   [tr('Тысяча крыльев','Thousand wings'), 57, 1, 129, 2, '1850130650324040', '4261', '01232310'],
   [tr('Уход солнца','Setting sun'), 60, 4, 118, 3, '7014065021805601', '1635', '03210321'],
 ]
+// Each chapter has a call. The finale determines its answer, the first
+// spell supplies the rhythm underneath. Both movements share these cues.
+const calls = ['10350750','60302150','50120304','20605830','40405062',
+  '50203076','30260501','15502304','60320870','30856012']
+const answers = ['60503010','02357105','40640310','20560703',
+  '07041305','58702031','30350620','80150301']
+const changes = ['1534','6415','1451','6315','2415','1342','6154','4153','5314','2165']
+const pulses = ['02130231','01320112','03212301','01302312','02031231','03120132','01232021','02310321']
+for (const { name, index, opening, finale } of legends) {
+  const chapter = Math.floor((index - 80) / 8)
+  const title = tr('Легенда · ', 'Legend · ') + name
+  scores.push([title, 55 + (opening * 3 + finale) % 11, (chapter + finale) % 5,
+    97 + chapter * 2 + finale * 2, opening % 4, calls[chapter] + answers[finale], changes[opening], pulses[finale]])
+}
 export const duelTracks = scores.map(([title, key, mode, tempo, timbre, subject, roots, arp]) =>
   [0, 1].map(movement => {
     const pitch = d => key + scales[mode][(d + 70) % 7] + 12 * Math.floor(d / 7)

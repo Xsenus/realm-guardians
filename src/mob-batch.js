@@ -52,7 +52,7 @@ export class MobBatch {
     for (const group of this.types.values()) group.count = 0
     for (const [e, model] of mobs) {
       const { shadow, material } = model.userData
-      if (e.type === 'boss' || !model.visible || material.transparent || this.shadows.count === this.limit) continue
+      if (e.rival || !model.visible || material.transparent || this.shadows.count === this.limit) continue
       const group = this.types.get(e.type) ?? this.create(e.type)
       const index = group.count++
       for (let i = 0; i < group.parts.length; i++) {

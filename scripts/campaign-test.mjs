@@ -8,7 +8,7 @@ import { run } from './strategy.mjs'
 import plans from './plans.mjs'
 import { snapshot, restore } from '../src/save.js'
 import { Game } from '../src/game.js'
-import { rivals } from '../src/rivals.js'
+import { allRivals as rivals } from '../src/rivals.js'
 const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 mkdirSync('test-results', { recursive: true })
 const errors = []
@@ -561,28 +561,44 @@ async function checkProgress() {
   await click(p, '#lordBook')
   await click(p, '#rankTab')
   const rows = p.locator('[data-ranked]')
-  assert.equal(await rows.count(), 80)
+  assert.equal(await rows.count(), 160)
   assert.equal(await rows.first().getAttribute('data-ranked'), '19')
   assert.ok((await rows.first().textContent()).includes((final.lordBest / 60).toFixed(2)))
   await cap(p, 'lord-ranking')
   await click(p, '[data-filter="pending"]')
-  assert.equal(await rows.count(), 79)
+  assert.equal(await rows.count(), 159)
   await click(p, '[data-filter="won"]')
   assert.equal(await rows.count(), 1)
   await rows.first().click()
   assert.match(await p.textContent('#lordDetail'), /Пожиратель звёзд/)
+  await click(p, '#legendTab')
+  await click(p, '[data-lord="158"]')
+  assert.ok(await p.isDisabled('#challenge'))
+  await click(p, '[data-lord="159"]')
+  assert.match(await p.textContent('#lordDetail'), /Бесконечность/)
+  assert.ok(await p.isEnabled('#challenge'))
+  await click(p, '#challenge')
+  await p.waitForSelector('#launch')
+  const challenge = await stored(p, 'realm-battle-v1')
+  assert.equal(challenge.legend, true)
+  assert.equal(restore(challenge).rival.index, 159)
+  await p.reload()
+  await p.waitForSelector('#boot', { state:'detached' })
+  assert.equal((await stored(p, 'realm-battle-v1')).legend,true)
+  assert.deepEqual((await stored(p, 'realm-records'))[99], final)
   await p.close()
   console.log('PASS · lock, specialization, replay, stats, unlock, next level, final battle and reload')
 }
-// Optional full visual pass. Keep the 80 screenshots outside the build.
+// Optional full visual pass. Keep the screenshots outside the build.
 async function checkRoster() {
   const p = await open(atEnd(4), 568, 320, false, true)
   await p.evaluate(() => { const time = performance.now(); performance.now = () => time })
   const tap = selector => p.locator(selector).evaluate(b => b.click())
   mkdirSync('test-results/lords', { recursive: true })
-  for (const r of rivals) {
+  for (const r of [...rivals].sort((a,b) => b.index - a.index)) {
     await tap('.pause [data-action="2"]')
     await tap('#lordBook')
+    if (r.legend) await tap('#legendTab')
     await tap(`[data-region="${Math.floor((r.map - 1) / 20)}"]`)
     await tap(`[data-lord="${r.index}"]`)
     await tap('.lords .primary')
@@ -599,6 +615,14 @@ async function checkRoster() {
     const ward = await p.locator('#ward').boundingBox()
     assert.ok(resources.y + resources.height < ward.y && ward.x + ward.width <= 568, r.id)
     await cap(p, 'lords/' + r.id)
+    if (r.legend) {
+      assert.match(await p.textContent('.duelText span'), new RegExp(r.first))
+      assert.equal(await p.textContent('#hint span'), r.start)
+      await p.evaluate(() => { for (let i = 0; i < 9; i++) window.step(250) })
+      assert.match(await p.textContent('.duelText span'), new RegExp(r.last))
+      assert.equal(await p.textContent('#hint span'), r.end)
+      await cap(p, 'lords/' + r.id + '-finale')
+    }
     await tap('#hint button')
     assert.deepEqual(errors, [])
   }
@@ -630,7 +654,7 @@ async function checkLord() {
   await tap('#pause')
   await tap('.pause [data-action="2"]')
   await tap('#lordBook')
-  assert.equal(await p.locator('[data-lord]').count(), 80)
+  assert.equal(await p.locator('[data-lord]').count(), 16)
   assert.equal(await p.locator('[data-lord]:visible').count(), 16)
   await tap('[data-region="4"]')
   assert.ok(await p.isVisible('[data-lord="79"]'))

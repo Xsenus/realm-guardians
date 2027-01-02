@@ -1,4 +1,5 @@
 import { sight, towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
+import { openingFrames, finaleFrames, plated } from './legends.js'
 import { magneticPair } from './orders.js'
 
 const { sin, cos, PI } = Math
@@ -282,6 +283,84 @@ function powerArt(fx, r, d, s, t, x, y) {
   }
 }
 
+// The same two-part emblem is used by the book and the live duel.
+// The first half stays attached to the marked towers, the second follows
+// the moving targets, including the half-second armour swaps.
+function legendArt(fx, r, d, s, t, x, y) {
+  const { color, metal, opening, finale } = r
+  const { game } = fx.view
+  const gold = '#ffdb83'
+  if (d.active > finaleFrames) {
+    const f = (r.duration - d.active) / openingFrames
+    orbit(fx,x,y,s * (1.7 - .5 * f), 8, t, gold, true)
+    for (const tower of game.towers) {
+      if (!d.targets.includes(tower.id)) continue
+      const [u,v] = fx.point(tower,1)
+      if (opening === 0 || opening === 4) {
+        for (const side of [-1,1]) {
+          const left = u + side * s * .85
+          fx.line([[left,v+s*.54],[left,v-s*.7],[left-side*s*.28,v-s*.7]],4,metal)
+          fx.line([[left,v+s*.54],[left,v-s*.7],[left-side*s*.28,v-s*.7]],1.5,gold)
+        }
+      } else if (opening === 3 || opening === 8) {
+        for (let i=0; i<6; i++) {
+          const a = i * 2.4 + t
+          const k = (t + i * .17) % 1
+          fx.circle(u + .9 * s * sin(a), v + s * (.6 - 1.65 * k), s * .13 * (1 - k),
+            opening === 3 ? '#c1ff69' : '#ff824b')
+        }
+      } else if (opening === 2 || opening === 5) {
+        const extent = s * (opening === 2 ? .4 + f : .65)
+        for (const side of [-1,1]) {
+          const a = u + side * s * .63
+          fx.line([[a - 3,v+extent*.45],[a,v-extent],[a+3,v+extent*.45]],3,'#89e8ff')
+        }
+      } else {
+        orbit(fx,u,v,s * .88, opening === 7 ? 8 : 3 + opening, -t, color, true)
+        if (opening === 1 && !towerRate(game,tower)) tether(fx,[x,y],[u,v],gold,t,false)
+      }
+    }
+    return
+  }
+  const elapsed = finaleFrames - d.active
+  if (elapsed < 24 && !reduced?.matches) fx.ring(d.enemy.x,d.enemy.z,elapsed / 6,gold)
+  if (finale === 7) {
+    fx.ring(d.enemy.x,d.enemy.z,2,color,t,true)
+    orbit(fx,x,y,s * 1.25, 12, -t*2, metal, true)
+    return
+  }
+  if (finale === 1) fx.ring(d.enemy.x,d.enemy.z,5,gold,t)
+  if (finale === 2) {
+    for (const side of [-1,1]) {
+      const a = x + s * side
+      fx.line([[a+side*s*.44,y-s*.84],[a,y],[a+side*s*.44,y+s*.84]],4,gold)
+    }
+    return
+  }
+  for (const e of game.enemies) {
+    if (finale === 6) {
+      if (d.active > 120 || d.active % 60 !== 0 && d.active % 60 < 36) continue
+      const [u,v] = fx.body(e)
+      const h = v - s * (1 + (elapsed - 30) % 60 / 36)
+      fx.line([[u-4,h],[u+4,h]], 2.5,'#99ffc9')
+      fx.line([[u,h-4],[u,h+4]], 2.5,'#99ffc9')
+    } else if (finale === 1 || finale === 4) {
+      if (finale === 4 ? !plated(d,e) : e === d.enemy || Math.hypot(e.x-d.enemy.x,e.z-d.enemy.z)>5) continue
+      const [u,v] = fx.body(e)
+      const w = s * (e === d.enemy ? .98 : .53)
+      fx.line([[u-w,v-w],[u+w,v-w],[u+w*.8,v+w*.5],[u,v+w],[u-w*.8,v+w*.5],[u-w,v-w]],2,gold)
+      fx.ctx.fillStyle = color + '42'
+      fx.ctx.fill()
+    } else if (r.power.speed(d,e) > 1) {
+      const [u,v] = fx.body(e)
+      for (let i=0;i<2;i++) {
+        const h = v - s * (.45 + i * .31 + .12 * sin(7*t))
+        fx.line([[u-s*.28,h],[u,h-s*.24],[u+s*.28,h]],2.5,i ? gold : color)
+      }
+    }
+  }
+}
+
 function orderArt(fx, r, d, s, t, x, y) {
   const { id, color, metal, power } = r
   const { game } = fx.view
@@ -489,7 +568,8 @@ export function rivalEffects(fx) {
         orbit(fx, x, y, radius * (1 + 2.6 * a), 14, a, color, true)
         c.globalAlpha = 1
       }
-      if (r.power) orderArt(fx, r, d, s, t, x, y)
+      if (r.legend) legendArt(fx, r, d, s, t, x, y)
+      else if (r.power) orderArt(fx, r, d, s, t, x, y)
       else powerArt(fx, r, d, s, t, x, y)
       if (id === 'blink') tether(fx, fx.point(d, 1), [x, y], color, t, true)
       if (id === 'bloom' || id === 'drain' || id === 'pack') {

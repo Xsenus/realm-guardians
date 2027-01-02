@@ -8,6 +8,7 @@ import { createBossFall } from './boss-fall.js'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { stats } from './game'
+import { finaleFrames } from './legends.js'
 import { sight, towerRate, windup } from './rivals.js'
 import { pose } from './strike.js'
 import { Effects } from './fx'
@@ -639,6 +640,8 @@ export class View {
       let cast = 0
       if (d?.warning) cast = T.MathUtils.smoothstep(windup - d.warning, 0, windup)
       if (d?.active) cast = 1 - T.MathUtils.smoothstep(e.rival.duration - d.active, 0, 15)
+      if (d?.active && e.rival.legend && Math.abs(d.active - finaleFrames) < 16)
+        cast = T.MathUtils.smoothstep(16 - Math.abs(d.active - finaleFrames), 0, 16)
       let depth = 0
       if (d && e.rival.id === 'burrow') {
         depth = T.MathUtils.smoothstep(Math.min(d.active, e.rival.duration - d.active), 0, 24)

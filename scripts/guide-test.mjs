@@ -1,6 +1,9 @@
 // Play from the final published guide data alone, including its coordinates.
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { run } from './strategy.mjs'
+import { legendPlans } from './plans.mjs'
+import { legends } from '../src/legends.js'
 import { Game } from '../src/game.js'
 
 const text = readFileSync('docs/strategies.html', 'utf8')
@@ -49,3 +52,13 @@ for (const sale of [false, true]) {
     'waves · 300 stars',
   )
 }
+
+for (const r of legends) {
+  const i = r.map - 1
+  let battle
+  const result = run(i, legendPlans[i], true, g => { battle = g }, null, true)
+  assert.equal(battle.rival, r)
+  assert.equal(result.lives, 20, r.id)
+  assert.ok(battle.trophy && battle.perfectWard && battle.phase === 'won', r.id)
+}
+console.log('PASS ·', legends.length, 'legend rematches with crowns')

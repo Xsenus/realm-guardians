@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Game, levels } from '../src/game.js'
-import { rivals, windup, towerRate, sight, pace, resist, fury, cadence } from '../src/rivals.js'
+import { rivals, allRivals, windup, towerRate, sight, pace, resist, fury, cadence } from '../src/rivals.js'
 import { newRivalPractice, rivalLesson } from '../src/tutorial.js'
 import { snapshot, restore } from '../src/save.js'
 import { recordResult, mergeRecords, lordRanking } from '../src/progress.js'
@@ -12,7 +12,7 @@ const tick = (g, n = 1) => {
   for (let i = 0; i < n; i++) g.update(1 / 60)
 }
 function encounter(r, play = true) {
-  const g = new Game(r.map - 1)
+  const g = new Game(r.map - 1, undefined, false, r.legend)
   g.towers = []
   g.wave = g.level.waves - 1
   g.start()
@@ -48,10 +48,10 @@ test('the last four maps of each group have a lord and exactly one boss slot is 
   }
 })
 
-test('all eighty scores have two original movements and survive manual track changes', () => {
-  assert.equal(duelTracks.length, rivals.length)
-  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 160)
-  for (const rival of rivals) {
+test('all 160 scores have two original movements and survive manual track changes', () => {
+  assert.equal(duelTracks.length, allRivals.length)
+  assert.equal(new Set(duelTracks.flat().map(t => JSON.stringify(t.notesByBar))).size, 320)
+  for (const rival of allRivals) {
     const game = { rival }
     const [a, b] = duelTracks[rival.index]
     assert.equal(soundtrack(game), a.name)
@@ -66,7 +66,7 @@ test('all eighty scores have two original movements and survive manual track cha
 })
 
 test('warning, interruption and active attacks round-trip at the same simulation frame', () => {
-  for (const r of rivals) {
+  for (const r of allRivals) {
     const g = encounter(r)
     const d = g.duel
     const blocked = copy(g)

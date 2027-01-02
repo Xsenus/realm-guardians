@@ -4,7 +4,7 @@ import * as T from 'three'
 import { types, units } from '../src/game.js'
 import { tower } from '../src/towers.js'
 import { enemy } from '../src/enemies.js'
-import { rivals } from '../src/rivals.js'
+import { allRivals as rivals } from '../src/rivals.js'
 import { castle, portal } from '../src/landmarks.js'
 import { react, pose } from '../src/strike.js'
 import { createBossFall } from '../src/boss-fall.js'
@@ -89,7 +89,7 @@ test('portal, castle and every lord keep valid geometry through walking, casting
 
 test('a crowded wave preserves individual poses, status glows and fallback models', () => {
   const scene = new T.Scene()
-  const crowd = new MobBatch(scene, new T.CircleGeometry(), new T.MeshBasicMaterial(), 8)
+  const crowd = new MobBatch(scene, new T.CircleGeometry(), new T.MeshBasicMaterial(), 10)
   const mobs = new Map()
   for (const type of [...Object.keys(units), ...Object.keys(units), 'guard']) {
     const model = enemy(type)
@@ -103,10 +103,10 @@ test('a crowded wave preserves individual poses, status glows and fallback model
   }
   scene.updateMatrixWorld(true)
   crowd.collect(mobs)
-  assert.equal(crowd.shadows.count, 8)
+  assert.equal(crowd.shadows.count, 10)
   assert.ok([...mobs.values()].at(-1).visible)
   for (const [e, model] of mobs) {
-    if (e.type === 'boss') assert.ok(model.visible)
+    if (e.type === 'boss' && !e.rival) assert.ok(!model.visible)
     if (model.visible) continue
     const { parts, glow } = crowd.types.get(e.type)
     const index = model.position.x >= 2.5 ? 1 : 0
@@ -162,4 +162,31 @@ test('tower instances preserve individual aim and recoil and release only the ba
     batch.clear()
     assert.equal(freed, count)
   }
+})
+
+test('unique portraits release their meshes and the active lord stays out of the crowd', () => {
+  const scene = new T.Scene()
+  const crowd = new MobBatch(scene, new T.CircleGeometry(), new T.MeshBasicMaterial())
+  const mobs = new Map()
+  const rival = rivals.at(-1)
+  const lord = enemy('boss',rival)
+  const portrait = enemy('boss',rival)
+  let freed = 0
+  for (const part of portrait.children) part.geometry.addEventListener('dispose',() => freed++)
+  for (const part of lord.children)
+    part.geometry.addEventListener('dispose',() => assert.fail('freed active lord'))
+  portrait.userData.material.dispose()
+  assert.equal(freed,5)
+  for (const model of [lord,enemy('boss'),enemy('boss')]) {
+    const shadow = new T.Group()
+    model.userData.shadow = shadow
+    scene.add(model,shadow)
+    mobs.set({type:'boss',rival:model === lord ? rival : null},model)
+  }
+  scene.updateMatrixWorld(true)
+  crowd.collect(mobs)
+  assert.ok(lord.visible && lord.userData.shadow.visible)
+  assert.equal(crowd.types.get('boss').count,2)
+  assert.equal(crowd.shadows.count,2)
+  crowd.restore()
 })

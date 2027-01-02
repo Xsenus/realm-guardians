@@ -81,5 +81,21 @@ const marks = [
   'M12 2L17 5V11L12 14L7 11V5ZM7 11L2 14V19L7 22L12 19V14L17 11L22 14V19L17 22L12 19',
   'M12 3A9 9 0 1 0 12.1 3M12 3Q2 12 12 21Q22 12 12 3M3 12H21',
 ]
+// The border identifies the first spell, the centre identifies the second.
+const crests = [
+  'M3 9V3H9M15 3H21V9M3 15V21H9M15 21H21V15',
+  'M2 12L12 2L22 12L12 22Z',
+  'M3 5L8 3H16L21 5M3 19L8 21H16L21 19',
+  'M12 2Q2 2 2 12Q2 22 12 22Q22 22 22 12Q22 2 12 2Z',
+  'M3 7L12 2L21 7V17L12 22L3 17Z',
+  'M2 8Q6 1 11 4T22 4M2 20Q8 16 13 20T22 16',
+  'M8 3C0 6 0 18 8 21M16 3C24 6 24 18 16 21',
+  'M2 12L4 9L3 5L8 4L12 2L16 4L21 5L20 9L22 12L20 15L21 19L16 20L12 22L8 20L3 19L4 15Z',
+  'M2 17L4 4L8 7M22 17L20 4L16 7M5 19L12 22L19 19',
+  'M2 11Q12 -7 22 11M2 13Q12 31 22 13',
+]
+const runes = ['M8 13L12 8L16 13M12 8V17','M8 12A4 4 0 1 0 8 11.9','M8 10H16M12 10V16',
+  'M8 10L11 13L8 16M13 10L16 13L13 16','M8 9H16L15 14L12 16L9 14Z','M9 16V8L16 11L9 13',
+  'M7 13H10L12 8L14 15L17 11','M8 8Q8 17 16 16L12 13Z']
 export const sigil = (r, earned) => `<i class="sigil${earned ? ' earned' : ''}" style="--ink:${r.color};--metal:${r.metal}">
-<svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${marks[r.index]}"/></svg></i>`
+<svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${r.legend ? crests[r.opening] + runes[r.finale] : marks[r.index]}"/></svg></i>`

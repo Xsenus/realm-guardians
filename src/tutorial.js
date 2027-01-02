@@ -1,3 +1,4 @@
+import { finaleFrames } from './legends.js'
 import { tr } from './locale.js'
 import { Game, stats } from './game.js'
 
@@ -256,7 +257,8 @@ export function rivalLesson(game, { chosen }) {
   }
   return {
     step: 2, running: true,
-    text: d.casts && !d.warning ? r.tip :
+    text: r.legend && d.active ? (d.active > finaleFrames ? r.start : r.end) :
+      d.casts && !d.warning ? r.tip :
       tr('Посмотрите первую атаку. Оберег опробуем на следующей.', 'Watch the first attack. We’ll use the ward on the next one.'),
   }
 }

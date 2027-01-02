@@ -1,3 +1,4 @@
+import { legends, finaleFrames } from './legends.js'
 import { orders, closest } from './orders.js'
 import { tr } from './locale.js'
 
@@ -135,15 +136,17 @@ export const rivals = [...roster, ...orders].map(([id, color, metal, duration, n
   ({ id, color, metal, duration, name, skill, effect, tip, power, index, map: mapFor(index) }))
 export const furyThreshold = index => 20 + Math.floor(index / 5)
 const byMap = new Map(rivals.map(r => [r.map - 1, r]))
-export const rivalAt = index => byMap.get(index) ?? null
+export const allRivals = [...rivals, ...legends]
+const legendByMap = new Map(legends.map(r => [r.map - 1, r]))
+export const rivalAt = (index, legend = false) => (legend ? legendByMap : byMap).get(index) ?? null
 export const fury = index => (index + 1) / 500
-export const cadence = index => 590 - index
+export const cadence = (index, legend = false) => (legend ? 560 : 590) - index
 export const windup = 180
 export const firstCast = 24
 export const bounty = 75
 export function encounter(enemy) {
   enemy.gold += bounty
-  return { enemy, age: 0, next: firstCast, interval: cadence(enemy.rival.map - 1), charge: 0, facets: 0, boost: 0, warning: 0, active: 0, targets: [], casts: 0,
+  return { enemy, age: 0, next: firstCast, interval: cadence(enemy.rival.map - 1, enemy.rival.legend), charge: 0, facets: 0, boost: 0, warning: 0, active: 0, targets: [], casts: 0,
     blocked: 0, shield: 0, stash: 0, x: enemy.x, z: enemy.z }
 }
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
@@ -231,7 +234,13 @@ function strike(game, d) {
 export function tickDuel(game) {
   const d = game.duel
   d.age++
-  if (d.active && !--d.active) d.charge = d.shield = d.facets = d.boost = 0
+  if (d.active) {
+    d.active--
+    if (!d.active) {
+      d.charge = d.shield = d.facets = d.boost = 0
+      if (game.rival.legend) game.emit('legendEnd', d)
+    } else if (game.rival.legend && d.active === finaleFrames) game.emit('legendFinale', d)
+  }
   if (d.active) game.rival.power?.tick?.(game,d)
   if (d.active && game.rival.id === 'comet') d.boost = d.enemy.slow > 0 ? 0 : d.boost + 1
   if (d.active && game.rival.id === 'relay') {

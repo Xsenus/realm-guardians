@@ -1,3 +1,4 @@
+import { legendBonus } from './legends.js'
 import { tr } from './locale.js'
 import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist, canopy, fury, furyThreshold, mirrorTarget } from './rivals.js'
 import { flights, isNew, newStats, newMods, rankFor, resolveMagic } from './roster.js'
@@ -245,10 +246,10 @@ export function health(type, n, w, factor = levels[n].strength) {
 const inRange = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r
 
 export class Game {
-  constructor(index, emit = () => {}, sale = false) {
+  constructor(index, emit = () => {}, sale = false, legend = false) {
     this.sale = sale
     this.level = levels[index]
-    this.rival = rivalAt(index)
+    this.rival = rivalAt(index, legend)
     this.duel = null
     // Sequential campaign simulations have cleared the previous maps.
     // Live play replaces this with the actual number of different wins.
@@ -388,6 +389,7 @@ export class Game {
     if (leader) this.leader = e
     if (special) {
       e.rival = this.rival
+      if (e.rival.legend) e.hp = e.max = Math.ceil(max * legendBonus(e.rival.map))
       if (this.drill?.health) e.hp = e.max = this.drill.health
       this.duel = encounter(e)
     }
@@ -409,6 +411,9 @@ export class Game {
       if (e === this.duel?.enemy) {
         e.gold += this.duel.stash
         this.duelTime = Math.max(1, this.duel.age)
+        // Killing the lord during a warning also prevents that attack.
+        if (e.rival.legend && this.duel.casts === this.duel.blocked + Number(!!this.duel.warning))
+          this.perfectWard = true
         this.duel = null
         this.trophy = true
       } else power?.loss?.(this.duel, this)

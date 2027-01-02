@@ -36,6 +36,13 @@ export function mergeRecords(a, b) {
       r.lordWins = Math.max(1, ...sealed.map(s => s.lordWins).filter(valid))
       const times = sealed.map(s => s.lordBest).filter(valid)
       if (times.length) r.lordBest = Math.min(...times)
+      const champions = sealed.filter(s => valid(s.legendWins))
+      if (champions.length) {
+        r.legendWins = Math.max(...champions.map(s => s.legendWins))
+        const records = champions.map(s => s.legendBest).filter(valid)
+        if (records.length) r.legendBest = Math.min(...records)
+        if (champions.some(s => s.crown === 1)) r.crown = 1
+      }
     }
     for (const field of [
       'wins',
@@ -64,11 +71,20 @@ export function recordResult(records, stars, g) {
   const win = g.phase === 'won',
     frames = g.frames
   const best = win && frames > 0 && (!old.best || frames < old.best)
-  g.newSigil = !!(win && g.trophy && !old.sigil)
-  const defeated = win && g.trophy
+  const legend = g.rival?.legend
+  const victory = win && g.trophy
+  g.newSigil = !!(victory && !(legend ? old.legendWins : old.sigil))
+  const defeated = victory && !legend
+  const conquered = victory && legend
+  const legendWins = (old.legendWins || 0) + Number(!!conquered)
+  const legendBest = conquered && g.duelTime && (!old.legendBest || g.duelTime < old.legendBest) ? g.duelTime : old.legendBest
+  const crown = old.crown || (conquered && g.perfectWard && g.lives === 20)
   const lordWins = (old.lordWins ?? Number(!!old.sigil)) + Number(!!defeated)
   const lordBest = defeated && g.duelTime && (!old.lordBest || g.duelTime < old.lordBest) ? g.duelTime : old.lordBest
   records[i] = {
+    ...(legendWins && { legendWins }),
+    ...(legendBest && { legendBest }),
+    ...(crown && { crown: 1 }),
     ...(lordWins && { sigil: 1, lordWins }),
     ...(lordBest && { lordBest }),
     wins: (old.wins || 0) + Number(win),
@@ -86,11 +102,13 @@ export function recordResult(records, stars, g) {
   g.recorded = true
   return best
 }
+export function lordRecord(records, r) {
+  const record = records[r.map - 1]
+  if (r.legend) return { rival: r, wins: record?.legendWins || 0, best: record?.legendBest, crown: record?.crown === 1 }
+  return { rival: r, wins: record?.lordWins ?? Number(!!record?.sigil), best: record?.lordBest }
+}
 export function lordRanking(records, rivals) {
-  return rivals.map(r => {
-    const record = records[r.map - 1]
-    return { rival: r, wins: record?.lordWins ?? Number(!!record?.sigil), best: record?.lordBest }
-  }).sort((a, b) => b.wins - a.wins || (a.best ?? Infinity) - (b.best ?? Infinity) || a.rival.map - b.rival.map)
+  return rivals.map(r => lordRecord(records, r)).sort((a, b) => b.wins - a.wins || (a.best ?? Infinity) - (b.best ?? Infinity) || a.rival.map - b.rival.map)
 }
 export function summary(records, stars) {
   const sum = (k) => Object.values(records).reduce((a, b) => a + (b[k] || 0), 0)

@@ -176,3 +176,25 @@
   .lordFilter:not(.regions) button { flex:auto; }
   .lordFilter button b { margin-left:0; }
 }
+.lordTabs button small { font:800 .85em Nunito,sans-serif; color:#ccdff6; }
+.lordTabs #legendTab span, .laurel { color:#ffdb8d; }
+.laurel { font:800 max(12px,.9rem) Nunito,sans-serif; margin-top:8px; }
+#challenge {
+  display:block; width:100%; min-height:40px; margin:9px 0;
+  border-radius:10px; background:#ffde92; color:#32230e;
+  font:clamp(13px,1rem,16px) 'Russo One',sans-serif;
+}
+#challenge:disabled { background:#283953; color:#cfddf4; opacity:1; font-family:Nunito,sans-serif; font-weight:800; }
+.lordGrid button[data-crown="true"] { background:linear-gradient(130deg,#805119,#342540); color:#ffe189; }
+.lordRow > span { overflow-wrap:anywhere; }
+@media (max-width:570px) {
+  .lordTabs button { flex-direction:column; gap:0; min-height:42px; }
+  .lordTabs :is(svg,#legendTab span) { display:none; }
+}
+@media (max-width:380px) and (max-height:620px) {
+  .lordGrid { margin-block:7px; }
+  .lordGrid button { min-height:38px; padding-block:1px; }
+  .lordInfo { margin-block:6px; font-size:12px; }
+  .lordInfo > div { padding:6px; }
+  #challenge { min-height:36px; margin-block:6px; }
+}

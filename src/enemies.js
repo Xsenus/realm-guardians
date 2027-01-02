@@ -265,11 +265,15 @@ function sculpt(type, rival, compact = false) {
 export const troopGeometry = type => sculpt(type, null, true).geometry
 
 export function enemy(type, rival) {
-  const key = rival ? 'boss-' + rival.id : type
-  if (!models.has(key)) models.set(key, sculpt(type, rival))
-  const rig = models.get(key)
+  // A portrait leaves behind just its thumbnail. Keeping every unique
+  // lord in the shared troop cache would retain 160 full sculptures.
+  if (!rival && !models.has(type)) models.set(type, sculpt(type))
+  const rig = rival ? sculpt(type, rival) : models.get(type)
   const root = new THREE.Group()
   const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  if (rival) material.addEventListener('dispose', () => {
+    for (const part of rig.geometry) part.dispose()
+  })
   const ground = rival?.id === 'burrow' ? new THREE.Plane(up, 0) : null
   if (ground) material.clippingPlanes = [ground]
   root.userData.material = material
@@ -301,6 +305,12 @@ export function enemy(type, rival) {
       weapon.position.y = .32 + bounce + .09 * cast
       weapon.rotation.x = .18 * stride - .64 * cast
       weapon.rotation.z = .28 * cast
+      if (rival.legend) {
+        const sweep = Math.sin(cast * Math.PI)
+        weapon.rotation.y = sweep * (.38 + .06 * rival.finale)
+        weapon.rotation.z += .14 * Math.sin(seconds * 3) * cast
+        body.rotation.y = -.13 * sweep
+      }
     }
     head.position.y = rig.neck[1] + bounce * 1.26
     head.rotation.z = -0.042 * stride
@@ -322,7 +332,7 @@ export function enemy(type, rival) {
 
 // Attach each piece to the moving rig, so it travels with the head, arm or
 // torso and is also part of the fragments produced by the death sequence.
-function regalia(body, h, arm, { color, metal, id, index }) {
+function regalia(body, h, arm, { color, metal, id, index, opening, finale }) {
   const crown = (count, height, width, material = color) => {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1) - 0.5
@@ -357,6 +367,83 @@ function regalia(body, h, arm, { color, metal, id, index }) {
   h.oval(color, [0, 0.175, 0.255], [0.066, 0.105, 0.052])
   body.oval(color, [0, 0.422, 0.234], [0.086, 0.115, 0.044])
   const edgeMetal = 0xbec5dc
+  if (index >= 80) {
+    // Mantles identify the chapter. The crest and hand-held artefact
+    // show the opening and the finale even before the warning starts.
+    const sector = Math.floor((index - 80) / 8)
+    const n = 3 + sector % 4
+    for (const sign of [-1,1]) {
+      body.box(metal, [sign*.22,.4,-.23], [.4,.64,.105], [-.36,0,sign*.15])
+      body.box(gold, [sign*.394,.4,-.22], [.035,.65,.11], [-.36,0,sign*.15])
+      body.oval(gold, [sign*.32,.56,.11], [.164,.087,.17])
+      body.oval(color, [sign*.32,.59,.13], [.128,.075,.15])
+      if (sector % 2) h.pipe(metal, [sign*.2,.14,.12],[sign*.28,-.09,.22], .09,.045,5)
+      if (sector >= 5) h.box(gold, [sign*.14,.12,.258],[.27,.036,.055],[0,0,sign*.17])
+    }
+    switch (opening) {
+      case 0: crown(5,.54,.67); break
+      case 1: h.pipe(gold,[0,.21,0],[0,.34,0],.25,.12,8); halo(8,.63,false); break
+      case 2: antlers(6,1.9); break
+      case 3: wings(n,.52); break
+      case 4:
+        for (const i of [-1,0,1]) h.pipe(color,[i*.16,.18,0],[i*.26,.55-.12*Math.abs(i),0],.125,0,4)
+        break
+      case 5: antlers(3,3.8); halo(5,.59,true); break
+      case 6: wings(3,.22); crown(3,.48,.34); break
+      case 7: halo(10,.62,true); break
+      case 8: antlers(4,1.54); crown(3,.51,.28,light); break
+      case 9:
+        halo(4,.59,false)
+        h.band(gold,[0,.32,0],.185)
+        h.oval(color,[0,.32,0],[.103,.103,.08])
+    }
+    const base = [.6,.88,.16]
+    const staff = (x,y,r,tip = 0,mat = color) => arm.pipe(mat,base,[x,y,.16],r,tip,5)
+    arm.pipe(ink,[.34,.04,.16],base,.048,.057)
+    arm.pipe(gold,[.56,.74,.16],base,.082)
+    switch (finale) {
+      case 0:
+        staff(.75,1.41,.138,0,edgeMetal)
+        staff(.73,1.33,.092)
+        arm.box(gold,base,[.38,.074,.124],[0,0,-.25])
+        break
+      case 1:
+        arm.band(gold,[.63,1.04,.16],.205)
+        arm.oval(color,[.63,1.04,.16],[.14,.14,.14])
+        for (const side of [-1,1]) staff(.62+side*.27,1.26,.061)
+        break
+      case 2:
+        arm.box(edgeMetal,base,[.56,.25,.25],[0,0,-.29])
+        for (const side of [-1,1]) arm.box(color,[.6+side*.22,.88-side*.066,.16],[.092,.32,.32],[0,0,-.29])
+        break
+      case 3:
+        for (const side of [-1,1]) staff(.71+side*.168,1.34,.1)
+        arm.oval(gold,base,[.15,.095,.15])
+        break
+      case 4:
+        arm.pipe(gold,[.61,.91,.08],[.61,.91,.25],.288,.265,6)
+        arm.pipe(metal,[.61,.91,.25],[.61,.91,.34],.212,.177,6)
+        arm.oval(color,[.61,.91,.34],[.11,.16,.071])
+        break
+      case 5:
+        staff(.72,1.32,.06,0,gold)
+        arm.box(color,[.511,1.14,.16],[.314,.23,.049],[0,0,.12])
+        arm.box(metal,[.48,1.14,.19],[.094,.094,.035],[0,0,.74])
+        break
+      case 6:
+        staff(.65,1.035,.176,.11,gold)
+        arm.band(color,[.66,1.08,.16],.179)
+        arm.band(light,[.66,1.08,.16],.105)
+        break
+      case 7:
+        for (const side of [-1,1]) {
+          staff(.61+side*.24,1.09,.095,.07,edgeMetal)
+          arm.pipe(color,[.61+side*.24,1.09,.16],[.64+side*.16,1.36,.16],.081,0,5)
+        }
+        staff(.644,1.22,.082)
+    }
+    return
+  }
   if (index >= 40) {
     // Each chapter has a silhouette. The four ranks have a different
     // headpiece, cape trim and hand-held weapon anchored at the palm.
