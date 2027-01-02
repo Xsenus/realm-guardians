@@ -1,4 +1,5 @@
 import { sight, towerRate, windup, mirrorTarget, invulnerableBeat } from './rivals.js'
+import { magneticPair } from './orders.js'
 
 const { sin, cos, PI } = Math
 const tau = PI * 2
@@ -54,6 +55,49 @@ function markedTower(fx, target, d, r, s, t) {
   if (r.power) {
     const rate = towerRate(fx.view.game, target)
     const range = sight(fx.view.game, target)
+    if (id === 'magnet' && rate < 1) {
+      // Draw a single connection for each pair, using the combat radius.
+      for (const other of fx.view.game.towers) {
+        if (!magneticPair(target, other)) continue
+        if (other.id < target.id && d.targets.includes(other.id)) continue
+        const [a, b] = fx.point(other, 1)
+        const start = fx.point(target, 1)
+        const f = .5 + .45 * sin(t * 5 + target.id)
+        fx.line([start, [a, b]], 4, metal + 'ae')
+        fx.line([start, [a, b]], 1.5, color)
+        const dx = start[0] + (a - start[0]) * f, dy = start[1] + (b - start[1]) * f
+        fx.halo(dx, dy, s * .55, color)
+        fx.circle(dx, dy, 2.4, '#ffffff')
+      }
+    }
+    if (!rate && (id === 'cave' || id === 'mason')) {
+      // Scatter rocks around the base. Keep the centre clear for the
+      // disable symbol and stop the fall once the rubble has settled.
+      const rise = reduced?.matches ? 0 : Math.max(0, 1 - (r.duration - d.active) / 40)
+      for (let i = 0; i < 7; i++) {
+        const a = i * tau / 7
+        const dx = x + s * .83 * cos(a)
+        const dy = y + s * (.42 * sin(a) - rise ** 2 * (2 + i / 3))
+        const size = s * (.23 + .04 * (i % 3))
+        fx.line([[dx - size,dy],[dx,dy - size],[dx + size,dy]], size, metal)
+        fx.line([[dx - size,dy],[dx,dy - size]], 2, color)
+      }
+    }
+    if (id === 'rust' || (id === 'magma' && !rate)) {
+      for (let i = 0; i < 8; i++) {
+        const f = (t * .93 + i * .37) % 1
+        const dx = x + s * (.86 + .07 * sin(7 * f)) * (i % 2 ? 1 : -1)
+        const dy = y - s * (id === 'rust' ? 1 - f : f * 1.8)
+        fx.circle(dx, dy, (1 - f) * s * .16, i % 3 ? color : '#ffe08a')
+      }
+    }
+    if (id === 'anchor') {
+      const w = s * .46
+      fx.circle(u, v, w * 1.28, metal)
+      fx.line([[u,v-w],[u,v+w],[u-w,v]], 2.4, color)
+      fx.line([[u-w*.58,v-w*.4],[u+w*.58,v-w*.4]], 2, color)
+      fx.line([[u,v+w],[u+w,v]], 2.4, color)
+    }
     if (!rate) {
       fx.circle(u,v,s*.44,metal)
       for (const sign of [-1,1]) fx.line([[u - s*.22,v - sign*s*.22],[u + s*.22,v + sign*s*.22]],2.5,color)

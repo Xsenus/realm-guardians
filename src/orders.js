@@ -3,6 +3,7 @@ import { tr } from './locale.js'
 // Four encounters per chapter. The art, score and save slot are keyed by
 // the position in this list. Per-cast mutable state lives only in game.duel.
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+export const magneticPair = (a, b) => a !== b && gap(a, b) <= 3.6
 const escort = (d, e) => e !== d.enemy && e.hp > 0 && gap(d.enemy, e) <= 5
 const hp = e => e.hp / e.max
 const heal = (e, fraction) => { e.hp = Math.min(e.max, e.hp + fraction * e.max) }
@@ -167,7 +168,7 @@ export const orders = [
     tr('Разнесите скорострельные башни по разным поворотам.', 'Spread rapid towers across separate bends.'),
     { targets: all, rate(d,i,age,t,g) {
       let n = 0
-      for (const other of g.towers) if (other !== t && gap(other,t) <= 3.6) n++
+      for (const other of g.towers) if (magneticPair(other, t)) n++
       return 1 - Math.min(3,n) / 4
     } }),
   order('coffer', '#ffd477', '#865231', 240, tr('Казначей','Treasurer'), tr('Недоимка','Arrears'),
