@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { breakCastle } from './collapse.js'
 
 // All the masonry, roof tiles and trim are baked into one flat-shaded mesh.
 // Coordinates are local to the landmark. The front of each building is +Z.
@@ -74,7 +75,7 @@ function batch() {
     }
     if (profile.at(-1)[1]) face(lower, profile.at(-1)[2])
   }
-  return { face, slab, box, turn, finish }
+  return { face, slab, box, turn, finish, count: () => xyz.length / 3 }
 }
 
 const WALL = 0xf9e7bb,
@@ -119,7 +120,7 @@ function pennant(root, x, y, z, size, phase) {
   mesh.position.set(x, y, z)
   const pos = mesh.geometry.attributes.position
   const src = pos.array.slice()
-  return (t) => {
+  mesh.userData.tick = (t) => {
     for (let i = 0; i < pos.count; i++) {
       const v = src[3 * i],
         u = src[3 * i + 1]
@@ -133,6 +134,7 @@ function pennant(root, x, y, z, size, phase) {
     }
     pos.needsUpdate = true
   }
+  return mesh
 }
 
 export function castle() {
@@ -140,7 +142,10 @@ export function castle() {
   root.rotation.y = -0.885
   const b = batch(),
     glow = batch(),
-    flags = []
+    parts = []
+  let flag
+  // Keep the single draw call during combat. Only a defeat needs separate pieces.
+  const section = (kind, delay) => parts.push({ kind, delay, end: b.count() })
   const { face, box, turn } = b
   // Stone curtain walls. A darker inset shows between the merlons.
   box(0, 0.31, 0, 2.33, 0.62, 1.99, STONE)
@@ -156,6 +161,7 @@ export function castle() {
     [1.1, 0.798, STONE],
     [1.15, 0.705, IVORY],
   ])
+  section('courtyard', 0.26)
   function wall(angle, d, length) {
     const segment = (x, y, r, w, h, depth, col) =>
       box(x * cos(angle) + r * sin(angle), y, r * cos(angle) - x * sin(angle), w, h, depth, col, angle)
@@ -172,9 +178,13 @@ export function castle() {
       segment([-0.48, 0.19, 0.54, -0.35][j], 0.415 + j * 0.124, d + 0.167, 0.2, 0.09, 0.02, 0xe8d1b2)
   }
   wall(0, 1, 2.38)
+  section('wall', 0.11)
   wall(Math.PI / 2, 1.17, 2)
+  section('wall', 0.2)
   wall(Math.PI, 1, 2.38)
+  section('wall', 0.36)
   wall(-Math.PI / 2, 1.17, 2)
+  section('wall', 0.27)
 
   function spire(x, z, r, base, h, main) {
     // Bands of glazed blue shingles, with a kick at the eaves.
@@ -205,7 +215,7 @@ export function castle() {
         [top + 0.03, 0.07, GOLD],
         [top + 0.122, 0, LIGHT_GOLD],
       ])
-      flags.push(pennant(root, x, top - 0.224, z, 0.97, 0.2))
+      flag = pennant(root, x, top - 0.224, z, 0.97, 0.2)
     } else {
       turn(x, z, 6, [
         [tip - 0.01, 0.035],
@@ -214,7 +224,7 @@ export function castle() {
       ])
     }
   }
-  function tower(x, z, r, height, roof, main = false) {
+  function tower(x, z, r, height, roof, delay, main = false) {
     const s = height
     turn(x, z, 12, [
       [0, r * 1.2],
@@ -253,12 +263,14 @@ export function castle() {
       )
       box(...p(0, -h - 0.012), w * 2.55, 0.045, 0.07, IVORY, a)
     }
+    section('tower', delay)
     spire(x, z, r * (main ? 1.31 : 1.43), height, roof, main)
+    section(main ? 'keep' : 'roof', delay + 0.035)
   }
-  tower(-0.31, -0.25, 0.68, 2.3, 1.41, true)
-  tower(-1.17, 1, 0.386, 1.6, 0.81)
-  tower(1.17, -1, 0.386, 1.74, 0.91)
-  tower(1.17, 1, 0.377, 1.43, 0.66)
+  tower(-0.31, -0.25, 0.68, 2.3, 1.41, 0.37, true)
+  tower(-1.17, 1, 0.386, 1.6, 0.81, 0.21)
+  tower(1.17, -1, 0.386, 1.74, 0.91, 0.32)
+  tower(1.17, 1, 0.377, 1.43, 0.66, 0.13)
   // Raised gatehouse. The arch stones are cut individually to frame the gate.
   box(0, 0.717, 1.09, 1.31, 1.434, 0.52, WALL)
   box(0, 1.366, 1.09, 1.4, 0.1, 0.61, MORTAR)
@@ -284,6 +296,7 @@ export function castle() {
     box(side * 0.26, 0.575, 1.385, 0.05, 0.52, 0.042, 0x60455a)
   }
   box(0, 0.579, 1.386, 0.93, 0.07, 0.055, 0x8a5b57)
+  section('gate', 0.04)
   // Hanging royal standard, visible on the side wall.
   const banner = (x, w, top, h, col) =>
     face(
@@ -301,9 +314,14 @@ export function castle() {
   banner(1.425, 0.118, 0.899, 0.39, LIGHT_GOLD)
   box(1.433, 1.119, 0, 0.066, 0.061, 0.72, GOLD)
 
-  b.finish(root)
-  glow.finish(root, true)
-  root.userData.tick = (t) => flags.forEach((fn) => fn(t))
+  section('banner', 0.18)
+  const stone = b.finish(root)
+  const lights = glow.finish(root, true)
+  root.userData.shatter = () => {
+    lights.visible = false
+    return breakCastle(root, stone, parts, flag)
+  }
+  root.userData.tick = flag.userData.tick
   root.userData.tick(0)
   return root
 }

@@ -12,6 +12,7 @@ const active = new Set()
 const gap = {
   click: 0.04,
   boss: 3,
+  firework: 0.15,
   saluteImpact: 0.19,
   archerImpact: 0.11,
   frostImpact: 0.17,
@@ -181,10 +182,18 @@ export function sound(key) {
   }
   if (!mixLevels.effects) return
   const now = ctx.currentTime
-  if (now - (last.get(key) ?? -1) < (gap[key] ?? 0.3)) return
+  if (now - (last.get(key) ?? -Infinity) < (gap[key] ?? 0.3)) return
   last.set(key, now)
   const t = now + 0.005
   switch (key) {
+    case 'rift':
+      rush(t, 230, 2700, .92, .124, .26)
+      tone(t, 166, .79, .046, 520, 'sine', .19)
+      break
+    case 'arrival':
+      rush(t, 4300, 620, .52, .074, .04)
+      bell(t, 784, .056, 1.15)
+      break
     case 'click':
       tone(t, 735, 0.108, 0.103, 490)
       tone(t, 1320, 0.055, 0.038, 830)
@@ -313,6 +322,7 @@ export function sound(key) {
     case 'voidImpact':
       tone(t, 115, .27, .086, 42)
       break
+    case 'firework':
     case 'salute':
       tone(t, 480, 0.49, 0.038, 1350, 'sine', 0.02)
       rush(t, 700, 5100, 0.435, 0.077)
@@ -333,6 +343,11 @@ export function sound(key) {
     case 'cannonImpact':
       rush(t, 980, 150, 0.31, 0.14)
       tone(t, 105, 0.285, 0.1, 45, 'sine')
+      break
+    case 'bossLanding':
+      tone(t, 145, .64, .21, 39, 'triangle')
+      rush(t, 620, 90, .69, .28)
+      rush(t + .06, 3600, 620, .44, .12)
       break
     case 'boss':
       for (const n of [110, 164.81]) {
@@ -364,6 +379,14 @@ export function sound(key) {
       flourish(t, [392, 523, 659, 784, 988, 1047], 0.127, 0.085)
       bell(t + 0.635, 523, 0.078, 2.1)
       bell(t + 0.635, 659, 0.053, 1.85)
+      break
+    case 'collapse':
+      // The gate gives way first, followed by the heavy central tower.
+      rush(t + .15, 1340, 155, .49, .21)
+      rush(t + .38, 510, 93, .64, .25, .02)
+      rush(t + .78, 340, 70, .83, .32, .03)
+      for (const delay of [.27, .49, .63, .93, 1.08, 1.23])
+        rush(t + delay, 2170, 420, .18, .09)
       break
     case 'lose':
       flourish(t, [392, 349, 311, 196], 0.24, 0.08)

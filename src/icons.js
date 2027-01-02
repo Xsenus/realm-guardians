@@ -26,6 +26,19 @@ export const heart =
 <path d="M4 18C4 4 17 3 24 13C34 0 44 9 44 17C42 7 29 8 24 17C20 7 7 6 4 18Z" fill="#ffae96"/>
 <ellipse cx="12" cy="15" rx="3" ry="5" transform="rotate(36 12 15)" fill="#fff3cb"/><path d="M13 32l11 6 14-9-14 13Z" fill="#ff5261"/>`)
 export const swords = svg('<use href="#sword"/><use href="#sword" transform="translate(48 0) scale(-1 1)"/>')
+export const brokenShield = svg(`
+<g stroke-linejoin="round" stroke="#311634" stroke-width="1.5">
+  <g>
+    <path d="M3 7 24 1 17 20 24 19 14 31 19 32 15 42Q3 33 3 21Z" fill="url(#coinGold)"/>
+    <path d="M7 10 20 6 14 23 18 22 10 31 14 33 13 35Q7 29 7 21Z" fill="url(#red)" stroke="#a44429"/>
+    <path d="M10 15h3v3h2l-1 5 4-1-5 6H10l1-6-1-1z" fill="#ffefae" stroke="none"/>
+  </g>
+  <g>
+    <path d="M29 4 46 10 44 26Q42 38 24 47L19 44 26 29 21 30 31 15 24 17Z" fill="url(#coinGold)"/>
+    <path d="M31 9 42 13 40 25Q38 35 24 42L31 26 27 27 36 11 30 12Z" fill="url(#red)" stroke="#a44429"/>
+    <path d="M35 17h3v6l-2 2-1 6-5-1 1-4-4 1 6-7h2z" fill="#ffefae" stroke="none"/>
+  </g>
+</g>`)
 export const shield =
   svg(`<path d="M5 8L24 2l19 6v16Q41 38 24 47Q7 38 5 24Z" fill="#9b530b" stroke="#18152a" stroke-width="2"/>
 <path d="M5 7L24 1l19 6v15Q41 36 24 45Q7 36 5 22Z" fill="url(#coinGold)" stroke="#ffdd73" stroke-width=".9"/>
@@ -55,6 +68,7 @@ export const icon = (k) =>
         pause:
           '<rect x="10" y="6" width="10" height="36" rx="3" fill="currentColor" stroke="none"/><rect x="28" y="6" width="10" height="36" rx="3" fill="currentColor" stroke="none"/>',
         play: '<path d="M11 7L40 24 11 41Z" fill="currentColor"/>',
+        skip: '<path d="m8 10 14 14L8 38m17-28 14 14-14 14" stroke-width="6"/>',
         down: '<path d="M11 19l13 12 13-12" stroke-width="6"/>',
         close: '<path d="M11 11l26 26m-26 0 26-26" stroke-width="6"/>',
         lock: '<rect x="10" y="21" width="28" height="20" rx="4" fill="currentColor"/><path d="M15 21V14a9 9 0 0 1 18 0v7"/>',
@@ -67,6 +81,8 @@ export const icon = (k) =>
         tower:'<path d="M10 40l3-18-5-5V6h7v7h6V6h6v7h6V6h7v11l-5 5 3 18ZM13 22h22M21 40V30h6v10"/>',
         bag: '<path d="M8 14h32l3 28H5ZM16 18V11a8 8 0 0 1 16 0v7M24 23l5 6-5 6-5-6z"/>',
         map: '<path d="M5 11l13-5 12 5 13-5v30l-13 5-12-5-13 5zm13-5v30m12-25v30"/>',
+        training: '<path d="M3 16 24 6l21 10-21 10L3 16Zm8 5v12q13 10 26 0V21m8-5v16"/>',
+        clock: '<circle cx="24" cy="24" r="19"/><path d="M24 12v13l8 5"/>',
         help: '<circle cx="24" cy="24" r="19"/><path d="M17 18a7 7 0 1 1 10 6q-3 2-3 4m0 6v.1"/>',
       }[k]
     }</g>`,

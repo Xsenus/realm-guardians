@@ -1,4 +1,143 @@
 import { tr } from './locale.js'
+import { Game, stats } from './game.js'
+
+// Called on the lethal breach, while weather, prices and tower access still
+// describe this battle. A later visit to the results keeps the same advice.
+export function defeatTip(game, enemy) {
+  const { towers, gold, traits } = game
+  if (!towers.length) return tr(
+    'Поставьте Стрелка у поворота до начала волны. Там он дольше держит врагов под огнём.',
+    'Build an Archer near a bend before the wave starts. Enemies stay in range longer there.',
+  )
+  if (enemy === 'boss' && game.level.index >= 90) return tr(
+    'Здесь вожак разрушает замок одним прорывом. Сосредоточьте огонь нескольких башен на одном повороте.',
+    'One boss can destroy this castle. Cover the same bend with several towers.',
+  )
+  const free = towers.find(t => t.lvl === 3 && !t.mod)
+  if (free) return tr(
+    `У башни «${stats[free.type].name}» III уровня остался бесплатный бонус. Нажмите на неё и выберите специализацию.`,
+    `Your level III ${stats[free.type].name} has a free bonus available. Tap the tower to choose one.`,
+  )
+  if ((enemy === 'boss' || enemy === 'guard') && !towers.some(t => t.type === 'archer' && t.mod === 2))
+    return tr('Улучшите Стрелка до III уровня и выберите «Охотника». Он наносит двойной урон вожакам и латникам.',
+      'Upgrade an Archer to level III and choose Hunter for double damage against bosses and guards.')
+  const upgrade = towers.find(t => t.lvl < game.rank(t.type) && game.upgradePrice(t) <= gold)
+  if (upgrade) {
+    const price = game.upgradePrice(upgrade)
+    const coins = { one: 'монету', few: 'монеты', many: 'монет' }[new Intl.PluralRules('ru').select(price)]
+    return tr(
+      `До прорыва вы могли усилить башню «${stats[upgrade.type].name}» за ${price} ${coins}. Улучшите её перед волной.`,
+      `You could afford a ${price}-coin upgrade for ${stats[upgrade.type].name}. Upgrade before enemies reach it.`,
+    )
+  }
+  if (!game.casts) return tr(
+    'Метеорит остался неиспользованным. Цельтесь чуть впереди группы, чтобы удар накрыл сразу нескольких врагов.',
+    'Your Meteor went unused. Aim just ahead of a group to hit several enemies at once.',
+  )
+  if (enemy === 'runner' || enemy === 'mage') {
+    if (game.weather?.code === 'm' || traits.has('chill') || towers.some(t => t.type === 'frost'))
+      return tr('Быстрые враги прошли оборону. Прикройте последний участок дороги второй линией огня.',
+        'Fast enemies broke through. Cover the final stretch with a second line of towers.')
+    return tr('Поставьте Лёд рядом со Стрелком. Замедление даст Стрелку время на дополнительные выстрелы.',
+      'Place Frost next to an Archer. Slowing enemies gives the Archer time to fire more shots.')
+  }
+  if (enemy === 'goblin') return tr('Поставьте Пушку у поворота. Её снаряды заденут сразу нескольких гоблинов.',
+    'Place a Cannon near a bend. Its blast can hit several goblins at once.')
+  return tr('Накройте один поворот огнём нескольких башен. Коснитесь каждой, чтобы проверить радиус стрельбы.',
+    'Cover one bend with several towers. Tap each tower to check its range.')
+}
+
+// Keep the campaign map immutable. Marking this as the final wave adds a boss.
+export function newPractice(emit, solo = false) {
+  const game = new Game(0, emit)
+  game.level = { ...game.level, waves: 1 }
+  if (solo) {
+    // Enough to specialise one Archer or build two Cannons before the attack.
+    game.level.built = []
+    game.towers = []
+    game.gold = game.level.startGold = 220
+  }
+  return game
+}
+
+// Show the objective during preparation, leaving the choice of strategy to the player.
+export function soloObjective(game, { pad, chosen, focus }) {
+  if (game.wave || pad >= 0 || chosen || focus) return null
+  return {
+    text: game.towers.length
+      ? tr('Сохраните все 20 жизней. В этой волне есть вожак.', 'Keep all 20 lives. A boss will join this wave.')
+      : tr('Отбейте волну без потерь. Выбирайте башни сами.', 'Keep all 20 lives. Choose your own towers.'),
+  }
+}
+
+export function soloFeedback(game, bossEscaped) {
+  if (game.lives === 20)
+    return tr('Вы остановили всю волну и вожака. Попробуйте эту тактику в кампании!', 'You stopped the whole wave, including the boss. Try your strategy in the campaign!')
+  if (!game.builds)
+    return tr('Перед запуском поставьте башню у поворота. Так она дольше обстреливает врагов.', 'Build near a bend before starting. Your tower can fire at enemies for longer.')
+  if (bossEscaped)
+    return tr('Вожак прорвался. Против него особенно силён Стрелок III с бонусом «Охотник».', 'The boss got through. Try a level III Archer with the Hunter bonus against it.')
+  if (!game.casts)
+    return tr('Попробуйте накрыть метеоритом сразу несколько врагов. Цельтесь немного вперёд.', 'Try hitting several enemies with one Meteor. Aim a little ahead of them.')
+  return tr('Попробуйте поставить башню между двумя участками дороги. Проверьте радиус огня касанием.', 'Try placing a tower between two stretches of road. Tap it to check its range.')
+}
+
+// Only run the simulation while waiting for a group, an impact or the final defence.
+export function practiceLesson(game, { pad, chosen, focus }) {
+  if (game.phase === 'won' || game.phase === 'lost') return null
+  const site = 3
+  const archer = game.towers.find(t => t.id === site)
+  if (!archer) return pad !== site ? {
+    step: 1, site,
+    text: tr('Нажмите на «+» в кольце. Отсюда видны два участка дороги.', 'Tap the circled +. A tower here can cover two stretches of road.'),
+  } : {
+    step: 2, target: '[data-type="archer"]',
+    text: tr('Выберите Стрелка за 70 монет. Он сам атакует врагов в радиусе башни.', 'Choose Archer for 70 coins. It fires at enemies in range automatically.'),
+  }
+  if (!game.wave) return {
+    step: 3, target: '#launch',
+    text: tr('Оборона готова. Начните волну. Каждый прорыв отнимает жизни замка.', 'Your defences are ready. Start the wave. Each enemy that gets through costs lives.'),
+  }
+  if (!game.casts) {
+    if (game.enemies.length < 3) return {
+      step: 4, running: true,
+      text: tr('Дождитесь группы. Не тратьте метеорит на одиночного врага.', 'Wait for a group. Save your Meteor for more than one enemy.'),
+    }
+    if (chosen !== 'meteor') return {
+      step: 4, target: '#spell',
+      text: tr('Враги собрались вместе. Нажмите «Метеорит». Время остановлено.', 'The enemies are grouped up. Tap Meteor. The battle is paused.'),
+    }
+    const middle = game.enemies[1]
+    return {
+      step: 4, aim: game.road.at(middle.d + middle.speed * .44),
+      text: tr('Ударьте в кольцо. Метеорит летит с задержкой, цельтесь чуть вперёд.', 'Tap the ring. Meteor takes time to land, so aim a little ahead.'),
+    }
+  }
+  if (!game.kills) return {
+    step: 4, running: true,
+    text: tr('Метеорит уже в пути!', 'Meteor incoming!'),
+  }
+  if (archer.mod) return {
+    step: 6, running: true,
+    text: tr('Башня усилена! Следите за вожаком. Сохраните все 20 жизней для трёх звёзд.', 'Tower upgraded! Watch the boss. Keep all 20 lives for three stars.'),
+  }
+  const maxLevel = archer.lvl === 3
+  if (focus !== archer) return {
+    step: maxLevel ? 6 : 5, site, tower: true,
+    text: maxLevel
+      ? tr('Нажмите на Стрелка, чтобы выбрать бонус.', 'Tap the Archer to choose a bonus.')
+      : tr('За врагов дают монеты. Нажмите на своего Стрелка, чтобы усилить его.', 'Defeated enemies earn you coins. Tap your Archer to upgrade it.'),
+  }
+  return maxLevel ? {
+    step: 6, target: '[data-mod="1"]',
+    instruction: tr('Выберите любой бонус бесплатно. Сменить его нельзя.', 'Pick either bonus for free. Your choice is permanent.'),
+  } : {
+    step: 5, target: '#upgrade',
+    instruction: archer.lvl === 1
+      ? tr('Улучшите Стрелка. Продажа вернёт лишь 70% монет.', 'Upgrade the Archer. Selling only returns 70% of your coins.')
+      : tr('Улучшите ещё раз. На уровне III откроется бонус.', 'Upgrade again. Level III unlocks a bonus.'),
+  }
+}
 
 // Derive each prompt from the real first battle, including a restored save.
 // Tapping, dragging and keyboard shortcuts all change the same state.
