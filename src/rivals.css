@@ -1,0 +1,110 @@
+.sigil {
+  display:inline-grid;
+  place-items:center;
+  width:2.5em;
+  height:2.5em;
+  flex:none;
+  color:var(--ink);
+  background:radial-gradient(circle at 50% 110%,var(--metal),#101729 81%);
+  border:1px solid var(--ink);
+  border-radius:50%;
+  box-shadow:0 2px 3px #0007,inset 0 0 0 2px #091328aa;
+}
+.sigil svg { width:68%; height:68%; }
+.sigil.earned { box-shadow:0 0 0 2px #ffe690,0 0 9px #ffb526; }
+.levels button .sigil { position:absolute; top:.4rem; right:.42rem; width:2rem; height:2rem; }
+.campaign .bookfoot { display:flex; justify-content:center; flex-wrap:wrap; gap:.6rem; }
+#modal #lordTraining { width:100%; margin:0 0 10px; }
+#modal .dialog.lords { width:min(94vw, 615px); }
+.lordGrid { display:grid; grid-template-columns:repeat(10,1fr); gap:5px; margin:4px; }
+.lordGrid button {
+  display:grid; justify-items:center; gap:4px; border-radius:10px; padding:6px 0 3px;
+  font:clamp(12px,2.4vw,16px) 'Russo One', sans-serif;
+  background:#0b15298a; color:#bcd3ec;
+}
+.lordGrid button[aria-pressed="true"] { background:#435370; outline:2px solid #ffd364; color:white; }
+.lordGrid button:hover { background:#304363; }
+.lordInfo {
+  margin:12px 0;
+  display:grid;
+  grid-template-columns:min(27%,145px) 1fr;
+  align-items:center;
+  border-radius:15px;
+  background:radial-gradient(ellipse at 2% 48%, var(--metal), transparent 49%),#101d33;
+  font-size:clamp(13px,1rem,17px);
+  text-align:left;
+  line-height:1.32;
+  overflow:hidden;
+  border:1px solid var(--metal);
+}
+.lordInfo img { width:100%; height:auto; filter:drop-shadow(0 5px 5px #0008); }
+.lordInfo > div { padding:10px; }
+.lordInfo small { color:#ccdff6; font-weight:800; }
+.lordInfo h3 { font:1.38em 'Russo One',sans-serif; margin:3px 0; color:var(--ink); }
+.lordInfo b { color:#ffdc91; }
+.lordTip { grid-column:1/-1; background:#0c1327ae; color:var(--ink); font-weight:800; }
+#modal .newSeal { display:flex; align-items:center; justify-content:center; gap:1em; color:#ffe189; }
+#duel {
+  display:flex;
+  align-items:center;
+  gap:.65em;
+  padding:.34em .42em;
+  position:absolute;
+  top:calc(max(1.42rem, env(safe-area-inset-top)) + 4.65rem);
+  left:50%;
+  transform:translateX(-50%);
+  background:linear-gradient(125deg,#232c45fa,#0d1930f7);
+  border:1px solid var(--ink);
+  font-size:clamp(12px,1.07rem,18px);
+  line-height:1.08;
+  text-align:left;
+  pointer-events:none;
+}
+.duelText { width:12em; }
+.duelText strong { font:1em 'Russo One',sans-serif; color:var(--ink); }
+.duelText span { font-size:.91em; font-weight:800; }
+.duelText div { height:5px; margin:.26em 0; background:#101328; border-radius:3px; overflow:hidden; }
+#duel i:not(.sigil) { display:block; height:100%; background:var(--ink); transform-origin:left; }
+#ward {
+  position:relative; border-radius:9px; display:flex; align-items:center; justify-content:center;
+  background:#354969; color:#c1d1e5; min-height:44px; padding:.3em .6em; overflow:hidden;
+  font:bold 1em Nunito,sans-serif; gap:.4em; white-space:nowrap;
+}
+#ward svg { height:2em; width:2em; }
+#ward kbd { font:inherit; border:1px solid; padding:0 .25em; border-radius:4px; }
+#ward:disabled { opacity:.65; pointer-events:none; }
+#ward:enabled { color:#381e0c; background:linear-gradient(#fff5b4,#f7af43); box-shadow:0 0 16px #f8b52788; }
+#duel #ward i { position:absolute; inset:auto 0 0; height:5px; background:#26ecff; }
+#duel.casting .duelText span { color:#ffe389; }
+#duel:not([hidden]) ~ #alert { top:calc(6.7rem + 60px); }
+#hud:has(#duel:not([hidden])) :is(#holiday, #playerBtn, #shopBtn) { visibility:hidden; }
+@media (max-width:550px) {
+  .lordGrid { grid-template-columns:repeat(5,1fr); gap:4px; }
+  .lordGrid button { display:flex; align-items:center; justify-content:center; gap:3px; padding:5px 0; }
+  .lordGrid .sigil { width:2em; height:2em; }
+}
+@media (max-width:430px), (max-height:430px) {
+  #duel { gap:5px; padding:3px 5px; }
+  #ward kbd, #duelMark { display:none; }
+  #ward { min-height:37px; }
+  .duelText { width:11.5em; }
+}
+@media (max-height:430px) and (orientation:landscape) {
+  #duel { top:5.6rem; }
+  #duel:not([hidden]) ~ #alert { top:5.6rem; left:1rem; transform:none; max-width:24vw; }
+}
+@media (max-aspect-ratio:10/11) {
+  #hud:has(#duel:not([hidden])) #level { visibility:hidden; }
+  #hud:has(#duel:not([hidden])) #resources {
+    top:0; left:0; transform:none; height:3.6rem; width:calc(100% - 11.6rem);
+    grid-template-columns:23% 38% 39%;
+  }
+  #hud:has(#duel:not([hidden])) #resources #scout > svg { display:none; }
+  #hud:has(#duel:not([hidden])) #wave { font-size:1rem; }
+  #hud:has(#duel:not([hidden])) #resources div { padding:0; font-size:1.04rem; gap:.2rem; }
+  #hud:has(#duel:not([hidden])) #resources svg { width:1.3rem; height:1.3rem; }
+  #hud:has(#duel:not([hidden])) #marketBtn b { display:none; }
+}
+@media (min-width:900px) {
+  #hud:has(#duel:not([hidden])) :is(#playerBtn, #shopBtn) { visibility:visible; }
+}

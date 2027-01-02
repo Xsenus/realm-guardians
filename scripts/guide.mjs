@@ -10,6 +10,7 @@ const point = ([x, z]) => [x, z].map((n) => Math.round(n * 100) / 100)
 const stages = levels.map((l) => {
   const waves = []
   let road,
+    blocks = 0,
     castCount = 0
   const end = run(
     l.index,
@@ -32,6 +33,13 @@ const stages = levels.map((l) => {
       })
     },
     (g, w, frame) => {
+      if (g.duel?.blocked > blocks) {
+        const wave = waves[w - 1]
+        wave.rival = g.rival.name + ' · ' + g.rival.skill
+        wave.wards ??= []
+        wave.wards.push(frame / 60)
+        blocks++
+      }
       if (g.casts === castCount) return
       const shot = g.shots.at(-1)
       assert.equal(shot.type, 'meteor')

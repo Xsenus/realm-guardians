@@ -186,9 +186,9 @@ function mage(body, h, legs) {
   return { neck: [0, 0.619, 0], tilt: -0.45, scale: 1.04, stride: 1.27 }
 }
 
-function boss(body, h, legs) {
-  const skin = 0xc83928,
-    nose = 0xff6741,
+function boss(body, h, legs, rival) {
+  const skin = rival?.metal ?? 0xc83928,
+    nose = rival?.color ?? 0xff6741,
     black = 0x382333
   body.ball(skin, [0, 0.389, 0], [0.317, 0.313, 0.227])
   body.pipe(black, [0, 0.163, 0], [0, 0.335, 0], 0.276, 0.312, 9)
@@ -200,22 +200,27 @@ function boss(body, h, legs) {
   h.box(black, [0, -0.101, 0.319], [0.273, 0.028, 0.015])
   h.oval(skin, [0, -0.04, 0.302], [0.093, 0.054, 0.05])
   h.band(gold, [0, -0.087, 0.352], 0.035)
-  eyes(h, 0.113, 0.039, 0.229, 0xffcd36)
+  eyes(h, 0.113, 0.039, 0.229, rival?.color ?? 0xffcd36)
   h.oval(black, [0, 0.191, -0.097], [0.265, 0.139, 0.249])
   for (const [s, leg] of legs) {
     leg.box(black, [s * 0.14, 0.079, 0.028], [0.22, 0.158, 0.248])
     leg.box(iron, [s * 0.14, 0.165, 0], [0.202, 0.146, 0.214])
     leg.box(gold, [s * 0.14, 0.161, 0], [0.213, 0.041, 0.22])
     body.oval(skin, [s * 0.334, 0.417, 0], [0.158, 0.158, 0.162])
-    body.oval(iron, [s * 0.33, 0.545, 0], [0.193, 0.131, 0.214])
-    body.pipe(trim, [s * 0.379, 0.559, 0], [s * 0.518, 0.735, 0], 0.081, 0, 6)
+    body.oval(rival?.metal ?? iron, [s * 0.33, 0.545, 0], [0.193, 0.131, 0.214])
+    body.pipe(rival?.color ?? trim, [s * 0.379, 0.559, 0], [s * 0.518, 0.735, 0], 0.081, 0, 6)
     leg.oval(skin, [-s * 0.407, 0.31, 0.119], [0.141, 0.145, 0.164])
     leg.pipe(black, [-s * 0.409, 0.335, 0.115], [-s * 0.382, 0.401, 0.059], 0.137, 0.133)
     h.pipe(light, [s * 0.148, -0.154, 0.279], [s * 0.18, 0.013, 0.277], 0.054, 0)
+    if (rival) continue
     h.pipe(black, [s * 0.163, 0.111, -0.061], [s * 0.272, 0.121, -0.059], 0.119, 0.103)
     h.pipe(0xffcc78, [s * 0.248, 0.12, -0.061], [s * 0.381, 0.187, -0.096], 0.098, 0.071)
     h.pipe(light, [s * 0.381, 0.187, -0.096], [s * 0.404, 0.354, -0.099], 0.071, 0)
     h.pipe(black, [s * 0.091, 0.239, -0.085], [s * 0.13, 0.353, -0.156], 0.084, 0, 5)
+  }
+  if (rival) {
+    regalia(body, h, legs[0][1], rival)
+    return { neck: [0, 0.727, 0.047], tilt: -0.396, scale: 1.94, stride: 1.48 }
   }
   const club = legs[0][1]
   club.pipe(leather, [0.358, 0.122, 0.142], [0.533, 0.679, 0.189], 0.046, 0.072)
@@ -237,19 +242,20 @@ function boss(body, h, legs) {
   return { neck: [0, 0.727, 0.047], tilt: -0.396, scale: 1.773, stride: 1.32 }
 }
 
-function sculpt(type) {
+function sculpt(type, rival) {
   const parts = [new Part(), new Part(), new Part(), new Part()]
   const shape = { goblin, runner, guard, mage, boss }[type]
   const rig = shape(parts[0], parts[1], [
     [-1, parts[2]],
     [1, parts[3]],
-  ])
+  ], rival)
   return { ...rig, geometry: parts.map((part) => part.bake()) }
 }
 
-export function enemy(type) {
-  if (!models.has(type)) models.set(type, sculpt(type))
-  const rig = models.get(type)
+export function enemy(type, rival) {
+  const key = rival ? 'boss-' + rival.id : type
+  if (!models.has(key)) models.set(key, sculpt(type, rival))
+  const rig = models.get(key)
   const root = new THREE.Group()
   const material = new THREE.MeshLambertMaterial({ vertexColors: true })
   root.userData.material = material
@@ -285,4 +291,83 @@ export function enemy(type) {
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
   }
   return root
+}
+
+// Attach each piece to the moving rig, so it travels with the head, arm or
+// torso and is also part of the fragments produced by the death sequence.
+function regalia(body, h, arm, { color, metal, id }) {
+  const crown = (count, height, width, material = color) => {
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1) - 0.5
+      h.pipe(i % 2 ? material : color, [t * 0.45, 0.19, 0], [t * width, height - 0.16 * Math.abs(t), -0.04], 0.087, 0, 5)
+    }
+  }
+  const halo = (n, rad, points) => {
+    const at = (i, r) => [Math.cos(i * Math.PI / n) * r, 0.72 + Math.sin(i * Math.PI / n) * r, -0.24]
+    for (let i = 0; i <= n; i++) {
+      if (i) body.pipe(gold, at(i - 1, rad), at(i, rad), 0.031)
+      if (points) body.pipe(color, at(i, rad), at(i, rad + 0.17), 0.066, 0, 5)
+      else body.oval(color, at(i, rad), [0.061, 0.061, 0.061])
+    }
+  }
+  const wings = (n, rise) => {
+    for (const side of [-1, 1]) for (let i = 0; i < n; i++) {
+      body.pipe(i % 2 ? metal : color, [side * 0.22, 0.55, -0.14],
+        [side * (0.75 - i * 0.032), 0.58 + rise - i * 0.15, -0.32], 0.133, 0, 5)
+    }
+  }
+  const antlers = (count, lean) => {
+    for (const s of [-1, 1]) {
+      const at = t => [s * (0.16 + 0.32 * Math.sin(t * lean)), 0.09 + t * 0.48, -0.06]
+      for (let i = 0; i < count; i++) {
+        const a = i / count, b = (i + 1) / count
+        h.pipe(i === count - 1 ? color : gold, at(a), at(b), (1 - a) * 0.105, (1 - b) * 0.105)
+        if (i && count > 3) h.pipe(color, at(a), [at(a)[0] + s * 0.13, at(a)[1] + 0.12, -0.11], 0.052, 0)
+      }
+    }
+  }
+  h.pipe(gold, [0, 0.147, 0], [0, 0.21, 0], 0.283, 0.268, 12)
+  h.oval(color, [0, 0.175, 0.255], [0.066, 0.105, 0.052])
+  body.oval(color, [0, 0.422, 0.234], [0.086, 0.115, 0.044])
+  switch (id) {
+    case 'ice': crown(5, 0.58, 0.83, light); wings(3, 0.43); break
+    case 'ruin': h.box(iron, [0, 0.26, 0], [0.55, 0.21, 0.41]); crown(3, 0.47, 0.4); break
+    case 'time': halo(12, 0.52, false); crown(3, 0.46, 0.57, gold); break
+    case 'venom':
+      h.ball(metal, [0, 0.28, 0], [0.41, 0.19, 0.35])
+      for (const s of [-1, 0, 1]) h.oval(color, [s * 0.219, 0.36, 0.225], [0.065, 0.052, 0.074])
+      break
+    case 'aegis': halo(6, 0.47, true); crown(5, 0.41, 0.48, gold); break
+    case 'rush': wings(5, 0.57); antlers(2, 1); break
+    case 'storm': wings(3, 0.68); crown(3, 0.54, 0.69, light); break
+    case 'mist': h.pipe(metal, [0, 0.18, 0], [0, 0.61, -0.21], 0.37, 0, 8); h.band(color, [0, 0.34, 0.105], 0.07); break
+    case 'bloom':
+      for (let i = -3; i <= 3; i++) h.oval(i % 2 ? color : metal,
+        [0.36 * Math.sin(i * 0.53), 0.06 + 0.36 * Math.cos(i * 0.53), -0.12], [0.116, 0.19, 0.11], [0, 0, -i * 0.53])
+      break
+    case 'gravity': halo(4, 0.55, false); h.band(color, [0, 0.31, 0.05], 0.135); break
+    case 'shell': antlers(3, 3.65); h.box(iron, [0, 0.26, -0.04], [0.46, 0.21, 0.36]); break
+    case 'silence': antlers(3, 2.85); h.box(ink, [0, -0.1, 0.314], [0.31, 0.09, 0.05]); break
+    case 'purge': wings(6, 0.65); halo(8, 0.42, false); break
+    case 'blink': halo(2, 0.57, true); crown(3, 0.49, 0.28); break
+    case 'pack': antlers(3, 1.92); crown(3, 0.38, 0.42, gold); break
+    case 'drain': antlers(3, 2.4); wings(4, 0.29); break
+    case 'night': h.band(color, [0, 0.31, 0], 0.17); antlers(2, 1.4); break
+    case 'thief': crown(7, 0.39, 0.77, gold); h.oval(gold, [0, 0.31, -0.05], [0.133, 0.14, 0.133]); break
+    case 'roots': antlers(5, 1.98); break
+    case 'void': halo(9, 0.53, true); antlers(3, 2.9); wings(5, 0.46); break
+  }
+  arm.pipe(ink, [0.38, 0.07, 0.16], [0.58, 0.85, 0.16], 0.045, 0.064)
+  arm.pipe(gold, [0.53, 0.68, 0.16], [0.56, 0.77, 0.16], 0.086, 0.096)
+  const tip = [0.59, 0.91, 0.16]
+  if (['ruin', 'shell', 'pack'].includes(id)) {
+    arm.box(metal, tip, [0.49, 0.23, 0.25], [0, 0, -0.25])
+    arm.box(color, tip, [0.17, 0.26, 0.27], [0, 0, -0.25])
+  } else if (['time', 'gravity', 'night', 'void', 'blink'].includes(id)) {
+    arm.band(gold, tip, 0.157)
+    arm.oval(color, tip, [0.112, 0.112, 0.112])
+  } else {
+    arm.pipe(color, tip, [0.66, 1.21, 0.16], 0.142, 0, 5)
+    arm.pipe(metal, tip, [0.55, 0.73, 0.16], 0.142, 0.047, 5)
+  }
 }

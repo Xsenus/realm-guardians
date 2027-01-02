@@ -8,6 +8,7 @@ import { createBossFall } from './boss-fall.js'
 import { tower } from './towers'
 import { enemy } from './enemies'
 import { stats } from './game'
+import { sight, towerRate } from './rivals.js'
 import { pose } from './strike.js'
 import { Effects } from './fx'
 const V = T.Vector3
@@ -139,21 +140,22 @@ export class View {
     dispose(obj)
     return this.icons[type]
   }
-  portraitOf(type) {
-    if (this.icons[type]) return this.icons[type]
-    const m = enemy(type),
+  portraitOf(type, rival) {
+    const key = rival ? 'boss-' + rival.id : type
+    if (this.icons[key]) return this.icons[key]
+    const m = enemy(type, rival),
       scene = new T.Scene()
     const h = m.userData.height,
-      r = h * 0.69
+      r = h * (rival ? 0.57 : 0.69)
     m.rotation.y = -0.39
     scene.add(m)
     lights(scene, false)
     const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
     cam.position.set(0, 4, 9)
     cam.lookAt(0, h * 0.52, 0)
-    this.icons[type] = this.thumbnail(scene, cam, 152)
+    this.icons[key] = this.thumbnail(scene, cam, 152)
     m.userData.material.dispose()
-    return this.icons[type]
+    return this.icons[key]
   }
   thumbnail(scene, cam, size) {
     const r3 = this.renderer
@@ -260,7 +262,7 @@ export class View {
     const [x, z] = path[0],
       [a, b] = path.at(-1)
     this.castle = castle()
-    this.gate = portal()
+    this.gate = portal(game.rival)
     this.castle.position.set(a, 0, b - 0.69)
     this.gate.position.set(x, 0, z - 0.35)
     this.orient()
@@ -430,7 +432,7 @@ export class View {
   event(key, o, animate = true) {
     const fx = this.fx
     if (key === 'spawn') {
-      const m = enemy(o.type)
+      const m = enemy(o.type, o.rival)
       m.traverse((p) => {
         p.castShadow = false
       })
@@ -504,7 +506,7 @@ export class View {
       if (ghost) this.ghost.position.copy(this.pads[hover].position).setY(0.25)
     }
     const existing = this.game.towers.find((t) => t.id === id)
-    const radius = ghost ? stats[chosen].range : existing?.range
+    const radius = ghost ? stats[chosen].range : existing && existing.range * sight(this.game, existing)
     this.range.visible = !!radius && chosen !== 'meteor'
     if (this.range.visible) {
       const [x, z] = this.game.level.pads[id]
@@ -554,7 +556,17 @@ export class View {
         const pos=this.mobs.get(u.target)?.position || u.target
         u.angle = Math.atan2(pos.x - tower.x, pos.z - tower.z)
       }
-      u.tick(t, u.angle, u.fire || 0)
+      const rate = towerRate(this.game, tower)
+      if (rate) u.tick(t, u.angle, u.fire || 0)
+      if (!rate && this.game.rival.id === 'ruin') {
+        const left = this.game.duel.active
+        obj.scale.y = Math.max(0.13, 1 - Math.min(this.game.rival.duration - left, left) / 22)
+        u.broken = true
+        continue
+      } else if (u.broken) {
+        obj.scale.setScalar(1)
+        u.broken = false
+      }
       if (u.fire) u.fire = Math.max(0, u.fire - dt / u.recovery)
       if (u.pop) {
         u.pop = Math.max(0, u.pop - dt)

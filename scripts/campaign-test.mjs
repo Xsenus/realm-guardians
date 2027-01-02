@@ -542,6 +542,54 @@ async function checkProgress() {
   await p.close()
   console.log('PASS · lock, specialization, replay, stats, unlock, next level, final battle and reload')
 }
+async function checkLord() {
+  let first
+  run(4, plans[4], true, null, game => {
+    if (!first && game.spawned === game.rivalSlot && game.timer < 0.1) first = snapshot(game)
+  })
+  const p = await open(first, 360, 660, false, true)
+  // Keep the synthetic animation clock ahead of wall time across menu transitions.
+  await p.evaluate(() => { const start = performance.now(); performance.now = () => start })
+  const step = n => p.evaluate(n => { for (let i = 0; i < n; i++) window.step(250) }, n)
+  const tap = selector => p.locator(selector).evaluate(b => b.click())
+  await tap('.pause .primary')
+  await step(1)
+  assert.equal(await p.textContent('#introTitle strong'), 'Инея')
+  await tap('#skipIntro')
+  await step(3)
+  assert.ok(await p.isEnabled('#ward'))
+  const resources = await p.locator('#resources').boundingBox()
+  assert.ok(resources.y + resources.height < (await p.locator('#duel').boundingBox()).y)
+  await p.keyboard.press('e')
+  const saved = await stored(p, 'realm-battle-v1')
+  assert.equal(saved.duel.blocked, 1)
+  assert.ok(!saved.duel.warning && restore(saved))
+  await tap('#pause')
+  await tap('.pause [data-action="2"]')
+  await tap('#lordBook')
+  assert.equal(await p.locator('[data-lord]').count(), 20)
+  await tap('[data-lord="19"]')
+  assert.match(await p.textContent('#lordDetail'), /Пожиратель звёзд/)
+  await tap('.lords .primary')
+  await tap('#launch')
+  await step(1)
+  await tap('#skipIntro')
+  await step(38)
+  assert.ok(await p.isVisible('#ward.guided'))
+  await step(15)
+  assert.ok(await p.isEnabled('#ward'))
+  await tap('#ward')
+  await tap('#spell')
+  const ring = await p.locator('#guideRing').boundingBox()
+  await p.mouse.click(ring.x + ring.width / 2, ring.y + ring.height / 2)
+  await step(42)
+  assert.match(await p.textContent('.won'), /Оберег освоен/)
+  assert.deepEqual(await stored(p, 'realm-battle-v1'), saved)
+  await tap('.won [data-action="2"]')
+  assert.equal(await p.textContent('#duel strong'), 'Инея')
+  await p.close()
+  console.log('PASS · lord warning, ward hotkey, gallery, guided drill and campaign preservation')
+}
 async function pictures() {
   mkdirSync('promo/screenshots', { recursive: true })
   for (const mobile of [false, true]) {
@@ -588,6 +636,7 @@ try {
     await checkCelebration()
     await checkDefeat()
     await checkProgress()
+    await checkLord()
   }
   assert.deepEqual(errors, [])
 } finally {

@@ -1,3 +1,4 @@
+import { rivalEffects } from './rival-fx.js'
 import { statusArt } from './strike.js'
 import { collapseEffects } from './collapse.js'
 import { victoryEffects } from './victory.js'
@@ -219,6 +220,7 @@ export class Effects {
       return
     }
     if (view.game.phase === 'lost') return
+    if (view.game.rival) rivalEffects(this)
     for (const shot of view.game.shots) this.shot(shot, s)
     this.animate(dt,s)
     if (view.game.weather) for (const tower of view.game.towers) {

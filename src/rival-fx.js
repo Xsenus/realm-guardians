@@ -1,0 +1,199 @@
+import { towerRate, windup } from './rivals.js'
+
+const { sin, cos, PI } = Math
+const tau = PI * 2
+const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+
+function orbit(fx, x, y, radius, count, time, color, jewel = false) {
+  const c = fx.ctx
+  for (let i = 0; i < count; i++) {
+    const a = i * tau / count + time
+    const u = x + radius * cos(a), v = y + radius * 0.79 * sin(a)
+    c.save()
+    c.translate(u, v)
+    c.rotate(a)
+    const r = Math.max(2, radius * 0.1)
+    if (jewel) {
+      c.fillStyle = color
+      c.beginPath()
+      c.moveTo(-2 * r, 0)
+      c.lineTo(0, -r)
+      c.lineTo(1.7 * r, 0)
+      c.lineTo(0, r)
+      c.fill()
+      fx.line([[-r, 0], [r, 0]], 1.5, '#ffffff')
+    } else fx.line([[-r, 0], [r, 0]], 2, color)
+    c.restore()
+  }
+}
+
+function tether(fx, start, end, color, time, lightning) {
+  const [x, y] = start, [u, v] = end, points = []
+  for (let i = 0; i <= 16; i++) {
+    const f = i / 16
+    const offset = lightning ? 16 * sin(i * 35 + time * 38) : -fx.view.px * 0.8
+    points.push([x + (u - x) * f, y + (v - y) * f + sin(f * PI) * offset])
+  }
+  fx.line(points, lightning ? 7 : 4, color + '88')
+  fx.line(points, lightning ? 2 : 1, '#fffce1')
+  const [a, b] = points[Math.floor(time * 23) % 17]
+  fx.halo(a, b, 13, color)
+  fx.circle(a, b, 3, '#ffffff')
+}
+
+function markedTower(fx, target, d, r, s, t) {
+  const { id, color, metal } = r
+  const [x, y] = fx.point(target, 0.2)
+  const [u, v] = fx.point(target, 1.5)
+  const c = fx.ctx
+  if (d.warning) {
+    fx.ring(target.x, target.z, 1.12, color, t, true)
+    orbit(fx, x, y, s * 1.08, 4, -t, color, true)
+    return
+  }
+  const elapsed = (r.duration - d.active) / 60
+  if (['roots', 'storm'].includes(id) && towerRate(fx.view.game, target)) return
+  if (id === 'storm' || id === 'void') tether(fx, fx.body(d.enemy), [u, v], color, t, id === 'storm')
+  if (id === 'ruin') {
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4, travel = Math.min(1, elapsed * 2, d.active / 28)
+      const lift = elapsed < 0.5 ? Math.abs(sin(elapsed * tau)) : 0
+      const X = x + cos(a) * s * travel, Y = y + s * (0.62 * sin(a) - lift * (1 + i % 3))
+      c.save()
+      c.translate(X, Y)
+      c.rotate(a + lift)
+      c.fillStyle = i % 3 ? '#695261' : metal
+      c.fillRect(-s * 0.18, -s * 0.19, s * 0.37, s * 0.35)
+      c.fillStyle = i % 3 ? '#c1a8a6' : color
+      c.fillRect(-s * 0.18, -s * 0.19, s * 0.37, s * 0.1)
+      c.restore()
+    }
+  } else if (id === 'ice') {
+    for (let i = -3; i <= 3; i++) {
+      const size = s * Math.min(1, elapsed * 5, d.active / 18)
+      const a = x + size * i * 0.26, b = y + size * (0.38 - Math.abs(i) * 0.1)
+      const tip = [a + size * i * 0.11, b - size * (i % 2 ? 1.35 : 1.9)]
+      c.fillStyle = i % 2 ? '#36aef4ce' : '#79efffb8'
+      c.beginPath()
+      c.moveTo(a - size * 0.25, b)
+      c.lineTo(...tip)
+      c.lineTo(a + size * 0.28, b)
+      c.fill()
+      fx.line([[a - size * 0.21, b], tip, [a, b - size * 0.49]], 1.6, '#e7ffff')
+    }
+    orbit(fx, u, v, s, 5, t, '#e8ffff', true)
+  } else if (id === 'venom' || id === 'mist') {
+    for (let i = 0; i < 12; i++) {
+      const f = (t * 0.56 + i * 0.37) % 1
+      const X = x + s * sin(7 * i + t), Y = y - f * s * 2
+      fx.halo(X, Y, s * (1 - 0.63 * f), color)
+      if (id === 'venom') {
+        fx.circle(X, Y, s * 0.14, metal)
+        fx.circle(X - 1, Y - 1, s * 0.08, color)
+      }
+    }
+  } else if (id === 'time') {
+    orbit(fx, u, v, s, 12, 0, color)
+    fx.line([[u, v - s * 0.69], [u, v], [u + s * 0.6 * cos(t), v + s * 0.6 * sin(t)]], 2, '#fff9be')
+  } else if (id === 'roots') {
+    for (const sign of [-1, 1]) {
+      const path = Array.from({ length: 20 }, (_, i) => [u + sign * s * 0.68 * sin(i * 0.65), y - i * s * 0.09])
+      fx.line(path, 5, '#49341b')
+      fx.line(path, 2, color)
+    }
+  } else if (id === 'night') {
+    fx.circle(u, v, s * 0.74, color)
+    fx.circle(u - 3, v - 2, s * 0.69, '#180e42da')
+  }
+  fx.ring(target.x, target.z, 1.05, color, -t, true)
+}
+
+// All marks use simulation time and locked pad IDs, including on resume.
+export function rivalEffects(fx) {
+  const { view, ctx: c } = fx
+  const { game, px: s } = view
+  const { rival: r, duel: d } = game
+  const { id, color } = r
+  const t = reduced?.matches ? 0 : view.time
+  c.save()
+  const [gx, gy] = fx.point(view.gate.position, 1.2)
+  fx.halo(gx, gy, 2.7 * s, color)
+  for (let i = 0; i < 22; i++) {
+    const f = (t * 0.21 + i * 0.713) % 1
+    const x = gx + cos(7 * i + t) * (1 + f) * s
+    const y = gy + s * (id === 'ice' ? 3 * f - 2 : 1 - f * 3)
+    fx.circle(x, y, s * 0.08 * sin(f * PI), i % 2 ? color : '#fffada')
+  }
+  if (!d) return c.restore()
+  const [x, y] = fx.body(d.enemy)
+  const f = 1 - d.warning / windup
+  const pulse = d.active / r.duration
+  const radius = Math.max(s * 1.25, 16)
+  const shade = c.createRadialGradient(innerWidth / 2, innerHeight / 2, 0, innerWidth / 2, innerHeight / 2, Math.hypot(innerWidth, innerHeight) / 2)
+  shade.addColorStop(0.5, color + '00')
+  shade.addColorStop(1, color + (d.warning ? '58' : '28'))
+  c.fillStyle = shade
+  c.fillRect(0, 0, innerWidth, innerHeight)
+  fx.ring(d.enemy.x, d.enemy.z, 1.23, color, t)
+  orbit(fx, ...fx.point(d.enemy), radius, 6, t, color, true)
+  if (d.warning || d.active) {
+    for (const tower of game.towers) if (d.targets.includes(tower.id)) markedTower(fx, tower, d, r, s, t)
+    if (id === 'venom' || id === 'roots') {
+      const size = id === 'venom' ? 3 : d.warning ? 1 : (1 - pulse) * 9
+      fx.ring(d.x, d.z, size, color, t, true)
+    }
+    if (d.warning) {
+      if (d.targets.length > 0 && d.targets.length <= 3) {
+        for (const tower of game.towers) if (d.targets.includes(tower.id)) tether(fx, [x, y], fx.point(tower, 1.3), color, t, false)
+      }
+      orbit(fx, x, y, radius * (2 - f), 12, t * 1.5, color, true)
+      fx.halo(x, y, radius * f * 1.7, color)
+    } else {
+      const elapsed = (r.duration - d.active) / 60
+      if (elapsed < 0.65) {
+        const a = elapsed / 0.65
+        c.globalAlpha = 1 - a
+        fx.ring(d.enemy.x, d.enemy.z, 1 + 4 * a, color, t, true)
+        orbit(fx, x, y, radius * (1 + 2.6 * a), 14, a, color, true)
+        c.globalAlpha = 1
+      }
+      if (id === 'blink') tether(fx, fx.point(d, 1), [x, y], color, t, true)
+      if (id === 'bloom' || id === 'drain' || id === 'pack') {
+        for (const e of game.enemies) if (e !== d.enemy && Math.hypot(e.x - d.enemy.x, e.z - d.enemy.z) <= 5) {
+          const pos = fx.body(e)
+          fx.halo(...pos, s, color)
+          if (id === 'drain') tether(fx, pos, [x, y], color, t, false)
+          if (id === 'bloom') {
+            fx.line([[pos[0] - 5, pos[1]], [pos[0] + 5, pos[1]]], 3, '#fff9e4')
+            fx.line([[pos[0], pos[1] - 5], [pos[0], pos[1] + 5]], 3, '#fff9e4')
+          }
+          if (id === 'pack') fx.ring(e.x, e.z, 0.6, color)
+        }
+      }
+      if (id === 'gravity') {
+        for (const shot of game.shots) if (shot.tower)
+          tether(fx, fx.point(shot.tower, 1.5), fx.body(shot.target), color, t * 0.15, false)
+      }
+      if (id === 'rush') {
+        for (let i = 1; i < 12; i++) {
+          const [a, b] = game.road.at(Math.max(0, d.enemy.d - i * 0.16))
+          fx.halo(...view.screen(a, b, 0.3), s * (1 - i / 13), i % 2 ? '#ffbc21' : color)
+        }
+      }
+      if (['aegis', 'purge', 'void', 'gravity', 'shell', 'silence'].includes(id)) {
+        const n = id === 'shell' ? 6 : 32
+        const path = Array.from({ length: n + 1 }, (_, i) => [x + radius * cos(i * tau / n), y + radius * sin(i * tau / n)])
+        fx.line(path, 3, color)
+        c.fillStyle = id === 'void' ? '#3d114787' : color + '33'
+        c.fill()
+        orbit(fx, x, y, radius, 8, -t, color, true)
+        if (id === 'silence') fx.line([[x - s, y - s], [x + s, y + s]], 3, color)
+      }
+      if (id === 'thief') for (let i = 0; i < 12; i++) {
+        const a = i * 2.4
+        fx.circle(x + cos(a) * s * 3 * pulse, y + sin(a) * s * 3 * pulse, 4, '#ffd947')
+      }
+    }
+  }
+  c.restore()
+}

@@ -27,6 +27,7 @@ export function mergeRecords(a, b) {
   for (let i = 0; i < count; i++) {
     if (!a?.[i] && !b?.[i]) continue
     const r = (records[i] = {})
+    if ((i + 1) % 5 === 0 && [a, b].some(s => s?.[i]?.sigil === 1)) r.sigil = 1
     for (const field of [
       'wins',
       'defeats',
@@ -54,7 +55,9 @@ export function recordResult(records, stars, g) {
   const win = g.phase === 'won',
     frames = g.frames
   const best = win && frames > 0 && (!old.best || frames < old.best)
+  g.newSigil = !!(win && g.trophy && !old.sigil)
   records[i] = {
+    ...(old.sigil || g.newSigil ? { sigil: 1 } : {}),
     wins: (old.wins || 0) + Number(win),
     defeats: (old.defeats || 0) + Number(!win),
     kills: (old.kills || 0) + g.kills,

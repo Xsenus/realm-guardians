@@ -74,3 +74,50 @@ export function playlist(random = Math.random) {
     return last
   }
 }
+
+// Two connected movements for each stronghold. Each has a two-bar subject,
+// its own tonic, pulse and bass line. The second movement answers in inversion.
+const scores = [
+  [tr('Звон инея','Frost chimes'), 64, 3, 84, 1, '8050903506070300', '1625', '03213012'],
+  [tr('Молот в ущелье','Ravine hammer'), 55, 1, 108, 2, '1104102011506100', '1265', '00210231'],
+  [tr('Обратный ход','Turning back'), 59, 4, 94, 1, '3021503140326042', '1534', '02130213'],
+  [tr('Чёрный плющ','Black ivy'), 57, 1, 80, 3, '0203506050210200', '1321', '02013012'],
+  [tr('Купол света','Canopy of light'), 62, 0, 98, 0, '1050650380908500', '1465', '01203213'],
+  [tr('Искры в седле','Sparks in flight'), 60, 2, 126, 2, '1501354103516530', '1745', '01020132'],
+  [tr('Перекаты грома','Thunder rolls'), 58, 4, 113, 2, '1010702150058705', '1673', '03120321'],
+  [tr('Ложный берег','Phantom shore'), 61, 3, 76, 0, '5080070930050420', '1524', '02320121'],
+  [tr('Дикий сад','Wild garden'), 65, 2, 96, 1, '6035604085032030', '4175', '12321021'],
+  [tr('На краю ночи','Night’s edge'), 55, 4, 72, 3, '3002010050760302', '1654', '03020120'],
+  [tr('Литой гранит','Cast granite'), 56, 1, 104, 2, '1001501250302001', '1215', '00230021'],
+  [tr('Без эха','Echoless'), 63, 4, 83, 0, '0700030580020100', '3145', '30120123'],
+  [tr('Северный поток','North current'), 64, 0, 116, 1, '1053687050765302', '1356', '12320321'],
+  [tr('Между мирами','Between worlds'), 59, 3, 109, 0, '4018026060130805', '2415', '01230132'],
+  [tr('Зов караула','Guard call'), 57, 2, 122, 3, '5058013058503065', '1471', '02021023'],
+  [tr('Багряный двор','Scarlet court'), 60, 1, 90, 3, '5020760530201200', '5261', '02102310'],
+  [tr('Тень спутника','Moon shadow'), 61, 4, 87, 0, '9030807050306540', '6315', '02310213'],
+  [tr('Счёт монет','Counting coins'), 62, 1, 119, 1, '3023010256053201', '1512', '13020321'],
+  [tr('Под корнями','Below the roots'), 55, 2, 93, 3, '1003040106705034', '4716', '01032012'],
+  [tr('Последнее светило','The last star'), 58, 1, 104, 3, '8015070125032010', '1621', '03012031'],
+]
+export const duelTracks = scores.map(([title, key, mode, tempo, timbre, subject, roots, arp]) =>
+  [0, 1].map(movement => {
+    const pitch = d => key + scales[mode][(d + 70) % 7] + 12 * Math.floor(d / 7)
+    const notesByBar = Array.from({ length: 16 }, (_, bar) => {
+      const phrase = Math.floor(bar / 4)
+      let base = Number(roots[(bar + (phrase === 2 ? 2 : 0)) % 4]) - 1
+      if (base > 3) base -= 7
+      if (bar === 14) base = -3
+      if (bar === 15) base = 0
+      const chord = [0, 2, 4, 7].map(n => pitch(base + n) - 12)
+      const melody = Array.from({ length: 8 }, (_, k) => {
+        if (bar === 15) return k === 0 ? pitch(7) : 0
+        const n = Number(subject[(bar % 2) * 8 + (phrase === 2 ? 7 - k : k)])
+        if (!n) return 0
+        const degree = movement ? 9 - n : n - 1
+        return pitch(degree + (bar % 4 >= 2 ? base : 0) + [0, 2, -2, 0][phrase])
+      })
+      return { chord, melody }
+    })
+    return { name: title + (movement ? ' · II' : ' · I'), notesByBar, bpm: tempo + movement * 8,
+      voice: (timbre + movement) % 4, accent: 3 + tempo % 3, arpeggio: movement ? [...arp].reverse().join('') : arp }
+  }))

@@ -161,7 +161,7 @@ export function setSound(value) {
   }
 }
 
-export function sound(key) {
+export function sound(key, rival) {
   if (!enabled || globalThis.document?.hidden) return
   if (!ctx) {
     try {
@@ -186,6 +186,26 @@ export function sound(key) {
   last.set(key, now)
   const t = now + 0.005
   switch (key) {
+    case 'rivalWarn': {
+      const pitch = hz(scoresRoot(rival) + 12)
+      for (const delay of [0, 0.21, 0.42]) bell(t + delay, pitch * (1 + delay), 0.07, 0.65)
+      rush(t, 290, 1700, 0.73, 0.085)
+      break
+    }
+    case 'rivalStrike': {
+      const pitch = hz(scoresRoot(rival))
+      const timbre = rival.index % 4
+      tone(t, pitch, 0.78, 0.17, pitch / 4, 'triangle')
+      rush(t, [8200, 680, 2600, 1150][timbre], 180, 0.91, 0.17)
+      if (!timbre) flourish(t, [4, 3, 2, 1].map(n => n * pitch), 0.069, 0.065)
+      else if (timbre === 1) rush(t + 0.19, 990, 58, 0.58, 0.21)
+      else for (let i = 0; i < 5; i++) tone(t + i * 0.092, pitch * 2, 0.28, 0.08, pitch / (i + 1))
+      break
+    }
+    case 'ward':
+      rush(t, 710, 5300, 0.29, 0.14)
+      flourish(t, [440, 660, 880, 1320], 0.06, 0.083)
+      break
     case 'rift':
       rush(t, 230, 2700, .92, .124, .26)
       tone(t, 166, .79, .046, 520, 'sine', .19)
@@ -427,11 +447,14 @@ export function setMix(channel, level) {
       0.02,
     )
 }
-import { playlist } from './music.js'
+import { playlist, duelTracks } from './music.js'
+const scoresRoot = rival => duelTracks[rival.index][0].notesByBar[0].chord[0]
 const pickTrack = playlist()
 let track
 export function soundtrack(game, skip = false) {
-  const selected = pickTrack(game.level?.chapter ?? 0, skip)
+  const pair = game.rival && duelTracks[game.rival.index]
+  const movement = pair && track === pair[1] ? 1 : 0
+  const selected = pair ? pair[skip ? 1 - movement : movement] : pickTrack(game.level?.chapter ?? 0, skip)
   if (track !== selected) {
     track = selected
     beat = 0

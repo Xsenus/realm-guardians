@@ -205,3 +205,54 @@ export function lesson(game, { pad, chosen, focus, page }) {
       : tr('Нажмите на башню и улучшите её за монеты.', 'Tap a tower and spend coins to upgrade it.'),
   }
 }
+
+// Let a real attack land first. The second wind-up waits for the student,
+// then the same aim check as the six-step lesson teaches the counterattack.
+export function newRivalPractice(emit = () => {}, rival) {
+  const game = newPractice()
+  game.rival = rival
+  // The Star Eater needs a tier III tower in range from the first cast.
+  // Allow enough health to survive that tower until the guided interruption.
+  game.drill = { health: rival.id === 'void' ? 900 : 420 }
+  game.level = { ...game.level, name: rival.name }
+  game.build(0, 'archer', true)
+  game.build(3, 'cannon', true)
+  game.build(4, 'archer', true)
+  const archer = rival.id === 'void' ? game.towers[2] : game.towers.at(-1)
+  game.gold = 500
+  game.upgrade(archer)
+  game.upgrade(archer)
+  game.emit = emit
+  return game
+}
+export function rivalLesson(game, { chosen }) {
+  if (game.phase === 'won' || game.phase === 'lost') return null
+  const d = game.duel, r = game.rival
+  if (!game.wave) return {
+    step: 1, target: '#launch',
+    text: r.name + ' · ' + r.effect + tr(' Начните волну.', ' Start the wave.'),
+  }
+  if (!d || game.casts) return {
+    step: 4, running: true,
+    text: tr('Башни закончат бой. В кампании срывайте каждую атаку.', 'Let the towers finish. In the campaign, block every attack.'),
+  }
+  if (d.blocked) {
+    if (chosen !== 'meteor') return {
+      step: 4, target: '#spell',
+      text: tr('Атака сорвана! Вы получили 25 монет. Выберите метеорит.', 'Attack blocked! You earned 25 gold. Select Meteor.'),
+    }
+    return {
+      step: 4, aim: game.road.at(d.enemy.d + d.enemy.speed * 0.44),
+      text: tr('Ударьте в кольцо перед владыкой.', 'Strike the ring just ahead of the lord.'),
+    }
+  }
+  if (d.casts >= 2 && d.warning) return {
+    step: 3, target: '#ward',
+    text: tr('Время остановлено. Нажмите «Оберег» или E, пока идёт отсчёт.', 'Time is paused. Tap Ward or press E during the countdown.'),
+  }
+  return {
+    step: 2, running: true,
+    text: d.casts && !d.warning ? r.tip :
+      tr('Посмотрите первую атаку. Оберег опробуем на следующей.', 'Watch the first attack. We’ll use the ward on the next one.'),
+  }
+}

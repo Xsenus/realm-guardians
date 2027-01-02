@@ -1,0 +1,193 @@
+import { tr } from './locale.js'
+
+// In campaign order. The accent and metal colours are shared by the model,
+// battlefield, attack and seal. Durations are simulation frames at 60 Hz.
+const roster = [
+  ['ice', '#74edff', '#305cb0', 180, tr('Инея', 'Rime'), tr('Ледяной плен', 'Deep freeze'),
+    tr('Замораживает ближайшую башню на 3 с.', 'Freezes the nearest tower for 3s.'),
+    tr('Прикройте первую башню второй на том же повороте.', 'Cover the first tower with a second one on the same bend.')],
+  ['ruin', '#ffad51', '#9c3924', 120, tr('Громолом', 'Rampart Breaker'), tr('Обвал', 'Demolition'),
+    tr('Разбивает самую дорогую башню. За 2 с она отстроится сама.', 'Smashes your costliest tower. It rebuilds itself in 2s.'),
+    tr('Распределите улучшения. Обломки сохраняют все уровни.', 'Spread upgrades around. The ruins keep all upgrades.')],
+  ['time', '#d2a3ff', '#6441b3', 240, tr('Орион', 'Orion'), tr('Пески времени', 'Sands of time'),
+    tr('На 4 с вдвое замедляет перезарядку башен и метеора.', 'Halves tower and meteor recharge for 4s.'),
+    tr('Запустите метеор до удара и замедлите отряд льдом.', 'Cast early and slow the column with frost.')],
+  ['venom', '#c4ff55', '#37842e', 300, tr('Морница', 'Blight'), tr('Ядовитая мгла', 'Toxic fog'),
+    tr('На 5 с отравляет башни вокруг цели. Они теряют дальность и скорость.', 'Poisons towers around the target for 5s, reducing range and fire rate.'),
+    tr('Оставляйте больше трёх клеток между огневыми точками.', 'Leave more than three spaces between towers.')],
+  ['aegis', '#ffe77b', '#a16e2a', 300, tr('Аурей', 'Aureus'), tr('Золотой щит', 'Gilded shield'),
+    tr('На 5 с создаёт щит на 8% здоровья.', 'Gains an 8% health shield for 5s.'),
+    tr('Прямое попадание метеора пробивает щит.', 'Hit the shield with a meteor to break it.')],
+  ['rush', '#ff7459', '#b12930', 180, tr('Огнегрив', 'Embermane'), tr('Рывок', 'Charge'),
+    tr('На 3 с ускоряется вдвое.', 'Doubles speed for 3s.'),
+    tr('Ставьте ледяные башни дальше по дороге.', 'Set frost towers further down the road.')],
+  ['storm', '#8daaff', '#373ba5', 180, tr('Грозовей', 'Thunderwing'), tr('Цепная молния', 'Chain lightning'),
+    tr('По очереди глушит три ближайшие башни на секунду каждую.', 'Stuns the three closest towers in turn for 1s each.'),
+    tr('Дальнобойные башни на второй линии стреляют без помех.', 'Cover the front with long-range towers from the rear.')],
+  ['mist', '#98ffe3', '#276581', 300, tr('Мглистый', 'The Veiled'), tr('Мираж', 'Mirage'),
+    tr('На 5 с сокращает дальность башен с радиусом от 4 на треть.', 'Cuts range by a third for 5s on towers with range 4 or more.'),
+    tr('Поставьте башни ближнего боя у дороги.', 'Build short-range towers beside the road.')],
+  ['bloom', '#ff9bac', '#b3366c', 72, tr('Шиповница', 'Briarheart'), tr('Цветение', 'Bloom'),
+    tr('Исцеляет свиту в радиусе 5 на 25% здоровья.', 'Heals escorts within 5 spaces for 25% health.'),
+    tr('Добивайте раненых залпом до цветения.', 'Finish wounded enemies with a volley before the bloom.')],
+  ['gravity', '#9bbaff', '#4b2587', 150, tr('Нокс', 'Nox'), tr('Сингулярность', 'Singularity'),
+    tr('На 2,5 с останавливает обычные снаряды в полёте.', 'Suspends ordinary projectiles in mid-air for 2.5s.'),
+    tr('Молнии, лучи и метеор проходят сквозь поле.', 'Lightning, beams and meteors pierce the field.')],
+  ['shell', '#ffc588', '#ac5228', 240, tr('Кремень', 'Flint'), tr('Каменная кожа', 'Stone hide'),
+    tr('На 4 с вдвое ослабляет удары слабее 80.', 'Halves hits under 80 damage for 4s.'),
+    tr('Используйте мощные одиночные удары пушек.', 'Use high-damage cannon strikes.')],
+  ['silence', '#ff82f6', '#88368f', 240, tr('Безмолвная', 'Hush'), tr('Печать тишины', 'Mute'),
+    tr('Запрещает призывать метеор на 4 с.', 'Seals the meteor for 4s.'),
+    tr('Запустите метеор, пока заполняется шкала атаки.', 'Launch the meteor while the attack bar fills.')],
+  ['purge', '#e3feff', '#397798', 240, tr('Белый вихрь', 'White Gale'), tr('Очищение', 'Cleanse'),
+    tr('Сбрасывает яд, метки и лёд. На 4 с защищён от замедления.', 'Clears poison, marks and frost. Resists slows for 4s.'),
+    tr('Наложите новую метку сразу после очищения.', 'Mark the boss again just after the cleanse.')],
+  ['blink', '#e285ff', '#632f94', 60, tr('Скиталец', 'Riftwalker'), tr('Разлом', 'Rift'),
+    tr('Перемещается на 2,5 клетки вперёд.', 'Blinks 2.5 spaces down the road.'),
+    tr('Цельтесь за разлом или дождитесь появления.', 'Aim beyond the rift or wait for the landing.')],
+  ['pack', '#ffe471', '#a76614', 240, tr('Рог Зари', 'Dawnhorn'), tr('Боевой клич', 'Rally'),
+    tr('На 4 с ускоряет свиту в радиусе 5 на 40%.', 'Speeds up escorts within 5 spaces by 40% for 4s.'),
+    tr('Замедлите передний край колонны массовым льдом.', 'Use area frost on the front of the column.')],
+  ['drain', '#ff627d', '#881938', 90, tr('Алый князь', 'Crimson Prince'), tr('Жатва', 'Harvest'),
+    tr('Похищает у свиты до 6% своего здоровья.', 'Drains escorts to regain up to 6% health.'),
+    tr('Уничтожьте свиту до жатвы.', 'Destroy the escorts before the harvest.')],
+  ['night', '#a499ff', '#443478', 180, tr('Сумеречник', 'Nightfall'), tr('Затмение', 'Eclipse'),
+    tr('Гасит башни через одну на 3 с. Стороны чередуются.', 'Shuts down every other pad for 3s, alternating sides.'),
+    tr('Стройте на соседних площадках. Следите за метками.', 'Build on consecutive pads. Watch the marks.')],
+  ['thief', '#ffd73c', '#975624', 90, tr('Скупец', 'The Hoarder'), tr('Дань', 'Tribute'),
+    tr('Забирает до 40 монет за удар. Возвращает всё при гибели.', 'Steals up to 40 gold per strike. Drops the hoard on defeat.'),
+    tr('Потратьте золото на улучшения до удара.', 'Spend gold on upgrades before the strike.')],
+  ['roots', '#75ff93', '#31724c', 270, tr('Корнедуб', 'Elder Oak'), tr('Живые корни', 'Root wave'),
+    tr('Пускает кольцо корней, оплетающее башни на пути.', 'Sends out a ring of roots that binds towers in its path.'),
+    tr('Разместите башни на разном расстоянии от цели.', 'Place towers at different distances from the target.')],
+  ['void', '#ff79c2', '#612557', 300, tr('Пожиратель звёзд', 'Star Eater'), tr('Чёрное солнце', 'Dark sun'),
+    tr('На 5 с поглощает 10% урона за каждую башню III рядом, до 60%.', 'Absorbs 10% damage per nearby tier III tower for 5s, up to 60%.'),
+    tr('Разнесите башни III и пробивайте тьму метеором.', 'Space out tier III towers and pierce the darkness with meteors.')],
+]
+export const rivals = roster.map(([id, color, metal, duration, name, skill, effect, tip], index) =>
+  ({ id, color, metal, duration, name, skill, effect, tip, index, map: (index + 1) * 5 }))
+export const rivalAt = index => (index + 1) % 5 === 0 ? rivals[(index + 1) / 5 - 1] : null
+export const windup = 180
+export const firstCast = 24
+export const castInterval = 570
+export const bounty = 75
+export function encounter(enemy) {
+  enemy.gold += bounty
+  return { enemy, age: 0, next: firstCast, warning: 0, active: 0, targets: [], casts: 0,
+    blocked: 0, shield: 0, stash: 0, x: enemy.x, z: enemy.z }
+}
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
+const escort = (d, e) => e !== d.enemy && e.hp > 0 && distance(e, d.enemy) <= 5
+function aim(game, d) {
+  const towers = [...game.towers].sort((a, b) => distance(a, d.enemy) - distance(b, d.enemy))
+  const id = game.rival.id
+  if (id === 'ruin') towers.sort((a, b) => b.spent - a.spent)
+  const target = ['roots', 'venom'].includes(id) ? towers[0] ?? d.enemy : d.enemy
+  d.x = target.x
+  d.z = target.z
+  const area = {
+    venom: t => distance(t, d) <= 3,
+    night: t => t.id % 2 === d.casts % 2,
+    mist: t => t.range >= 4,
+    time: () => true,
+    void: t => t.lvl === 3 && distance(t, d.enemy) <= 5,
+    roots: t => distance(t, d) <= 9,
+  }[id]
+  d.targets = (area ? towers.filter(area) : towers.slice(0, id === 'storm' ? 3 : ['ruin', 'ice'].includes(id) ? 1 : 0)).map(t => t.id)
+}
+function strike(game, d) {
+  const boss = d.enemy
+  d.active = game.rival.duration
+  const id = game.rival.id
+  if (id === 'aegis') d.shield = Math.ceil(boss.max * 0.08)
+  if (id === 'purge') boss.poison = boss.slow = boss.deep = boss.mark = 0
+  if (id === 'blink') {
+    d.x = boss.x
+    d.z = boss.z
+    boss.d += Math.max(0, Math.min(2.5, game.road.len - 3 - boss.d))
+    ;[boss.x, boss.z] = game.road.at(boss.d)
+  }
+  let taken = 0
+  if (id === 'thief') {
+    taken = Math.min(40, game.gold)
+    d.stash += taken
+    game.gold -= taken
+  }
+  if (id === 'bloom' || id === 'drain') {
+    let want = Math.min(boss.max - boss.hp, boss.max * 0.06)
+    for (const e of game.enemies) {
+      if (!escort(d, e)) continue
+      if (id === 'bloom') e.hp = Math.min(e.max, e.hp + e.max * 0.25)
+      else {
+        const take = Math.min(want, e.hp * 0.4)
+        e.hp -= take
+        boss.hp = Math.min(boss.max, boss.hp + take)
+        want -= take
+      }
+    }
+  }
+  game.emit('rivalStrike', { ...d, taken })
+}
+export function tickDuel(game) {
+  const d = game.duel
+  d.age++
+  if (d.active && !--d.active) d.shield = 0
+  if (d.warning) {
+    if (!--d.warning) strike(game, d)
+  } else if (d.age >= d.next) {
+    aim(game, d)
+    d.warning = windup
+    d.casts++
+    d.next = d.age + (game.drill ? 492 : castInterval)
+    game.emit('rivalWarn', d)
+  }
+}
+export function ward(game) {
+  const d = game.duel
+  if (!d?.warning || game.phase !== 'wave') return false
+  d.warning = 0
+  d.blocked++
+  game.gold += 25
+  game.emit('ward', d)
+  return true
+}
+export function towerRate(game, t) {
+  const d = game.duel
+  if (!d?.active) return 1
+  const i = d.targets.indexOf(t.id)
+  if (i < 0) return 1
+  const elapsed = game.rival.duration - d.active
+  switch (game.rival.id) {
+    case 'time': return 0.5
+    case 'venom': return 0.6
+    case 'storm': return Math.floor(elapsed / 60) === i ? 0 : 1
+    case 'roots': return Math.abs(distance(t, d) - elapsed / 30) < 1.3 ? 0 : 1
+    case 'ice': case 'ruin': case 'night': return 0
+    default: return 1
+  }
+}
+export function sight(game, t) {
+  if (!game.duel?.active || !game.duel.targets.includes(t.id)) return 1
+  return game.rival.id === 'mist' ? 2 / 3 : game.rival.id === 'venom' ? 0.72 : 1
+}
+export function pace(game, e) {
+  const d = game.duel
+  if (!d?.active) return 1
+  if (game.rival.id === 'rush' && d.enemy === e) return 2
+  if (game.rival.id === 'pack' && escort(d, e)) return 1.4
+  return 1
+}
+export function resist(game, damage, spell) {
+  const d = game.duel
+  if (!d.active) return damage
+  if (d.shield) {
+    if (spell) d.shield = 0
+    const absorb = Math.min(d.shield, damage)
+    d.shield -= absorb
+    if (!d.shield) d.active = 0
+    return damage - absorb
+  }
+  if (!spell && game.rival.id === 'shell' && damage < 80) return damage / 2
+  if (!spell && game.rival.id === 'void') return damage * (1 - 0.1 * Math.min(6, d.targets.length))
+  return damage
+}

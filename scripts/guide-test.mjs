@@ -27,6 +27,7 @@ for (const sale of [false, true]) {
       g.start()
       let cast = 0
       for (let frame = 0; g.phase === 'wave' && frame < 12000; frame++) {
+        if (w.wards?.includes(frame / 60)) assert.ok(g.ward(), tag + ' ward')
         const target = w.casts[cast]
         if (target && frame === Math.round(target[0] * 60)) {
           assert.ok(g.spell(target[1], target[2]), tag + ' spell')

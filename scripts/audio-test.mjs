@@ -58,6 +58,19 @@ try {
         a.scoreFrame(g, '')
       }
     })
+    const lords = await samples('lords', 61, 70, 80, a => {
+      a.sound('click')
+      for (let index = 0; index < 20; index++) {
+        const rival = { index }
+        for (let i = 0; i < 90; i++) {
+          oscillators = 0
+          now = index * 3 + i / 30
+          a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
+          if (i === 30) a.sound('rivalWarn', rival)
+          if (i === 60) a.sound(index % 2 ? 'ward' : 'rivalStrike', rival)
+        }
+      }
+    })
     const shots = await samples('shots', types.length * 2 + 2, 0, 80, (a) => {
       types.forEach((type, i) => {
         oscillators = 0
@@ -94,6 +107,9 @@ try {
       a.sound('bossLanding')
       a.sound('bossFall')
       a.sound('bossShatter')
+      a.sound('rivalWarn', { index: 0 })
+      a.sound('rivalStrike', { index: 0 })
+      a.sound('ward')
       a.sound('rift')
       a.sound('arrival')
       a.sound('firework')
@@ -140,6 +156,7 @@ try {
     for (let i = 0; i < packed.length; i += 8192)
       bytes += String.fromCharCode(...packed.subarray(i, i + 8192))
     return {
+      lords: Array.from({ length: 60 }, (_, i) => section(lords, i, 1)),
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
       boss: [section(boss, 0, .8), section(boss, 1.46, .65), section(fall, 0, .75), section(fall, 1.28, .65)],
@@ -157,7 +174,7 @@ try {
   assert.ok(before > .002 && after > .002)
   assert.equal(during,0,'a hidden game must have silent output')
   assert.equal(result.shotPeaks.length, types.length)
-  for (const v of [...result.shotPeaks, ...result.score, ...result.intro, ...result.boss, ...result.collapse, ...result.fireworks])
+  for (const v of [...result.lords, ...result.shotPeaks, ...result.score, ...result.intro, ...result.boss, ...result.collapse, ...result.fireworks])
     assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
   mkdirSync(output, { recursive: true })
@@ -188,7 +205,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 20 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

@@ -81,6 +81,7 @@ export function fortify(g, style = 0) {
   }
 }
 export function cast(g) {
+  if (g.duel?.warning > 0 && g.duel.warning <= 120) g.ward()
   if (g.cooldown || !g.enemies.length) return
   let best = null,
     weight = -1
