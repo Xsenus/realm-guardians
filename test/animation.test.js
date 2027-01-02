@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import { types, units } from '../src/game.js'
 import { tower } from '../src/towers.js'
-import { enemy } from '../src/enemies.js'
+import { enemy, portraitCamera } from '../src/enemies.js'
 import { allRivals as rivals } from '../src/rivals.js'
 import { castle, portal } from '../src/landmarks.js'
 import { react, pose } from '../src/strike.js'
@@ -187,6 +187,29 @@ test('tower instances preserve individual aim and recoil and release only the ba
     batch.clear()
     assert.equal(freed, count)
   }
+})
+
+test('every portrait fits the square including horns, wings and weapons', () => {
+  const inspectPortrait = (type, rival) => {
+    const model = enemy(type, rival)
+    const camera = portraitCamera(model)
+    const bounds = new T.Box3()
+    const vertex = new T.Vector3()
+    for (const part of model.children) {
+      const positions = part.geometry.attributes.position
+      for (let i = 0; i < positions.count; i++)
+        bounds.expandByPoint(vertex.fromBufferAttribute(positions,i).applyMatrix4(part.matrixWorld).project(camera))
+    }
+    const { min, max } = bounds
+    const label = rival?.id ?? type
+    assert.ok(min.z > -1 && max.z < 1, label)
+    assert.ok(Math.max(-min.x, -min.y, max.x, max.y) < .96, label)
+    assert.ok(Math.max(max.x - min.x, max.y - min.y) > 1.8, label)
+    assert.ok(Math.abs(min.x + max.x) < 1e-5 && Math.abs(min.y + max.y) < 1e-5, label)
+    model.userData.material.dispose()
+  }
+  for (const type of Object.keys(units)) inspectPortrait(type)
+  for (const r of rivals) inspectPortrait('boss', r)
 })
 
 test('unique portraits release their meshes and the active lord stays out of the crowd', () => {

@@ -6,7 +6,7 @@ import { createIntro } from './intro.js'
 import { createBossIntro, emergeBoss } from './boss.js'
 import { createBossFall } from './boss-fall.js'
 import { tower } from './towers'
-import { enemy } from './enemies'
+import { enemy, portraitCamera } from './enemies'
 import { stats } from './game'
 import { finaleFrames } from './legends.js'
 import { sight, towerRate, windup } from './rivals.js'
@@ -158,16 +158,10 @@ export class View {
     if (this.portraits.has(key)) return this.portraits.get(key)
     const m = enemy(type, rival),
       scene = new T.Scene()
-    const h = m.userData.height,
-      r = h * (rival?.tier === 3 ? .84 : rival ? .57 : .69)
-    m.rotation.y = -0.39
     scene.add(m)
     lights(scene, false)
-    const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
-    cam.position.set(0, 4, 9)
-    cam.lookAt(0, h * 0.52, 0)
     try {
-      const url = this.thumbnail(scene, cam, 152)
+      const url = this.thumbnail(scene, portraitCamera(m), 152)
       // One full page of seals plus the regular troop portraits.
       if (this.portraits.size >= 24) this.portraits.delete(this.portraits.keys().next().value)
       this.portraits.set(key,url)

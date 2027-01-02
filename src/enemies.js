@@ -272,6 +272,36 @@ function sculpt(type, rival, compact = false) {
 // the full sculpture. Geometry belongs exclusively to the crowd layer.
 export const troopGeometry = type => sculpt(type, null, true).geometry
 
+// Fit the actual silhouette once per portrait. Height alone misses weapons
+// and wings, and a world-space box leaves too much room around slender rigs.
+export function portraitCamera(model) {
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, .1, 50)
+  camera.position.set(0, 4, 9)
+  camera.lookAt(0, model.userData.height * .52, 0)
+  camera.updateMatrixWorld()
+  model.rotation.y = -.39
+  model.updateMatrixWorld(true)
+  const bounds = new THREE.Box3()
+  const view = new THREE.Matrix4()
+  const point = new THREE.Vector3()
+  model.traverse(part => {
+    if (!part.isMesh) return
+    view.multiplyMatrices(camera.matrixWorldInverse, part.matrixWorld)
+    const positions = part.geometry.attributes.position
+    for (let i = 0; i < positions.count; i++)
+      bounds.expandByPoint(point.fromBufferAttribute(positions, i).applyMatrix4(view))
+  })
+  const { x, y } = bounds.getCenter(point)
+  const size = bounds.getSize(point)
+  const radius = Math.max(size.x, size.y) * .53
+  camera.left = x - radius
+  camera.right = x + radius
+  camera.top = y + radius
+  camera.bottom = y - radius
+  camera.updateProjectionMatrix()
+  return camera
+}
+
 export function enemy(type, rival) {
   // A portrait leaves behind just its thumbnail. Keeping every unique
   // lord in the shared troop cache would retain all of their meshes.
