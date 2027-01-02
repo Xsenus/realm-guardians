@@ -7,7 +7,7 @@ import { newRivalPractice, rivalLesson } from '../src/tutorial.js'
 import { recordResult, mergeRecords, lordRecord, tierUnlocked } from '../src/progress.js'
 import { restore, snapshot } from '../src/save.js'
 
-const families = ranks.slice(4)
+const families = ranks.slice(4,8)
 const tick = (g,n = 1) => {
   for (let i=0;i<n;i++) g.update(1/60)
 }
@@ -135,7 +135,7 @@ test('counterplay changes damage, pulses and healing without affecting meteors',
   damage(flux.g,flux.escort,0)
 })
 
-test('all eight records and seven crowns survive a merge, incomplete chains stay locked',()=>{
+test('all sixteen records and fifteen crowns survive a merge, incomplete chains stay locked',()=>{
   const records = {}
   for(const list of ranks) {
     const r=list.find(r=>r.map===100)
@@ -156,5 +156,5 @@ test('all eight records and seven crowns survive a merge, incomplete chains stay
   const partial={sigil:1,phoenixWins:1,mageWins:100,mageCrown:1}
   assert.ok(!tierUnlocked(partial,7))
   assert.equal(mergeRecords(copy,{99:partial})[99].mageWins,1)
-  assert.ok(!tierUnlocked(copy[99],8))
+  assert.ok(!tierUnlocked(copy[99],16))
 })

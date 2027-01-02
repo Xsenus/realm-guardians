@@ -1,3 +1,4 @@
+import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
 import { stoneLords, skyLords } from './ancients.js'
 import { legends } from './legends.js'
@@ -197,6 +198,18 @@ const refrains = [
   ['12560876','20136785','34607863','51036875','23705897','13647860','41205786','35870964'],
   ['80501302','50702406','60302804','70405806','83020605','70501350','80351604','90504102'],
 ]
+// A clan's call and the rhythm of its reply are shared. Its home
+// region supplies the harmony and the manoeuvre changes the second bar.
+const clanCalls = ['71050230','12430507','50807063','41004165','81034200','30307458','20640531','15701830']
+const replies = ['34261007','50361502','75301420','12530208','30140265','50742061','80854107','70431052']
+function clanScore(r) {
+  const c = r.tier - 8, region = Math.floor((r.map-1)/10)
+  const call = clanCalls[c]
+  const lead = call.slice(region%4) + call.slice(0,region%4)
+  return [r.name, [55,57,65,48,54,60,58,50][c]+r.opening, (region+c)%5,
+    [118,101,92,81,124,130,94,105][c]+region+r.finale, (c+region)%4,
+    lead + replies[r.finale], changes[region], pulses[(c+r.finale)%8]]
+}
 function mythScore(r) {
   const f = r.tier - 4, region = Math.floor((r.map-1)/10)
   const motif = [calls,marches,flights,calls][f][region]
@@ -230,11 +243,11 @@ const compose = ([title, key, mode, tempo, timbre, subject, roots, arp]) =>
 export const duelTracks = []
 // Bound retained audio data on long gallery and practice sessions.
 const recent = new Map()
-for (const [index, seed] of [...scores,...mythFamilies.flat()].entries()) {
+for (const [index, seed] of [...scores,...mythFamilies.flat(),...clanRanks.flat()].entries()) {
   Object.defineProperty(duelTracks,index,{enumerable:true, get() {
     if (!recent.has(index)) {
       if (recent.size === 12) recent.delete(recent.keys().next().value)
-      recent.set(index, compose(Array.isArray(seed) ? seed : mythScore(seed)))
+      recent.set(index, compose(Array.isArray(seed) ? seed : seed.tier>=8 ? clanScore(seed) : mythScore(seed)))
     }
     return recent.get(index)
   }})

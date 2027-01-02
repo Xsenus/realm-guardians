@@ -7,7 +7,7 @@ import './profile.css'
 import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { tierUnlocked, lordRecord, lordRanking, frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
+import { tierUnlocked, victories, lordRecord, lordRanking, frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import './interface.css'
 import './polish.css'
@@ -2053,14 +2053,17 @@ boot().catch(error => {
 
 let galleryBack
 function sealCount(list = allRivals) {
-  return list.filter(r => lordRecord(records, r).wins).length
+  let count = 0
+  for (const r of list) if (victories(records,r)) count++
+  return count
 }
 function lordInfo(r) {
+  const opening = r.tier ? String((r.duration - finaleFrames)/60) : ''
   return `<div class="lordInfo" style="--ink:${r.color};--metal:${r.metal}">
     <img alt="" src="${view.portraitOf('boss', r)}">
     <div><small>${tr('Карта', 'Map')} ${r.map} · ${tr('Последняя волна', 'Final wave')}</small>
     <h3>${r.name}</h3>
-    ${r.tier ? '<b>' + r.first + (r.tier === 1 ? tr(' · 2 с', ' · 2s') : r.tier < 4 ? tr(' · 1,5 с', ' · 1.5s') : tr(' · 1 с',' · 1s')) + '</b> ' + r.start +
+    ${r.tier ? '<b>' + r.first + tr(' · '+opening.replace('.',',')+' с', ' · '+opening+'s') + '</b> ' + r.start +
       '<br><b>' + r.last + tr(' · 2,5 с', ' · 2.5s') + '</b> ' + r.end : '<b>' + r.skill + '</b> · ' + r.effect}</div>
     <div class="lordTip">${r.tip}</div>
     </div>`
@@ -2076,32 +2079,48 @@ function lordStats(r) {
   return (crown ? '♛ ' : '') + tr('Побед', 'Wins') + ' · ' + wins +
     '　' + tr('Рекорд', 'Best') + ' · ' + duelSeconds(best)
 }
-const bookTabs = ['sealTab','legendTab','titanTab','dragonTab','spiderTab','crabTab','phoenixTab','mageTab']
+const bookTabs = ['sealTab','legendTab','titanTab','dragonTab','spiderTab','crabTab','phoenixTab','mageTab',
+  'wolfTab','stagTab','owlTab','turtleTab','scorpionTab','mantisTab','rayTab','engineTab']
 const families = [tr('Печати','Seals'),tr('Легенды','Legends'),tr('Титаны','Titans'),tr('Драконы','Dragons'),
-  tr('Пауки','Spiders'),tr('Крабы','Crabs'),tr('Фениксы','Phoenixes'),tr('Маги','Mages')]
+  tr('Пауки','Spiders'),tr('Крабы','Crabs'),tr('Фениксы','Phoenixes'),tr('Маги','Mages'),
+  tr('Волки','Wolves'),tr('Олени','Stags'),tr('Совы','Owls'),tr('Черепахи','Turtles'),
+  tr('Скорпионы','Scorpions'),tr('Богомолы','Mantises'),tr('Скаты','Rays'),tr('Колоссы','Colossi')]
 const family = [tr('Владыка','Lord'),tr('Легенда','Legend'),tr('Титан','Titan'),tr('Дракон','Dragon'),
-  tr('Паук','Spider'),tr('Краб','Crab'),tr('Феникс','Phoenix'),tr('Маг','Mage')]
+  tr('Паук','Spider'),tr('Краб','Crab'),tr('Феникс','Phoenix'),tr('Маг','Mage'),
+  tr('Волк','Wolf'),tr('Олень','Stag'),tr('Сова','Owl'),tr('Черепаха','Turtle'),
+  tr('Скорпион','Scorpion'),tr('Богомол','Mantis'),tr('Скат','Ray'),tr('Колосс','Colossus')]
 const searchTerm = s => s.trim().toLowerCase().replaceAll('ё','е')
+const rivalNames = allRivals.map(r=>searchTerm(r.name))
 function gallery(selected, back, ranking = false, rankState = null) {
   galleryBack = ranking ? () => gallery(selected, back)
     : rankState ? () => gallery(selected,back,true,rankState) : back
   const counts = ranks.map(sealCount)
   const wonCount = counts.reduce((total,n) => total+n,0)
   const list = ranks[selected.tier]
-  const tabs = `<div class="lordTabs">
-    ${bookTabs.map((id,i) => `<button id="${id}" aria-pressed="${!ranking && selected.tier === i}">${families[i]}<small>${counts[i]}/${ranks[i].length}</small></button>`).join('')}
+  const clans = selected.tier >= 8
+  const seals = counts.slice(0,8).reduce((total,n)=>total+n,0)
+  const tabs = `<div class="lordBooks">
+    <button id="realmTab" aria-pressed="${!ranking && !clans}">${tr('Владыки','Lords')}<small>${seals}/640</small></button>
+    <button id="clanTab" aria-pressed="${!ranking && clans}">${tr('Кланы','Clans')}<small>${wonCount-seals}/640</small></button>
     <button id="rankTab" aria-pressed="${ranking}">${tr('Рейтинг', 'Ranking')}<small>${wonCount}/${allRivals.length}</small></button>
-  </div>`
+  </div>` + (ranking ? '' : `<div class="lordTabs">
+    ${bookTabs.map((id,i) => (i>=8)===clans ?
+      `<button id="${id}" aria-pressed="${selected.tier === i}">${families[i]}<small>${counts[i]}/${ranks[i].length}</small></button>` : '').join('')}
+  </div>`)
   const title = tr('Владыки рубежа', 'Lords of the realm')
   const goBack = [tr('Назад', 'Back'), 'close', galleryBack]
   if (ranking) {
     const ranked = lordRanking(records, allRivals)
     const pageSize = 20
-    const filters = [['all',tr('Все','All')],['won',tr('Побеждены','Defeated')],['pending',tr('Остались','Left')],
+    const filters = [['all',tr('Все','All')],['won',tr('Победы','Won')],['pending',tr('Остались','Left')],
+      ['ready',tr('Доступны','Ready')],
       ['uncrowned',tr('Без ♛','No ♛')]]
     let filter = rankState?.filter ?? 'all'
     let offset = 0
     const uncrowned = row => row.wins > 0 && row.rival.tier > 0 && !row.crown
+    const openMaps = levels.map((_,i)=>unlocked(i))
+    const ready = new Set(ranked.filter(({rival:r,wins})=>!wins && openMaps[r.map-1] &&
+      tierUnlocked(records[r.map-1],r.tier)).map(row=>row.rival.index))
     const search = tr('Имя или номер карты','Name or map number')
     show('lords',title,tr('Победы в кампании','Campaign victories'),tabs +
       `<div class="rankSearch"><input type="search" id="rankSearch" aria-label="${search}" placeholder="${search}" maxlength="48">
@@ -2134,29 +2153,41 @@ function gallery(selected, back, ranking = false, rankState = null) {
       const term = searchTerm(searchBox.value)
       const matches = ranked.filter(({rival:r}) =>
         (!group.value || r.tier === Number(group.value)) &&
-        (!term || r.map === Number(term) || searchTerm(r.name).includes(term)))
-      const wins = matches.filter(r => r.wins).length
-      const totals = {all:matches.length,won:wins,pending:matches.length-wins,uncrowned:matches.filter(uncrowned).length}
-      const challenges = matches.filter(row=>row.rival.tier)
-      $('#rankCrowns').textContent = challenges.length
-        ? '♛ ' + tr('Короны','Crowns') + ' · ' + challenges.filter(row=>row.crown).length + '/' + challenges.length
-        : tr('Печати','Seals') + ' · ' + wins + '/' + matches.length
+        (!term || r.map === Number(term) || rivalNames[r.index].includes(term)))
+      const totals = {all:matches.length,won:0,pending:0,uncrowned:0,ready:0}
+      let challenges = 0, crowns = 0
+      const result = []
+      for (const row of matches) {
+        const {rival:r,wins,crown} = row
+        const status = wins ? 'won' : 'pending'
+        const available = ready.has(r.index)
+        totals[status]++
+        if (available) totals.ready++
+        if (uncrowned(row)) totals.uncrowned++
+        if (r.tier) challenges++
+        if (crown) crowns++
+        if (filter==='all' || filter===status || (filter==='ready' && available) ||
+          (filter==='uncrowned' && uncrowned(row))) result.push(row)
+      }
+      $('#rankCrowns').textContent = challenges
+        ? '♛ ' + tr('Короны','Crowns') + ' · ' + crowns + '/' + challenges
+        : tr('Печати','Seals') + ' · ' + totals.won + '/' + matches.length
       for (const option of controls) {
         const key = option.dataset.filter
         option.setAttribute('aria-pressed',String(key === filter))
         option.querySelector('b').textContent = totals[key]
       }
-      const result = matches.filter(row => filter === 'uncrowned' ? uncrowned(row) :
-        filter === 'all' || !!row.wins === (filter === 'won'))
       if (order.value === 'map') result.sort((a,b)=>a.rival.map-b.rival.map || a.rival.tier-b.rival.tier)
       if (order.value === 'time') result.sort((a,b)=>(a.best ?? Infinity)-(b.best ?? Infinity))
       offset = page
+      rows.classList.toggle('wideRanks', offset + pageSize >= 1000)
       prev.disabled = !offset
       next.disabled = offset + pageSize >= result.length
       $('.rankPages b').textContent = result.length ? `${offset+1}–${Math.min(offset+pageSize,result.length)} / ${result.length}` : '0'
       if (!result.length) {
         rows.innerHTML = '<p>' + (!matches.length ? tr('Проверьте имя или номер карты.','Check the name or map number.') :
           filter === 'uncrowned' ? tr('Здесь будут победы в испытаниях без короны.','Challenge victories without a crown will appear here.') :
+          filter === 'ready' ? tr('Здесь появятся ещё не побеждённые боссы на открытых картах.','Unbeaten bosses on unlocked maps appear here.') :
           filter === 'pending' ? tr('Все соперники побеждены!','Every rival defeated!') :
           tr('Победите босса и защитите замок до конца волны.','Defeat the boss and hold the castle to the end of the wave.')) + '</p>'
         return
@@ -2165,7 +2196,7 @@ function gallery(selected, back, ranking = false, rankState = null) {
         result.slice(offset,offset+pageSize).map(({rival:r,wins,best,crown},index) =>
           `<button class="lordRow" data-ranked="${r.index}" data-won="${!!wins}">
             <b>${order.value === 'map' || (order.value === 'time' ? best : wins) ? offset + index + 1 : '–'}</b>${sigil(r,wins)}
-            <span>${crown ? '♛ ' : ''}${r.name}<small>${family[r.tier]} ${r.map} · ${r.skill}</small></span>
+            <span>${crown ? '♛ ' : ''}${r.name}<small>${!wins && ready.has(r.index) ? '<em>'+tr('Доступен','Ready')+'</em> ' : ''}${family[r.tier]} ${r.map} · ${r.skill}</small></span>
             <b>${wins}</b><span>${duelSeconds(best)}</span>
           </button>`).join('')
     }
@@ -2194,7 +2225,8 @@ function gallery(selected, back, ranking = false, rankState = null) {
         ${sigil(r, earned)}<small>${r.map}</small></button>`
     }).join('')
     const challenge = r => {
-      if (!r.tier) return ''
+      if (!r.tier) return rankState && unlocked(r.map-1) && !practice
+        ? `<button id="challenge">${tr('Перейти на карту','Play map')} ${r.map}</button>` : ''
       const i = r.map - 1
       const locked = !tierUnlocked(records[i],r.tier) || !unlocked(i)
       const message = locked
@@ -2231,7 +2263,12 @@ function gallery(selected, back, ranking = false, rankState = null) {
       sound('click')
     }
   }
-  for (const [tier,id] of bookTabs.entries())
-    $('#'+id).onclick = () => gallery(rivalAt(selected.map - 1,tier), back,false,rankState)
+  const openBook = tier => gallery(rivalAt(selected.map-1,tier),back,false,rankState)
+  if (!ranking) for (const [tier,id] of bookTabs.entries()) {
+    const button = $('#'+id)
+    if (button) button.onclick = () => openBook(tier)
+  }
+  $('#realmTab').onclick = () => openBook(clans ? 0 : selected.tier)
+  $('#clanTab').onclick = () => openBook(clans ? selected.tier : 8)
   $('#rankTab').onclick = () => gallery(selected, back, true,rankState)
 }

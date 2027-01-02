@@ -9,7 +9,7 @@ import { types } from '../src/game.js'
 const browser = await launchBrowser()
 try {
   const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
   await p.route('**/*', route => {
     const {pathname} = new URL(route.request().url())
@@ -45,8 +45,15 @@ try {
       const audio = await import('/audio.js?' + name)
       audio.setMix('music', music)
       audio.setMix('effects', effects)
-      play(audio)
-      return (await timeline.startRendering()).getChannelData(0)
+      // Each offline mix owns a separate timeline and a real ambient
+      // timer. Retire that timer before measuring the next scene.
+      oscillators = 0
+      try {
+        play(audio)
+        return (await timeline.startRendering()).getChannelData(0)
+      } finally {
+        audio.setSound(false)
+      }
     }
     const track = await samples('score', 43, 92, 0, (a) => {
       a.sound('click')
@@ -216,7 +223,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, 640 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 1280 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

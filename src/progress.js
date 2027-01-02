@@ -23,7 +23,8 @@ export function hasBattleProgress(game) {
     towers.some(({ id, type, lvl }) => lvl !== 1 || !level.built.some(([pad, name]) => pad === id && name === type))
 }
 // Keep the original save keys, including the first crown.
-const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage']
+const groups = ['lord','legend','titan','dragon','spider','crab','phoenix','mage',
+  'wolf','stag','owl','turtle','scorpion','mantis','ray','engine']
 const winsKey = groups.map(k=>k+'Wins')
 const bestKey = groups.map(k=>k+'Best')
 const crownKey = groups.map(k=>k==='legend' ? 'crown' : k+'Crown')
@@ -114,10 +115,14 @@ export function recordResult(records, stars, g) {
   g.recorded = true
   return best
 }
+export function victories(records, r) {
+  const record = records[r.map-1]
+  return record?.[winsKey[r.tier ?? 0]] ?? Number(!r.tier && !!record?.sigil)
+}
 export function lordRecord(records, r) {
   const record = records[r.map - 1]
   const tier = r.tier ?? 0
-  return { rival: r, wins: record?.[winsKey[tier]] ?? Number(!tier && !!record?.sigil),
+  return { rival: r, wins: victories(records,r),
     best: record?.[bestKey[tier]], ...(tier && { crown: record?.[crownKey[tier]] === 1 }) }
 }
 export function lordRanking(records, rivals) {

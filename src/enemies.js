@@ -1,3 +1,4 @@
+import { clanModels, poseClan } from './clan-models.js'
 import { mythModels, poseMyth } from './myth-models.js'
 import * as THREE from 'three'
 import { dragon, titan } from './ancient-models.js'
@@ -20,10 +21,39 @@ const steel = 0x7183a4,
   iron = 0x3b415e,
   trim = 0xafc9dd
 
+// A sculpt is synchronous. Reuse one growing scratch buffer per joint and
+// give each finished mesh its own exact-length immutable copy of the data.
+const workspace = []
 class Part {
-  constructor(compact) { this.compact = compact }
-  xyz = []
-  rgb = []
+  constructor() {
+    this.xyz = new Float32Array(3072)
+    this.rgb = new Float32Array(3072)
+  }
+  begin(compact) {
+    this.compact = compact
+    this.used = 0
+    return this
+  }
+  reserve(n) {
+    const end = this.used + n*3
+    if (end <= this.xyz.length) return
+    const length = Math.max(end, this.xyz.length*2)
+    const xyz = new Float32Array(length), rgb = new Float32Array(length)
+    xyz.set(this.xyz)
+    rgb.set(this.rgb)
+    this.xyz = xyz
+    this.rgb = rgb
+  }
+  vertex(x,y,z,c) {
+    const k = this.used
+    this.xyz[k] = x
+    this.xyz[k+1] = y
+    this.xyz[k+2] = z
+    this.rgb[k] = c.r
+    this.rgb[k+1] = c.g
+    this.rgb[k+2] = c.b
+    this.used += 3
+  }
   add(shape, color, at, size, rotation) {
     const q = rotation?.isQuaternion
       ? rotation
@@ -32,18 +62,16 @@ class Part {
     const rgb = new THREE.Color(color)
     const point = new THREE.Vector3()
     const vertices = shape.getAttribute('position')
+    this.reserve(vertices.count)
     for (let i = 0; i < vertices.count; i++) {
       point.fromBufferAttribute(vertices, i).applyMatrix4(transform)
-      this.xyz.push(point.x, point.y, point.z)
-      this.rgb.push(rgb.r, rgb.g, rgb.b)
+      this.vertex(point.x, point.y, point.z, rgb)
     }
   }
   web(color,a,b,c) {
     const rgb = new THREE.Color(color)
-    for (const point of [a,b,c,a,c,b]) {
-      this.xyz.push(...point)
-      this.rgb.push(rgb.r,rgb.g,rgb.b)
-    }
+    this.reserve(6)
+    for (const [x,y,z] of [a,b,c,a,c,b]) this.vertex(x,y,z,rgb)
   }
   box(c, p, s, r) {
     this.add(cube, c, p, s, r)
@@ -76,8 +104,8 @@ class Part {
   }
   bake() {
     const geo = new THREE.BufferGeometry()
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3))
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(this.rgb, 3))
+    geo.setAttribute('position', new THREE.BufferAttribute(this.xyz.slice(0,this.used), 3))
+    geo.setAttribute('color', new THREE.BufferAttribute(this.rgb.slice(0,this.used), 3))
     geo.computeVertexNormals()
     return geo
   }
@@ -266,9 +294,11 @@ function boss(body, h, legs, rival, weapon) {
 }
 
 function sculpt(type, rival, compact = false) {
-  const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, () => new Part(compact))
+  const parts = Array.from({ length: rival?.tier >= 3 ? 7 : rival ? 5 : 4 }, (_,i) =>
+    (workspace[i] ??= new Part()).begin(compact))
   const shape = { goblin, runner, guard, mage, boss }[type]
-  const rig = rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
+  const rig = rival?.tier >= 8 ? clanModels[rival.tier-8](parts,rival) :
+    rival?.tier >= 4 ? mythModels[rival.tier-4](parts,rival) :
     rival?.tier === 3 ? dragon(parts,rival) : rival?.tier === 2 ? titan(parts,rival) : shape(parts[0], parts[1], [
     [-1, parts[2]],
     [1, parts[3]],
@@ -391,7 +421,8 @@ export function enemy(type, rival) {
     const step = floating ? 0.026 : type === 'runner' ? 0.109 : 0.083
     left.position.set(0, floating ? bounce : Math.max(0, lift) * 0.066, step * stride)
     right.position.set(0, floating ? bounce : Math.max(0, -lift) * 0.066, -step * stride)
-    if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)
+    if (rival?.tier>=8) poseClan(root.children,rig,rival.tier,seconds,phase,bounce,cast)
+    else if (rig.joint) poseMyth(root.children,rig,rival.tier,seconds,phase,bounce,cast)
     if (ground) {
       // Keep the pivot, target, contact shadow and health bar on the road.
       // Clip below the road surface, including on the raised bridge.

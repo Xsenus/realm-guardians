@@ -406,6 +406,64 @@ function mythStrike(fx,r,s,t,x,y,age) {
   }
 }
 
+// The first 42 frames mark the actual targets. A resting mantis blade
+// follows the same alternating groups as the tower reload calculation.
+function clanStrike(fx,r,s,t,x,y,age,stopped) {
+  const {color,metal,scale,tier} = r
+  const w = s * (reduced?.matches ? .9 : Math.min(1,.32+age*6,(1-age)*8))
+  const stroke = (points,c=color) => {
+    fx.line(points,4,metal)
+    fx.line(points,1.8,c)
+  }
+  if (tier===8) {
+    for(let i=-1;i<=1;i++) {
+      const u=x+i*w*.36
+      stroke([[u-.34*w,y+.68*w],[u-.17*w,y],[u+.46*w,y-.72*w]],i ? color : '#fff3ce')
+    }
+  } else if (tier===9) {
+    for(const side of [-1,1]) {
+      const dx=side*w
+      stroke([[x,y+.78*w],[x+dx*.6,y+.37*w],[x+dx*.49,y-.22*w],[x+dx*.85,y-.87*w]])
+      stroke([[x+dx*.51,y-.16*w],[x+dx*.28,y-.61*w]],scale)
+      stroke([[x+dx*.57,y+.22*w],[x+dx*.91,y-.1*w]],scale)
+    }
+  } else if (tier===10) {
+    const wide = .18+.32*(1+cos(4*PI*age))
+    stroke([[x-w,y],[x,y-wide*w],[x+w,y],[x,y+wide*w],[x-w,y]])
+    fx.circle(x,y,.44*w*wide,metal)
+    fx.circle(x,y,.27*w*wide,color)
+  } else if (tier===11) {
+    const shell=[]
+    for(let i=0;i<7;i++) shell.push([x+w*sin(i*PI/3),y+w*cos(i*PI/3)])
+    stroke(shell)
+    fx.ctx.fillStyle=color+'38'
+    fx.ctx.fill()
+    for(let i=0;i<6;i+=2) stroke([[x,y],shell[i]],scale)
+  } else if (tier===12) {
+    for(let i=0;i<5;i++){
+      const u=x+(i-2)*w*.36, v=y+w*((t*2+i*.4)%1-.5)*1.5
+      fx.line([[u,v-w*.41],[u,v]],2,scale)
+      fx.circle(u,v,w*.16,metal)
+      fx.circle(u,v,w*.11,color)
+    }
+  } else if (tier===13) {
+    for(const side of [-1,1]) {
+      const dx=side*w, tip=stopped ? -.19 : .48
+      stroke([[x+dx*.63,y+.8*w],[x+dx*.8,y-.38*w],[x+dx*tip,y-.78*w],
+        [x+dx*.52,y-.16*w],[x+dx*.63,y+.8*w]],stopped ? '#fff9b8' : color)
+    }
+  } else if (tier===14) {
+    for(let j=-1;j<=1;j++){
+      const wave=[]
+      for(let i=-4;i<=4;i++) wave.push([x+w*.24*i,y+w*(.39*j+.19*sin(i-t*12))])
+      stroke(wave,age<.5 ? color : scale)
+    }
+  } else {
+    orbit(fx,x,y,w*.89,8,t*3,scale,true)
+    stroke([[x+w*.29,y-w],[x-w*.32,y+.07*w],[x+w*.31,y-.07*w],[x-w*.26,y+w]],'#fffac2')
+  }
+}
+
 function ancientArt(fx,r,d,s,t,x,y) {
   const {color,metal,scale,opening,power:{rule}} = r
   const {game} = fx.view
@@ -414,7 +472,9 @@ function ancientArt(fx,r,d,s,t,x,y) {
     for (const tower of game.towers) {
       if (!d.targets.includes(tower.id)) continue
       const [a,b] = fx.point(tower,.35)
-      if (r.tier >= 4) {
+      if (r.tier >= 8) {
+        clanStrike(fx,r,s,t,a,b-.45*s,age,towerRate(game,tower)===0)
+      } else if (r.tier >= 4) {
         mythStrike(fx,r,s,t,a,b-.45*s,age)
       } else if (r.tier === 2) {
         // Angular rock pillars climb around each stunned tower.

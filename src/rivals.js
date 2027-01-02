@@ -1,3 +1,4 @@
+import { clanRanks } from './clans.js'
 import { mythFamilies } from './myths.js'
 import { stoneLords, skyLords } from './ancients.js'
 import { legends, finaleFrames } from './legends.js'
@@ -137,12 +138,13 @@ function mapFor(index) {
 export const rivals = [...roster, ...orders].map(([id, color, metal, duration, name, skill, effect, tip, power], index) =>
   ({ id, color, metal, duration, name, skill, effect, tip, power, index, tier: 0, map: mapFor(index) }))
 export const furyThreshold = index => 20 + Math.floor(index / 5)
-export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies]
+export const ranks = [rivals, legends, stoneLords, skyLords, ...mythFamilies, ...clanRanks]
 export const allRivals = ranks.flat()
 const byMap = ranks.map(list => new Map(list.map(r => [r.map - 1,r])))
 export const rivalAt = (index, tier = 0) => byMap[Number(tier)]?.get(index) ?? null
 export const fury = index => (index + 1) / 500
-export const cadence = (index, tier = 0) => [590,560,540,520,510,504,498,492][Number(tier)] - index
+const intervals = [590,560,540,520,510,504,498,492,490,488,486,484,482,480,478,476]
+export const cadence = (index, tier = 0) => intervals[Number(tier)] - index
 export const windup = 180
 export const firstCast = 24
 export const bounty = 75

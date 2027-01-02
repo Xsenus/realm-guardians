@@ -355,8 +355,9 @@ export class View {
     camera.clearViewOffset()
     const [u, v] = this.fx.point(fall?.origin ?? this.gate.position, .8)
     const px = w / (camera.right - camera.left)
-    // The spider's front legs reach well below its body on landing.
-    const height = this.intro.boss.rival?.tier === 4 ? .176 : .222
+    // Leave room for reaching forelegs, the turtle shell and the rotor.
+    const tier = this.intro.boss.rival?.tier
+    const height = tier === 4 ? .176 : tier === 8 || tier === 11 || tier === 15 ? .199 : .222
     const close = Math.min(5.8, Math.min(height * h, (fall ? .192 : .216) * w) / px)
     const zoom = 1 + (close - 1) * focus
     // Interpolate the subject's screen position so zooming in can't push it

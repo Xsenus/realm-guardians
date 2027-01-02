@@ -106,6 +106,17 @@ const webs = ['M8 9L12 12L16 9M12 12V17','M9 10L15 10L12 16Z','M7 10L12 14L17 10
 const claws = ['M9 8V13L15 16V9','M8 10L12 15L16 10M8 10V14M16 10V14','M8 9L12 16L16 9M12 16V8','M7 9L11 12L7 15M17 9L13 12L17 15','M8 11L12 8L16 11V15H8Z','M8 15Q12 6 16 15H8Z','M7 10Q12 18 17 10M12 14V8','M8 9L12 15L16 9M8 16H16']
 const flames = ['M8 15L12 8L16 15L12 13Z','M9 16L11 7L15 14L12 16Z','M8 16L12 10L16 16M12 10V7','M8 13Q12 20 16 13L12 7Z','M7 10L12 16L17 10M12 16L14 8','M8 13L13 7L11 13L16 11L12 17','M9 9V16L15 10M15 10V16','M7 12L12 15L17 12M12 15V7']
 const stars = ['M7 12H17M12 7V17M9 8L15 16','M12 8Q18 14 12 16Q6 14 12 8','M8 14L12 8L16 14H8L12 16Z','M9 8L15 16H9L15 8Z','M8 8H16L8 16H16Z','M8 10L12 8L16 10L12 16Z','M7 14L14 7L11 15L17 10','M7 12H17L12 7V17Z']
-const centres = [null,runes,stones,wings,webs,claws,flames,stars]
+// Clan emblems carry a small notch at the angle of the finishing move.
+const beasts = [
+  'M8 8L12 10L16 8L15 14L12 16L9 14Z','M7 8L9 12L15 12L17 8M12 12V16M9 8V11M15 8V11',
+  'M8 9L12 11L16 9V14L12 16L8 14ZM10 12H10.1M14 12H14.1','M9 10L12 8L15 10V14L12 16L9 14ZM9 12H15',
+  'M8 15Q18 19 16 11Q15 6 10 9L12 11','M8 8L11 13L9 16M16 8L13 13L15 16',
+  'M7 12L12 9L17 12L12 14ZM12 14V17','M8 9H16V15H8ZM11 12H13M12 7V9',
+]
+const centres = [null,runes,stones,wings,webs,claws,flames,stars,...beasts.map(symbol=>
+  Array.from({length:8},(_,i)=>{
+    const x = Math.round(6*Math.sin(i*Math.PI/4)), y = Math.round(6*Math.cos(i*Math.PI/4))
+    return symbol+'M'+(12+x)+' '+(12-y)+'h.25'
+  }))]
 export const sigil = (r, earned) => `<i class="sigil${earned ? ' earned' : ''}" style="--ink:${r.color};--metal:${r.metal}">
 <svg aria-hidden="true" viewBox="0 0 24 24"><path stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="${r.tier ? crests[r.opening] + centres[r.tier][r.finale] : marks[r.index]}"/></svg></i>`
