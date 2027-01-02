@@ -1,3 +1,5 @@
+import { stasisStart } from './astral.js'
+import { finaleFrames } from './legends.js'
 import { tr } from './locale.js'
 import { Game, stats } from './game.js'
 
@@ -203,5 +205,114 @@ export function lesson(game, { pad, chosen, focus, page }) {
     text: trained
       ? tr('Усильте ещё одну башню до уровня III.', 'Upgrade one more tower to level III.')
       : tr('Нажмите на башню и улучшите её за монеты.', 'Tap a tower and spend coins to upgrade it.'),
+  }
+}
+
+// Let a real attack land first. The second wind-up waits for the student,
+// then the same aim check as the six-step lesson teaches the counterattack.
+export function newRivalPractice(emit = () => {}, rival, seal = false, stasis = false) {
+  const game = newPractice()
+  game.rival = rival
+  // A tier III tower near the gate must not end these drills before
+  // the second cast, when the player learns to block.
+  const nearGate = rival.id === 'cave' || rival.id === 'rust'
+  game.drill = { health: rival.id === 'void' || nearGate ? 900 : 420 }
+  // Start the low-health skills with a wounded boss. This lets the
+  // student see the actual shield and healing pulses on the first cast.
+  if (rival.tier >= 2) {
+    game.drill.wounded = rival.finale === 3
+    game.drill.health = rival.tier === 2 && rival.finale === 3 ? 600 :
+      rival.tier === 3 && rival.finale === 0 ? 1050 : 800
+  }
+  if (stasis && rival.astral && !seal) game.drill.stasis = true
+  if (seal && rival.power?.breakable) game.drill.seal = true
+  const rule = rival.power?.rule
+  if (rule?.scout) game.drill.scout = true
+  if (rule?.health) game.drill.health = rule.health
+  game.level = { ...game.level, name: rival.name }
+  game.build(0, rival.id === 'spores' ? 'venom' : rival.id === 'glacier' || rule?.frost ? 'frost' : 'archer', true)
+  game.build(3, 'cannon', true)
+  game.build(rival.tier >= 2 ? 1 : 4, 'archer', true)
+  // Keep the rockfall and corrosion targets clear of the duel panel
+  // on short landscape screens. Pad 1 is beside the central cannon.
+  if (nearGate) game.build(1, 'archer', true)
+  const archer = rival.id === 'void' ? game.towers[2] : game.towers.at(-1)
+  game.gold = 500
+  game.upgrade(archer)
+  game.upgrade(archer)
+  if (game.drill.scout) {
+    game.build(6, 'archer', true)
+    game.upgrade(game.towers.at(-1))
+    game.upgrade(game.towers.at(-1))
+  }
+  game.emit = emit
+  return game
+}
+export function rivalLesson(game, { chosen }) {
+  if (game.phase === 'won' || game.phase === 'lost') return null
+  const d = game.duel, r = game.rival
+  if (game.drill.seal) {
+    if (!game.wave) return {step:1,target:'#launch',text:tr(
+      'Начните волну. На этот раз пропустите удар, чтобы разбить печать метеоритом.',
+      'Start the wave. Let the attack land, then break the seal with a meteor.')}
+    if (!d || game.casts) return {step:4,running:true,text:game.drill.broken
+      ? tr('Печать разбита! Башни закончат бой. Для короны нужен оберег.',
+        'Seal broken! Let the towers finish. Use the ward to earn a crown.')
+      : tr('Метеорит в пути.','Meteor incoming.')}
+    if (!d.active || d.active > (r.finish ?? finaleFrames)) return {step:2,running:true,text:tr(
+      'Следите за боссом. Когда появится печать, время остановится.',
+      'Watch the boss. Time will stop when the seal appears.')}
+    if (chosen!=='meteor') return {step:3,target:'#spell',text:tr(
+      'Печать активна. Выберите метеорит, пока действует второе умение.',
+      'The seal is active. Select Meteor during the second ability.')}
+    const speed = d.enemy.speed * (r.power.speed?.(d,d.enemy,game) ?? 1)
+    return {step:4,aim:game.road.at(d.enemy.d + speed*.44),text:tr(
+      'Ударьте в кольцо. Босс должен попасть в область взрыва.',
+      'Strike the ring. Catch the boss in the blast.')}
+  }
+  if (!game.wave) return {
+    step: 1, target: '#launch',
+    text: r.name + ' · ' + r.effect + tr(' Начните волну.', ' Start the wave.'),
+  }
+  if (!d || game.casts) return {
+    step: 4, running: true,
+    text: tr('Башни закончат бой. В кампании срывайте каждую атаку.', 'Let the towers finish. In the campaign, block every attack.'),
+  }
+  if (d.blocked) {
+    if (chosen !== 'meteor') return {
+      step: 4, target: '#spell',
+      text: tr('Атака сорвана! Вы получили 25 монет. Выберите метеорит.', 'Attack blocked! You earned 25 gold. Select Meteor.'),
+    }
+    return {
+      step: 4, aim: game.road.at(d.enemy.d + d.enemy.speed * 0.44),
+      text: tr('Ударьте в кольцо перед владыкой.', 'Strike the ring just ahead of the lord.'),
+    }
+  }
+  if (d.casts >= 2 && d.warning && game.drill.stasis) {
+    if (d.warning>stasisStart) return {step:3,running:true,text:tr(
+      'Дождитесь голубой зоны на шкале.','Wait for the blue band on the meter.')}
+    return {step:3,target:'#ward',text:tr(
+      'Нажмите «Оберег» или E. Стазис замедлит всех врагов на дороге. На эту атаку можно ответить только раз.',
+      'Tap Ward or E to slow all enemies on the road. You can only answer once per attack.')}
+  }
+  if (d.casts >= 2 && d.warning && r.counter) {
+    if (d.warning>r.counter) return {step:3,running:true,text:tr(
+      'Дождитесь золотой зоны на шкале оберега.','Wait for the ward meter to reach the gold band.')}
+    if (r.astral) return {step:3,target:'#ward',text:tr(
+      'Нажмите «Оберег» или E. Золотой контрудар снимет до 4% здоровья босса.',
+      'Tap Ward or E. A gold counter takes up to 4% of the lord’s health.')}
+    return {step:3,target:'#ward',text:tr(
+      'Сейчас! Нажмите «Оберег» или E. Контрудар снимет до 2% здоровья босса.',
+      'Now! Tap Ward or E to reflect up to 2% of the boss’s health.')}
+  }
+  if (d.casts >= 2 && d.warning) return {
+    step: 3, target: '#ward',
+    text: tr('Время остановлено. Нажмите «Оберег» или E, пока идёт отсчёт.', 'Time is paused. Tap Ward or press E during the countdown.'),
+  }
+  return {
+    step: 2, running: true,
+    text: r.tier && d.active ? (d.active > (r.finish ?? finaleFrames) ? r.start : r.end) :
+      d.casts && !d.warning ? r.tip :
+      tr('Посмотрите первую атаку. Оберег опробуем на следующей.', 'Watch the first attack. We’ll use the ward on the next one.'),
   }
 }

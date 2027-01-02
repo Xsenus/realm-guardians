@@ -1,5 +1,6 @@
 // Uses only public player actions. No extra gold, ad rewards, purchased
 // benefits, accelerated simulation steps or changes to enemies.
+import { snapshot, restore } from '../src/save.js'
 import { Game } from '../src/game.js'
 const patterns = [
   'C1C1C1',
@@ -22,6 +23,33 @@ const patterns = [
   'Q1Q1R1S1Q2Q1S1S1',
   'Q1V1Q2R1S1S1S1F1',
   'C2Q1Q2R1S1S1Q1S1',
+  'Q1Q1S1S1Q2Q1S1S1',
+  'Q1Q1R2S1Q2Q1S1S1',
+  'Q1S1Q2R2S1S1Q1S1',
+  'Q1Q2Q2R1S1S1S1F1',
+  'Q1F1Q2R2S1S1Q1S1',
+  'R2Q1Q2Q1R1S1',
+  'Q1R2Q2R1S1S1S1F1',
+  'Q2Q1R2S1Q2Q1S1S1',
+  'Q1Q2R2S1Q2Q1S1S1',
+  'R2Q2Q2Q1R1S1',
+  'Q2S1R2S1Q2Q1S1S1',
+  'R2R2Q2Q1R1S1',
+  'Q1Q2R2S1R2Q1S1S1',
+  'F1C1C1',
+  'Q2Q2R2S1Q2Q1S1S1',
+  'Q1R1Q2R2S1S1Q1S1',
+  'Q1Q1R1S1S1Q1S1S1',
+  'Q2F1Q2R2S1S1Q1S1',
+  'S1Q1R2S1Q2Q1S1S1',
+  'R2R2Q2Q1Q1S1',
+  'Q2Q1R1S1S1Q1S1S1',
+  'R2S1Q2R1S1S1Q1S1',
+  'Q2R2R2S1Q2Q1S1S1',
+  'Q1Q1R2S1Q2R1S1S1',
+  'V1S1Q2R2S1S1Q1S1',
+  'Q1Q2R2S1F1Q1S1S1',
+  'Q1Q2R2S1S1Q1S1S1',
 ]
 const kinds = {
   Q: 'quake',
@@ -80,7 +108,11 @@ export function fortify(g, style = 0) {
     if (!t.mod) g.specialize(t, mod)
   }
 }
+// Aim at the coordinates printed in the guide. Rounding only after
+// simulation can change a kill, a wave end and the next spell cooldown.
+export const point = ([x, z]) => [x, z].map((n) => Math.round(n * 100) / 100)
 export function cast(g) {
+  if (g.duel?.warning > 0 && g.duel.warning <= (g.rival.counter ?? 120)) g.ward()
   if (g.cooldown || !g.enemies.length) return
   let best = null,
     weight = -1
@@ -93,18 +125,28 @@ export function cast(g) {
       best = [x, z]
     }
   }
-  if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...best)
+  if (weight >= 6 || !g.queue.length || g.enemies.some((e) => e.d > g.road.len * 0.72)) g.spell(...point(best))
 }
-export function run(index, style, meteors = true, trace = null, observe = null) {
-  let g = new Game(index)
-  const result = []
-  for (let w = 1; w <= g.level.waves; w++) {
-    fortify(g, style)
+export function run(index, style, meteors = true, trace = null, observe = null, tier = 0, prefixCache = null) {
+  // Rematches only diverge when the final wave starts. Guide verification
+  // can replay it from an independent, fully fortified save per plan.
+  const cache = tier >= 2 && meteors && !observe ? prefixCache : null
+  const key = index + '/' + style
+  const prefix = cache?.get(key)
+  const g = prefix ? restore({ ...prefix.save, tier }) : new Game(index, undefined, false, tier)
+  const result = prefix ? [...prefix.lives] : []
+  for (let w = g.wave + 1; w <= g.level.waves; w++) {
+    if (!prefix) {
+      fortify(g, style)
+      if (cache && w === g.level.waves) cache.set(key, { save:snapshot(g), lives:[...result] })
+    }
 
     trace?.(g, w)
     g.start()
+    // Stagger the final meteor volleys on the two tightest formations.
+    const offset = w !== g.level.waves ? 0 : tier>=16 && index===87 ? 15 : tier===24 && index===96 ? 10 : 0
     for (let frames = 0; frames < 10500 && g.phase === 'wave'; frames++) {
-      if (meteors && frames % 30 === 0) cast(g)
+      if (meteors && frames % 30 === offset) cast(g)
       observe?.(g, w, frames)
       g.update(1 / 60)
     }

@@ -56,6 +56,7 @@ function draw(){
  $('info').textContent=(w.event ? w.event + '. ' : '')+'Остаток монет — '+w.gold+' · со скидкой 20% с начала боя — '+w.festiveGold
  $('all').innerHTML=w.towers.map(row).join('')
  $('meteor').innerHTML=w.casts.map(([time],n)=>item(n+1,'На отметке '+time.toLocaleString('ru')+' с','#ffa86a')).join('')||'Пропустите эту волну без метеорита.'
+ if(w.wards)$('meteor').innerHTML+='<hr><h2>Оберег · '+w.rival+'</h2>Прервите каждую атаку клавишей E или кнопкой щита на отметках '+w.wards.map(t=>t.toLocaleString('ru')).join(' · ')+' с.'
  const board=$('board'), xy=([x,y])=>vertical?[-y,x]:[x,y]
  const pts=s.pads.concat(s.road).map(xy), bound=k=>Math.max(...pts.map(p=>Math.abs(p[k])))+1.52
  const x=bound(0),y=bound(1)

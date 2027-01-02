@@ -8,13 +8,22 @@ const titles = tr('Камнелом|Гроза дорог|Ледяной Клы�
 
 // Count earlier bosses from the actual spawn order, including reinforcements.
 // This also works after a reload when the previous boss is no longer alive.
-export function bossIdentity({ level, wave, spawned }) {
+function bossCount(level, wave, spawned) {
   let earlier = 0
   for (let w = 1; w <= wave; w++) {
     const roster = waveUnits(level, w)
-    const end = w === wave ? spawned - 1 : roster.length
+    const end = w === wave ? spawned : roster.length
     for (let i = 0; i < end; i++) if (roster[i] === 'boss') earlier++
   }
+  return earlier
+}
+
+export function bossAlreadyGone({ level, wave, spawned, enemies }) {
+  return bossCount(level, wave, spawned) > enemies.filter(e => e.type === 'boss').length
+}
+
+export function bossIdentity({ level, wave, spawned }) {
+  const earlier = bossCount(level, wave, spawned - 1)
   const name = names[(level.index + earlier) % names.length]
   const title = titles[(level.chapter + Math.floor(earlier / names.length)) % titles.length]
   return { first: earlier === 0, name: name + ' ' + title }
@@ -43,7 +52,7 @@ export function bossFrame(t) {
   }
 }
 
-export function createBossIntro(boss, scale, extras = []) {
+export function createBossIntro(boss, scale, extras = [], fall = null) {
   // A cannon by the portal can cover the boss's face when the phone turns.
   // Fade nearby models together and restore them even on an early skip.
   const materials = new Set()
@@ -60,7 +69,7 @@ export function createBossIntro(boss, scale, extras = []) {
       material.opacity = 1 - focus
     }
   }
-  return { age: 0, duration, boss, scale, frame: bossFrame, fade }
+  return { age: 0, duration: fall?.duration ?? duration, boss, scale, frame: fall?.frame ?? bossFrame, fade, fall }
 }
 
 // Animate only the live model. The real enemy remains on its spawn tile.

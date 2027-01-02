@@ -1,6 +1,7 @@
 import { isNew } from './roster.js'
 import { previousStrength } from './tuning.js'
 import { forecast } from './weather.js'
+import { windup, firstCast, ranks } from './rivals.js'
 import { goldPrice } from './holiday.js'
 import { Game, health, levels, stats, towerStats, types, waveUnits, shotDuration } from './game.js'
 
@@ -43,6 +44,9 @@ export function snapshot(game) {
   return {
     version: 2,
     balance: 22,
+    ...(game.rival?.legend && { legend: true }),
+    ...(game.rival?.tier > 1 && { tier: game.rival.tier }),
+    ...(game.perfectWard && { perfectWard: true }),
     sale: game.sale,
     waveFrames: game.waveFrames,
     intermission: game.intermission,
@@ -65,6 +69,9 @@ export function snapshot(game) {
     towers: towers.map(saveTower),
     enemies: targets.map(saveEnemy),
     shots,
+    ...(game.leader?.hp > 0 && !game.duel && { leader: targets.indexOf(game.leader) }),
+    ...(game.duel && { duel: { ...game.duel, targets: [...game.duel.targets], enemy: targets.indexOf(game.duel.enemy) } }),
+    ...(game.trophy && { trophy: true, ...(game.duelTime && { duelTime: game.duelTime }) }),
   }
 }
 
@@ -129,7 +136,15 @@ function readShot(game, s, targets) {
 export function restore(data, emit = () => {}) {
   try {
     check([1, 2].includes(data.version) && typeof emit === 'function')
-    const game = new Game(integer(data.index, 0, levels.length - 1))
+    check(data.legend == null || data.legend === true)
+    if (data.tier != null) check(!data.legend && Number.isInteger(data.tier) && data.tier >= 2 && data.tier < ranks.length)
+    const tier = data.tier ?? (data.legend ? 1 : 0)
+    const game = new Game(integer(data.index, 0, levels.length - 1), undefined, false, tier)
+    if (tier) check(game.rival?.tier === tier)
+    if (data.perfectWard != null) {
+      check(data.perfectWard === true && tier && data.trophy)
+      game.perfectWard = true
+    }
     game.sale = data.sale === true
     const { level } = game
     const ready = data.phase === 'ready'
@@ -161,6 +176,21 @@ export function restore(data, emit = () => {}) {
     const roster = game.wave ? waveUnits(level, game.wave) : []
     const spawned = integer(data.spawned, ready ? roster.length : 0, roster.length)
     const available = roster.slice(0, spawned)
+    game.leaderSlot = game.wave === level.waves ? roster.indexOf('boss') : -1
+    game.rivalSlot = game.rival ? game.leaderSlot : -1
+    if (data.leader != null) {
+      // A save from before the expansion may already contain the
+      // ordinary leader on one of the newly assigned maps.
+      check(!tier && (!game.rival || game.rival.power) && !data.duel && !data.trophy && game.leaderSlot >= 0 && spawned > game.leaderSlot)
+      integer(data.leader, 0, data.enemies.length - 1)
+    }
+    const duel = data.duel
+    if (duel || data.trophy) check(game.rivalSlot >= 0 && spawned > game.rivalSlot)
+    if (data.trophy) {
+      check(!duel && data.trophy === true && game.kills > 0)
+      game.trophy = true
+      if (data.duelTime != null) game.duelTime = integer(data.duelTime, 1, game.waveFrames)
+    }
     const targets = []
     game.spawned = 0
     for (const { type, d, hp, slow, deep, poison, venom, mark, expose, rewind } of list(
@@ -170,7 +200,10 @@ export function restore(data, emit = () => {}) {
       const slot = available.indexOf(type)
       check(slot !== -1)
       available.splice(slot, 1)
-      game.spawn(type)
+      const special = duel?.enemy === targets.length
+      const leader = special || data.leader === targets.length
+      if (leader) check(type === 'boss' && hp > 0)
+      game.spawn(type, special, leader)
       const enemy = game.enemies.at(-1)
       enemy.d = number(d, 0, game.road.len)
       ;[enemy.x, enemy.z] = game.road.at(d)
@@ -198,8 +231,39 @@ export function restore(data, emit = () => {}) {
       delete game.spawned
       check(data.timer === 0)
     }
-    for (const shot of list(data.shots, ready ? 0 : 64)) readShot(game, shot, targets)
+    // A gravity field can hold several volleys at once.
+    for (const shot of list(data.shots, ready ? 0 : game.rival?.id === 'gravity' ? 512 : 64)) readShot(game, shot, targets)
     for (const target of targets) check(target.hp > 0 || game.shots.some((s) => s.target === target))
+    if (duel) {
+      const d = game.duel
+      check(d?.enemy.hp > 0)
+      d.age = integer(duel.age, 0, game.waveFrames)
+      // Saves made before per-map timing keep their original rhythm.
+      const castInterval = duel.interval ?? 570
+      check(castInterval === d.interval || (!tier && castInterval === 570))
+      d.interval = castInterval
+      const limit = { scarab: 60, chisel: 1, ore: 5, gear: 2, flint: 10, rift: 1 }[game.rival.id] ?? 0
+      d.charge = number(duel.charge ?? 0, 0, duel.active ? limit : 0)
+      check(game.rival.id === 'ore' || Number.isInteger(d.charge))
+      d.facets = integer(duel.facets ?? 0, 0, game.rival.id === 'wax' ? 3 : 0)
+      d.boost = integer(duel.boost ?? 0, 0, game.rival.id === 'comet' ? 300 : game.rival.id === 'relay' ? 6 : 0)
+      d.next = integer(duel.next, d.age + 1, d.age + castInterval)
+      d.casts = integer(duel.casts, 0, 1 + Math.floor(d.age / castInterval))
+      check(d.next === firstCast + d.casts * castInterval)
+      d.blocked = integer(duel.blocked, 0, d.casts)
+      d.warning = integer(duel.warning, 0, windup)
+      d.active = integer(duel.active, 0, game.rival.duration)
+      const elapsed = d.age - (d.next - castInterval)
+      if (d.warning) check(!d.active && d.warning === windup - elapsed && d.blocked < d.casts)
+      if (d.active) check(d.active === game.rival.duration + windup - elapsed && d.blocked < d.casts)
+      d.shield = number(duel.shield, 0, game.rival.id === 'aegis' ? Math.ceil(d.enemy.max * 0.08) : 0)
+      if (d.shield) check(d.active > 0)
+      d.stash = integer(duel.stash, 0, game.rival.id === 'thief' ? 40 * d.casts : 0)
+      d.x = number(duel.x, -100, 100)
+      d.z = number(duel.z, -100, 100)
+      d.targets = list(duel.targets, level.pads.length).map(id => integer(id, 0, level.pads.length - 1))
+      check(new Set(d.targets).size === d.targets.length)
+    }
     game.casts = data.casts ?? 0
     game.cooldown = number(data.cooldown, 0, game.spellCooldown)
     game.emit = emit

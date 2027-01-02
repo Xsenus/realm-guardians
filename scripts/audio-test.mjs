@@ -3,21 +3,20 @@ import { launchBrowser } from './browser.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
+import { allRivals as rivals } from '../src/rivals.js'
 import { types } from '../src/game.js'
 
 const browser = await launchBrowser()
 try {
-  const p = await browser.newPage()
-  const modules = new Map(['audio', 'music', 'locale', 'victory'].map(name =>
+  const modules = new Map(['audio', 'music', 'locale', 'victory', 'legends', 'ancients', 'myths', 'clans', 'eclipse', 'elements', 'astral'].map(name =>
     ['/' + name + '.js', readFileSync('src/' + name + '.js', 'utf8')]))
-  await p.route('**/*', route => {
+  const serve = route => {
     const {pathname} = new URL(route.request().url())
     if (pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><title>Audio</title>'})
     if (!modules.has(pathname)) return route.abort()
     return route.fulfill({contentType: 'text/javascript', body: modules.get(pathname)})
-  })
-  await p.goto('https://score.test/')
-  const result = await p.evaluate(async (types) => {
+  }
+  const render = async ({types, roster}) => {
     const sampleRate = 44100
     let timeline,
       now = 0
@@ -38,15 +37,53 @@ try {
         })
       }
     }
-    const samples = async (name, seconds, music, effects, play) => {
-      timeline = new OfflineAudioContext(1, sampleRate * seconds, sampleRate)
+    const samples = async (name, seconds, music, effects, play, rate=sampleRate) => {
+      timeline = new OfflineAudioContext(1, rate * seconds, rate)
       now = 0
       const audio = await import('/audio.js?' + name)
       audio.setMix('music', music)
       audio.setMix('effects', effects)
-      play(audio)
-      return (await timeline.startRendering()).getChannelData(0)
+      // Each offline mix owns a separate timeline and a real ambient
+      // timer. Retire that timer before measuring the next scene.
+      oscillators = 0
+      try {
+        play(audio)
+        return (await timeline.startRendering()).getChannelData(0)
+      } finally {
+        audio.setSound(false)
+      }
     }
+    // Limit the number of scheduled oscillators in each offline context.
+    // Sample every change of score and both cues without a growing graph.
+    // Only the peak meter needs these short previews. 16 kHz covers
+    // the cue frequencies with smaller offline PCM buffers. Use the full
+    // 44.1 kHz mix for the recordings and the other effect tests.
+    const previewRate = 16000
+    const lords = []
+    for (let start = 0; start < roster.length; start += 8) {
+      const count = Math.min(8, roster.length - start)
+      const block = await samples('lords' + start, count * 3 + 1, 70, 80, a => {
+        a.sound('click')
+        for (let offset = 0; offset < count; offset++) {
+          const rival = roster[start + offset]
+          for (let i = 0; i < 90; i++) {
+            oscillators = 0
+            now = offset * 3 + i / 30
+            a.scoreFrame({ rival, phase: 'wave', enemies: [{ type: 'boss' }] }, '')
+            if (i === 30) a.sound('rivalWarn', rival)
+            if (rival.astral && i===33) a.sound('stasisReady',rival)
+            if (rival.astral && i===36) a.sound('stasis',rival)
+            if (rival.tier>=32 && i===40) a.sound('counterReady',rival)
+            if (rival.tier>=32 && i===48) a.sound('counter',rival)
+            if (i === 60) a.sound('rivalStrike', rival)
+            if (i === 78 && rival.tier) a.sound('legendFinale', rival)
+          }
+        }
+      }, previewRate)
+      for (let i = 0; i < count * 3; i++)
+        lords.push(block.subarray(i * previewRate, (i + 1) * previewRate).reduce((max,x) => Math.max(max, Math.abs(x)), 0))
+    }
+    if (roster.length) return lords
     const track = await samples('score', 43, 92, 0, (a) => {
       a.sound('click')
       const g = { sale: true, phase: 'ready', enemies: [] }
@@ -73,6 +110,11 @@ try {
       now = 1.46
       a.sound('bossLanding')
     })
+    const fall = await samples('bossFall', 3, 0, 80, a => {
+      a.sound('bossFall')
+      now = 1.28
+      a.sound('bossShatter')
+    })
     const intro = await samples('intro', 6, 0, 80, a => {
       a.sound('rift')
       now = 4
@@ -87,6 +129,11 @@ try {
       a.sound('collapse')
       a.sound('boss')
       a.sound('bossLanding')
+      a.sound('bossFall')
+      a.sound('bossShatter')
+      a.sound('rivalWarn', { index: 0 })
+      a.sound('rivalStrike', { index: 0 })
+      a.sound('ward')
       a.sound('rift')
       a.sound('arrival')
       a.sound('firework')
@@ -135,7 +182,7 @@ try {
     return {
       shotPeaks: types.map((_, i) => section(shots, i * 2, 1)),
       collapse: [section(collapse, .15, .55), section(collapse, .78, .65)],
-      boss: [section(boss, 0, .8), section(boss, 1.46, .65)],
+      boss: [section(boss, 0, .8), section(boss, 1.46, .65), section(fall, 0, .75), section(fall, 1.28, .65)],
       intro: [section(intro, 0, .9), section(intro, 4, .9)],
       fireworks: [section(fireworks, .65, .35), section(fireworks, 1.72, .35)],
       score: [section(track, 0, 12), section(track, 13, 18), section(track, 32, 8)],
@@ -143,14 +190,35 @@ try {
       interruption: [section(interrupted,0,.04),section(interrupted,.041,.95),section(interrupted,1,.5)],
       audio: btoa(bytes),
     }
-  }, types)
+  }
+  // Imported audio modules keep a reference to their offline context.
+  // Close the page between batches to also free its native Web Audio graph.
+  const measure = async (roster) => {
+    const p = await browser.newPage()
+    await p.route('**/*', serve)
+    try {
+      await p.goto('https://score.test/')
+      return await p.evaluate(render, {types,roster})
+    } finally { await p.close() }
+  }
+  const result = await measure([])
+  const roster = rivals.map(({index,tier,finale,school,role,astral,sky,form}) => ({index,tier,finale,school,role,astral,sky,form}))
+  const lords = []
+  const batch = 160, lanes = 4
+  for (let i=0; i<roster.length; i+=batch*lanes) {
+    const part = await Promise.all(Array.from({length:lanes},(_,j)=>i+j*batch).filter(j=>j<roster.length)
+      .map(j=>measure(roster.slice(j,j+batch))))
+    lords.push(...part.flat())
+    console.log('Rendered lord scores', lords.length/3, '/', roster.length)
+  }
+  assert.equal(lords.length, rivals.length * 3)
   assert.equal(result.silence, 0)
   const [before,during,after] = result.interruption
   console.log('Audio interruption peaks',before,during,after)
   assert.ok(before > .002 && after > .002)
   assert.equal(during,0,'a hidden game must have silent output')
   assert.equal(result.shotPeaks.length, types.length)
-  for (const v of [...result.shotPeaks, ...result.score, ...result.intro, ...result.boss, ...result.collapse, ...result.fireworks])
+  for (const v of [...lords, ...result.shotPeaks, ...result.score, ...result.intro, ...result.boss, ...result.collapse, ...result.fireworks])
     assert.ok(Number.isFinite(v) && v > 0.002 && v < 1)
   const output = process.argv.includes('--render') ? 'docs/previews' : 'test-results'
   mkdirSync(output, { recursive: true })
@@ -181,7 +249,7 @@ try {
     ],
     { input: Buffer.from(result.audio, 'base64') },
   )
-  console.log('PASS · rendered 20 tower sounds, flyover, boss entrance, fireworks, castle collapse, 3 score sections, silent mix')
+  console.log('PASS · rendered 20 tower sounds, 10240 lord scores and attack cues, flyover, boss entrance and fall, fireworks, castle collapse, 3 score sections, silent mix')
 } finally {
   await browser.close()
 }

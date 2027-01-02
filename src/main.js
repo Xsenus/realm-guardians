@@ -1,3 +1,4 @@
+import { astralOrders, skies, stasisReady, stasisStart, stasisFrames } from './astral.js'
 import { tr, language, gameTitle } from './locale.js'
 import { unlocks, rewardsAt, towerOrder } from './roster.js'
 import { displayTower, stopPreview } from './preview.js'
@@ -7,15 +8,22 @@ import './profile.css'
 import { forecast } from './weather.js'
 import { quantity } from './products.js'
 import { chapters, rules } from './campaign'
-import { frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
+import { compactRecords, tierUnlocked, victories, lordRecord, lordRanking, mapRanking, frontier, accessible, hasBattleProgress, recordResult, summary, duration, mergeRecords, mergeStars, starCount } from './progress'
 import './style.css'
 import './interface.css'
 import './polish.css'
 import { lesson, newPractice, practiceLesson, soloObjective, soloFeedback, defeatTip } from './tutorial.js'
 import { collapseDuration } from './collapse.js'
 import { victoryDuration, victorySounds } from './victory.js'
-import { bossIdentity } from './boss.js'
+import { bossAlreadyGone, bossIdentity } from './boss.js'
 import './tutorial.css'
+import './rivals.css'
+import { finaleFrames, legendBonus } from './legends.js'
+import { allRivals, ranks, rivalAt, windup, bounty, fury, furyThreshold } from './rivals.js'
+import { orders as elementOrders, schools, counterReady, counterFrames } from './elements.js'
+import { orders as eclipseOrders } from './eclipse.js'
+import { sigil } from './sigils.js'
+import { newRivalPractice, rivalLesson } from './tutorial.js'
 import { View } from './scene'
 import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, health, units, makePath } from './game'
 import { definitions, heart, coin, swords, shield, brokenShield, meteor, star, icon } from './icons'
@@ -105,6 +113,10 @@ document.body.insertAdjacentHTML(
       <button id="pause" aria-label="${tr('Пауза', 'Pause')}" title="${tr('Пауза (Esc)', 'Pause (Esc)')}" class="panel slot">${icon('pause')}</button>
     </div>
   </div>
+  <div id="duel" class="panel" hidden>
+    <div id="duelMark"></div><div class="duelText"><strong></strong><div><i></i></div><span></span></div>
+    <button id="ward" aria-keyshortcuts="E">${shield}<span>${tr('Оберег', 'Ward')} <kbd>E</kbd></span><i></i></button>
+  </div>
   <div id="guideRing" hidden aria-hidden="true"></div>
   <div id="bottom">
     <button id="spell" aria-label="${tr('Метеорит', 'Meteor')}"><span class="panel orb">${meteor}<span id="cool"></span><kbd>Q</kbd></span><span>${tr('Метеорит', 'Meteor')}</span></button>
@@ -142,10 +154,17 @@ const hud = $('#hud'),
   spell = $('#spell'),
   waveProgress = $('#progress span'),
   waveBar = $('.track i'),
-  weatherAlert = $('#alert')
+  weatherAlert = $('#alert'),
+  duelPanel = $('#duel'),
+  ward = $('#ward'),
+  wardMeter = $('#ward i'),
+  duelHp = $('.duelText i'),
+  duelSkill = $('.duelText span')
 let training = false, tutorialKey, tutorialPreference, prompt, guided, practice
 let pendingIntro = null
 let pendingBoss = null
+let pendingFall = null
+const shownFalls = new WeakSet()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const inLesson = () => practice && !practice.solo
 let game,
@@ -183,8 +202,10 @@ function toast(message, duration = 1850) {
   el.hidden = false
   toastTimer = setTimeout(() => (el.hidden = true), duration)
 }
+// recordResult replaces only the changed map. Reuse all other packed rows.
+const packedRows = new WeakMap()
 function profile() {
-  return { time: Date.now(), ...(account.web ? { nickname: account.nickname } : {}), stars: [...stars], records: { ...records }, battle: snapshot(game) }
+  return { time: Date.now(), ...(account.web ? { nickname: account.nickname } : {}), stars: [...stars], records: compactRecords(records, packedRows), battle: snapshot(game) }
 }
 
 function persist(urgent = false) {
@@ -372,9 +393,10 @@ function canGuideBattle() {
   return game.level.index === 0 && game.wave <= 3 && !lesson(game, { pad: -1 })?.done
 }
 
-function prepareLevel(index, saved = null, replay = false) {
+function prepareLevel(index, saved = null, replay = false, tier = 0) {
   const seasonal = holiday(platform.sdk)
-  game = saved || new Game(index, onEvent, seasonal)
+  game = saved || new Game(index, onEvent, seasonal, tier)
+  if (saved && bossAlreadyGone(saved)) shownFalls.add(game)
   game.sale = seasonal
   const eligible = canGuideBattle()
   if (replay) rememberTutorial('replay')
@@ -389,12 +411,16 @@ function prepareLevel(index, saved = null, replay = false) {
   pendingIntro = saved ? null : game
   persist()
 }
-function init(index, replay = false) {
-  prepareLevel(index, null, replay)
+function init(index, replay = false, tier = 0) {
+  prepareLevel(index, null, replay, tier)
   enterBattle()
 }
 function levelNotice() {
   const { index } = game.level
+  if (game.rival) {
+    const warning = index >= 90 ? tr(' Вожак разрушит замок одним прорывом!', ' One breach by a boss destroys the castle!') : ''
+    return toast(game.rival.name + tr(' · В финале прервите атаку оберегом (E).', ' · Use Ward (E) in the final wave.') + warning, 4800)
+  }
   if (index >= 10)
     toast(
       index >= 90
@@ -412,7 +438,8 @@ function enterBattle() {
   startIntro(null, game.level.name)
 }
 function announceBoss(enemy) {
-  const { first, name } = bossIdentity(game)
+  const { first, name } = enemy.rival ? { first: true, name: enemy.rival.name } : bossIdentity(game)
+  if (game.rival && !enemy.rival) return
   if (!first || reducedMotion.matches) {
     toast(tr('Вожак · ', 'Boss · ') + name, 2000)
     return
@@ -423,22 +450,36 @@ function announceBoss(enemy) {
   persist()
   startIntro(enemy, name)
 }
-function startIntro(boss, name) {
+function announceFall(fall) {
+  const { boss } = fall
+  if (mode || (!boss.rival && (game.rival || shownFalls.has(game)) && game.phase !== 'won')) {
+    view.fx.pop(boss, '+' + boss.gold, '#ffdf63')
+    return
+  }
+  shownFalls.add(game)
+  sum = 0
+  if (game.phase === 'wave') persist()
+  startIntro(boss, boss.rival ? tr('Владыка повержен', 'Lord defeated') : tr('Вожак повержен', 'Boss defeated'), fall)
+  sound('bossFall')
+}
+function startIntro(boss, name, fall = null) {
   mode = 'intro'
   platform.gameplay(false)
   tip.hidden = true
   $('#toast').hidden = true
   hud.inert = true
   hud.hidden = true
-  intro.classList.toggle('bossEntrance', !!boss)
+  intro.classList.toggle('bossEntrance', !!boss && !fall)
+  intro.classList.toggle('bossDefeat', !!fall)
   intro.hidden = false
-  $('#introTitle small').textContent = boss ? tr('Вожак', 'Boss') : $('#level small').textContent
+  $('#introTitle small').textContent = boss?.rival?.skill ?? (boss ? tr('Вожак', 'Boss') : $('#level small').textContent)
+  if (fall) $('#introTitle small').innerHTML = coin + '+' + boss.gold
   $('#introTitle strong').textContent = name
   introBar.style.transform = 'scaleX(0)'
   intro.style.setProperty('--veil', boss ? 0 : 1)
   intro.style.setProperty('--title', boss ? 0 : 1)
   skipIntro.focus({ preventScroll: true })
-  view.startIntro(boss)
+  view.startIntro(boss, fall)
   if (!boss) {
     if (navigator.userActivation?.hasBeenActive) sound('rift')
     last = performance.now()
@@ -446,19 +487,25 @@ function startIntro(boss, name) {
 }
 function finishIntro(skipped) {
   if (mode !== 'intro') return
-  const boss = view.intro.boss
+  const { boss, fall } = view.intro
   view.resetCamera()
-  view.draw(0)
   intro.hidden = true
   mode = ''
   hud.hidden = false
+  last = performance.now()
+  if (fall && game.phase === 'won') {
+    beginEnding()
+    view.draw(0)
+    return
+  }
+  view.draw(0)
   hud.inert = false
   if (!skipped && !boss) hud.classList.add('arriving')
   positionRing()
   if (focus) info(true)
   if (!boss) levelNotice()
+  if (fall && game.phase === 'ready') waveNotice()
   canvas.focus({ preventScroll: true })
-  last = performance.now()
 }
 skipIntro.onclick = () => finishIntro(true)
 reducedMotion.addEventListener('change', () => {
@@ -488,12 +535,15 @@ function displayBattle() {
   view.input = { chosen, pad, focus, hover, aim }
   last = performance.now()
 }
-function startPractice(solo = false) {
+function startPractice(solo = false, rival = null, seal = false, stasis = false) {
   // Entry is always through a menu. The campaign was saved when it opened.
   practice ??= { battle: game, home: inMainMenu, speed }
   practice.solo = solo
   practice.bossEscaped = false
-  game = newPractice(onEvent, solo)
+  practice.rival = rival
+  practice.seal = seal
+  practice.stasis = stasis
+  game = rival ? newRivalPractice(onEvent, rival, seal, stasis) : newPractice(onEvent, solo)
   setSpeed(1)
   displayBattle()
 }
@@ -504,6 +554,7 @@ function exitPractice() {
   setSpeed(speed)
   displayBattle()
   if (home) mainMenu()
+  else if (game.phase === 'won' || game.phase === 'lost') showResult()
   else pause()
 }
 const atPad = (id) => game.towers.find((t) => t.id === id)
@@ -547,7 +598,7 @@ function placeRing([x, y], size) {
 
 function syncHint() {
   const input = { pad, chosen, focus, page: Number($('#shop').dataset.page) }
-  if (practice) prompt = practice.solo ? soloObjective(game, input) : practiceLesson(game, input)
+  if (practice) prompt = practice.rival ? rivalLesson(game, input) : practice.solo ? soloObjective(game, input) : practiceLesson(game, input)
   else prompt = training && lesson(game, input)
   if (!practice && training && (prompt?.done || game.wave > 3)) {
     if (prompt?.done) toast(tr('Обучение пройдено! Отбейте все 6 волн.', 'Tutorial complete! Repel all 6 waves.'), 3500)
@@ -582,7 +633,7 @@ function syncHint() {
   hint.toggleAttribute('data-coach', coaching)
   visible(hint, text)
   if (!text) return
-  const step = coaching && (prompt.step ? prompt.step + '/6' : tr('Цель', 'Goal'))
+  const step = coaching && (prompt.step ? prompt.step + (practice?.rival ? '/4' : '/6') : tr('Цель', 'Goal'))
   const label = coaching ? step + '/' + text : text
   if (hint.dataset.label === label) return
   hint.dataset.label = label
@@ -614,8 +665,63 @@ function sync() {
   progress()
 }
 // Only the label and bar depend on these counters. Skip formatting unchanged frames.
-let shownSeconds, shownEnemies, shownTotal
+let shownSeconds, shownEnemies, shownTotal, shownHp, shownWarning, lastBlock
+function duelProgress() {
+  const d = game.duel
+  visible(duelPanel, d && game.phase === 'wave')
+  if (lastBlock && (lastBlock.duel !== d || d.age >= lastBlock.until)) lastBlock = null
+  if (!d) return
+  const r = game.rival
+  if (duelPanel.dataset.rival !== r.id) {
+    duelPanel.dataset.rival = r.id
+    duelPanel.style.setProperty('--ink', r.color)
+    $('#duelMark').innerHTML = sigil(r)
+    updateText($('.duelText strong'), r.name)
+    ward.title = r.effect + ' ' + r.tip
+    ward.classList.toggle('hasStasis',!!r.astral)
+    if(r.astral){
+      ward.style.setProperty('--early',(stasisStart-stasisFrames)*100/windup+'%')
+      ward.style.setProperty('--span',stasisFrames*100/windup+'%')
+    }
+    ward.classList.toggle('hasCounter',!!r.counter)
+    if (r.counter) {
+      ward.style.setProperty('--start',(r.counter-counterFrames)*100/windup+'%')
+      ward.style.setProperty('--width',counterFrames*100/windup+'%')
+    }
+  }
+  const hp = d.enemy.hp / d.enemy.max
+  if (shownHp !== hp) {
+    shownHp = hp
+    duelHp.style.transform = 'scaleX(' + hp + ')'
+  }
+  const first = game.drill && d.casts === 1
+  const finish = r.finish ?? finaleFrames
+  const opening = r.tier && d.active > finish
+  const early = !first && (!game.drill || game.drill.stasis) && stasisReady(r,d)
+  const counter = !first && counterReady(r,d)
+  ward.classList.toggle('chill',!!early)
+  ward.classList.toggle('reflect',!!counter)
+  // Gold shows the time to counter. The ward bar always tracks the full warning.
+  const time = early ? d.warning - stasisStart + stasisFrames : counter ? d.warning - r.counter + counterFrames :
+    d.warning || (opening ? d.active - finish : d.active) || d.next - d.age
+  const status = early ? tr('Стазис!','Stasis!') : counter ? tr('Контрудар!','Counter!') : d.warning ? (first ? tr('Наблюдайте', 'Watch') : tr('Прервите', 'Block')) : r.tier ? (opening || !d.active ? r.first : r.last) : r.skill
+  const seconds = time < 60 && time > 0
+    ? (Math.ceil(time/6)/10).toString().replace('.',tr(',','.')) : Math.ceil(time/60)
+  updateText(duelSkill, lastBlock?.chilled ? tr('Стазис · +25','Stasis · +25') : lastBlock?.reflected ? tr('Контрудар · +25','Counter · +25') : lastBlock ? tr('Отражено · +25', 'Blocked · +25') : status + ' · ' + seconds + tr(' с', 's'))
+  const disabled = !d.warning || first || !!(game.drill && r.counter && d.warning>(game.drill.stasis?stasisStart:r.counter))
+  if (ward.disabled !== disabled) ward.disabled = disabled
+  if (shownWarning !== d.warning) {
+    shownWarning = d.warning
+    wardMeter.style.transform = 'scaleX(' + d.warning / windup + ')'
+    duelPanel.classList.toggle('casting', !!d.warning)
+  }
+}
+ward.onclick = () => {
+  if (mode || suspended || ward.disabled || !game.ward()) return
+  sync()
+}
 function progress() {
+  duelProgress()
   const ready = game.phase === 'ready'
   const countdown = ready && game.wave ? Math.ceil(game.intermission / 60) : 0
   if (launch.dataset.seconds !== String(countdown)) {
@@ -632,10 +738,10 @@ function progress() {
       Math.ceil(((active ? e.end : e.start) - game.waveFrames) / 60) + tr(' с', 's')
     updateText(weatherAlert, text)
   }
-  const cd = Math.ceil(game.cooldown)
+  const cd = game.silenced ? '×' : Math.ceil(game.cooldown)
   if (cooldown.textContent !== (cd ? String(cd) : '')) {
     cooldown.textContent = cd || ''
-    spell.classList.toggle('cool', cd > 0)
+    spell.classList.toggle('cool', !!cd)
   }
   spell.classList.toggle('ready', game.phase === 'wave' && !cd)
   if (game.phase !== 'wave') return
@@ -650,21 +756,63 @@ function progress() {
   updateText(waveProgress, label)
   waveBar.style.transform = 'scaleX(' + Math.max(0, 1 - alive / game.total) + ')'
 }
-function onEvent(key, o) {
+function waveNotice() {
+  toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
+}
+function onEvent(key, o, reflected = false, chilled = false) {
   // Queue the save after the action has fully updated projectiles and enemies.
-  if (!practice && ['build', 'upgrade', 'sell', 'start', 'spell', 'wave'].includes(key))
+  if (!practice && (['build', 'upgrade', 'sell', 'start', 'spell', 'ward', 'rivalStrike', 'sealBreak', 'wave'].includes(key) ||
+    (key === 'kill' && o.rival)))
     queueMicrotask(() => persist(key === 'wave'))
   if (key === 'spawn' && o.type === 'boss') {
     pendingBoss = o
     sound('boss')
+  } else if (key === 'stasisReady') {
+    if (!game.drill || (game.drill.stasis && o.casts>1)) sound(key,game.rival)
+    if (inLesson()) syncHint()
+  } else if (key === 'counterReady') {
+    if (!game.drill || o.casts>1) sound(key,game.rival)
+    if (inLesson()) syncHint()
+  } else if (key === 'sealBreak') {
+    sound('ward')
+    view.fx.burst(o.enemy,'#ffe990',1.8)
+    view.fx.pop(o.enemy,tr('Печать разбита!','Seal broken!'),'#ffe990')
+    if (inLesson()) syncHint()
+  } else if (key === 'legendFinale' || key === 'legendEnd') {
+    if (key === 'legendFinale') sound(key, game.rival)
+    if (inLesson()) syncHint()
+  } else if (key === 'rivalWarn' || key === 'rivalStrike' || key === 'ward') {
+    sound(key, game.rival)
+    if (key === 'ward') {
+      // A late block deserves the same feedback even when the next
+      // warning starts less than four seconds from now.
+      if (reflected) {
+        sound('counter',game.rival)
+        view.fx.burst(o.enemy,'#ffe97f',2.2)
+      }
+      if (chilled) {
+        sound('stasis',game.rival)
+        view.fx.burst(o.enemy,'#58efff',2)
+      }
+      lastBlock = { duel:o, until:o.age + 75, reflected, chilled }
+      view.fx.burst(o.enemy, '#aaffef', 1.4)
+      view.fx.pop(o.enemy, chilled ? tr('Стазис! +25','Stasis! +25') : reflected ? tr('Контрудар! +25','Counter! +25') : '+25', '#ffdf63')
+    }
+    if (key === 'rivalStrike' && game.silenced && chosen === 'meteor') clear()
+    if (key === 'rivalStrike' && game.rival.id === 'thief' && o.taken) view.fx.pop(o.enemy, '−' + o.taken, game.rival.color)
+    sync()
   } else if (key === 'impact') sound(o.type + 'Impact')
   else if (key === 'fire') sound(o.type)
-  else if (key !== 'impact' && key !== 'spawn' && key !== 'hit') sound(key)
+  else if (key !== 'win' && key !== 'spawn' && key !== 'hit') sound(key)
   if (['build', 'upgrade', 'sell'].includes(key)) view.place(o, key === 'sell')
-  view.event(key, o)
+  const fall = view.event(key, o, !reducedMotion.matches)
+  if (fall) {
+    if (!pendingFall || o.rival) pendingFall = fall
+    else view.fx.pop(o, '+' + o.gold, '#ffdf63')
+  }
   if (inLesson() && key === 'spawn') syncHint()
   if (practice?.solo && key === 'leak' && o.type === 'boss') practice.bossEscaped = true
-  if (key === 'leak' && !game.lives) game.breach = { type: o.type, tip: defeatTip(game, o.type) }
+  if (key === 'leak' && !game.lives) game.breach = { type: o.type, tip: o.rival?.tip ?? defeatTip(game, o.type) }
   if (['start', 'wave', 'leak', 'kill', 'win', 'lose'].includes(key)) sync()
   if (key === 'leak' && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     $('#lives').parentElement.animate([{ transform: 'scale(1.25)', color: '#ff8275' }, {}], { duration: 410 })
@@ -676,7 +824,9 @@ function onEvent(key, o) {
       updateMarket()
     }
     if (chosen === 'meteor') clear()
-    toast(tr('Волна отбита!  +45 монет', 'Wave cleared!  +45 coins'), 2650)
+    // Lord maps reserve the close-up for the final duel. An earlier
+    // leader can finish the wave without starting a cutscene.
+    if (!pendingFall || game.rival || shownFalls.has(game)) waveNotice()
   }
   if (key === 'win' || key === 'lose') finish()
 }
@@ -919,6 +1069,7 @@ canvas.oncontextmenu = (e) => {
   if (!mode) clear()
 }
 function practiceTip() {
+  if (practice?.rival) return toast(prompt?.text || game.rival.tip)
   if (prompt?.step === 1) return toast(tr('Сначала выберите площадку в кольце у поворота.', 'First select the circled pad by the bend.'))
   if (prompt?.step === 2) return toast(tr('Выберите Стрелка. Оставьте 150 монет на два улучшения.', 'Choose Archer. Save 150 coins for two upgrades.'))
   if (prompt && !prompt.running) toast(prompt.instruction || prompt.text)
@@ -1032,6 +1183,7 @@ $('#spell').onclick = () => {
     toast(tr('Метеорит доступен во время волны', 'Meteor is only available during a wave'))
     return
   }
+  if (game.silenced) return toast(game.rival.effect)
   if (game.cooldown) {
     toast(tr('Перезарядка: ', 'Cooldown: ') + Math.ceil(game.cooldown) + tr(' с', 's'))
     return
@@ -1083,9 +1235,13 @@ function conditions() {
   const n = game.wave + Number(game.phase === 'ready')
   const e = forecast(game.level, n)
   const warning = e ? '<div><b>' + e.name + ' · ' + e.start / 60 + '–' + e.end / 60 + ` ${tr('с', 's')}</b> · ` + e.description + '</div>' : ''
-  if (!game.level.traits.length && !e) return ''
+  const final = n === game.level.waves && !practice
+  if (!game.level.traits.length && !e && !final) return ''
   return (
     '<div class="conditions">' + warning +
+    (final ? '<div><b>' + tr('Ярость', 'Fury') + ' · +' + furyPercent(game.level.index) +
+      '%</b> ' + tr('к скорости первого вожака при здоровье ниже ', 'speed for the first boss below ') +
+      furyThreshold(game.level.index) + tr('%. Лёд гасит рывок.', '% health. Slow effects suppress it.') + '</div>' : '') +
     (game.level.index >= 90 ? `<b>${tr('Любой прорыв вожака уничтожит замок.', 'A single boss reaching the castle will destroy it.')}</b>` : '') +
     game.level.traits
       .map(
@@ -1114,7 +1270,7 @@ function viewWave() {
     'scout',
     tr('Волна ', 'Wave ') + n + tr(' из ', ' of ') + game.level.waves,
     game.level.name,
-    `<p>${tr('Врагов в волне ·', 'Enemies in this wave ·')} ` + enemies.length + `. ${tr('Справа указаны потери жизней при прорыве.', 'The number on the right shows how many lives each enemy costs if it gets through.')}</p>` + list + conditions(),
+    (game.rival ? lordInfo(game.rival) : '') + `<p>${tr('Врагов в волне ·', 'Enemies in this wave ·')} ` + enemies.length + `. ${tr('Справа указаны потери жизней при прорыве.', 'The number on the right shows how many lives each enemy costs if it gets through.')}</p>` + list + conditions(),
     [
       [
         ready ? tr('Начать волну', 'Start wave') : tr('Продолжить', 'Resume'),
@@ -1145,6 +1301,7 @@ function closeOverlay() {
   canvas.focus({ preventScroll: true })
 }
 function backModal() {
+  if (mode === 'lords') return galleryBack()
   if (mode === 'intro') return finishIntro(true)
   if (mode === 'ending' || marketBusy || changingLevel || (mode === 'market' && account.retryDebit?.reloadOnly)) return
   if (mode === 'home') return
@@ -1181,7 +1338,7 @@ function show(key, title, sub, body, actions, closable = true) {
   ).join('')
   const contents = key === 'won' || key === 'lost'
     ? `<div class="resultSummary">${body}</div><div class="resultActions">${buttons}</div>`
-    : body + buttons
+    : key === 'lords' ? body + `<div class="lordActions">${buttons}</div>` : body + buttons
   dialog.innerHTML =
     (closable ? close : '') +
     (key === 'lost' ? `<div class="fallenCrest">${brokenShield}</div>` : '') +
@@ -1204,17 +1361,17 @@ const practiceButton = [tr('Обучение', 'Training'), 'training', startPra
 const soloTitle = tr('Самостоятельный бой', 'Solo practice')
 const startSolo = () => startPractice(true)
 let previous
-function loadLevel(index, replay = false) {
-  if (!unlocked(index)) return
-  if (!hasBattleProgress(game)) return init(index, replay)
-  previous = replay ? help : mode === 'campaign' ? () => campaign(page) : pause
+function loadLevel(index, replay = false, tier = 0, cancel) {
+  if (!unlocked(index) || !tierUnlocked(records[index],tier) || (tier && practice)) return
+  if (!hasBattleProgress(game)) return init(index, replay, tier)
+  previous = cancel ?? (replay ? help : mode === 'campaign' ? () => campaign(page) : pause)
   show(
     'confirm',
     replay ? tr('Начать обучение?', 'Start tutorial?') : tr('Начать заново?', 'Restart?'),
     levels[index].name,
     `<p>${tr('Текущий бой и его монеты будут потеряны. Звёзды за пройденные уровни сохранятся.', 'You will lose the current battle and its coins. Stars earned on completed maps are safe.')}</p>`,
     [
-      [tr('Начать', 'Start'), 'play', () => init(index, replay), true],
+      [tr('Начать', 'Start'), 'play', () => init(index, replay, tier), true],
       [tr('Отмена', 'Cancel'), 'close', previous],
     ],
   )
@@ -1253,14 +1410,14 @@ function pause() {
       ? tr('Защитите замок без потерь. Учебный бой не влияет на кампанию.', 'Keep all 20 lives. Practice does not affect the campaign.')
       : tr('Тренировка занимает одну волну. Ваш бой в кампании приостановлен.', 'Practise for one wave. Your campaign battle is paused.')}</p>`, [
       [tr('Продолжить', 'Resume'), 'play', dismiss, true],
-      [tr('Заново', 'Restart'), 'restart', practice.solo ? startSolo : startPractice],
+      [tr('Заново', 'Restart'), 'restart', practice.solo ? startSolo : () => startPractice(false, practice.rival, practice.seal, practice.stasis)],
       [tr('Выйти из обучения', 'Leave training'), 'close', exitPractice],
     ])
   if (inMainMenu) return mainMenu()
   show('pause', tr('Пауза', 'Paused'), game.level.name, '', [
     [tr('Продолжить', 'Resume'), 'play', dismiss, true],
     ...(hasMainMenu() ? [[tr('Главное меню', 'Main menu'), 'home', mainMenu]] : []),
-    [tr('Заново', 'Restart'), 'restart', () => loadLevel(game.level.index)],
+    [tr('Заново', 'Restart'), 'restart', () => loadLevel(game.level.index, false, game.rival?.tier)],
     mapButton,
     ...(hasMarket(account) ? [[marketTitle(account), 'bag', openMarket]] : []),
     [tr('Статистика', 'Stats'), 'chart', () => campaign(game.level.chapter, true)],
@@ -1328,6 +1485,7 @@ function help() {
     gameTitle,
     `
     <button id="practice" class="button primary">${icon('training')}${tr('Обучение · Одна волна', 'Training · One wave')}</button>
+    <button id="lordTraining" class="button">${shield}${tr('Владыки · Обучение', 'Lords · Training')}</button>
     <button id="solo" class="button">${icon('play')}${soloTitle}</button>
     <p>${tr('Пройдите шесть шагов с подсказками или защитите замок самостоятельно. Ваш бой в кампании и монеты сохранятся.', 'Follow six guided steps or defend the castle on your own. You keep your campaign battle and coins.')}</p>
     ${toggle ? `<button id="toggleHints" class="button" aria-pressed="${training}">${tr('Подсказки в этом бою', 'Hints in this battle')}<b></b></button>` : ''}
@@ -1344,6 +1502,7 @@ function help() {
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
   $('#practice').onclick = () => startPractice()
+  $('#lordTraining').onclick = () => gallery(game.rival ?? rivalAt(1), help)
   $('#solo').onclick = startSolo
   if (toggle) {
     const button = $('#toggleHints')
@@ -1421,7 +1580,7 @@ let page = 0,
   listStats = false,
   bookReturn = ''
 function campaign(part = game.level.chapter, statsTab = false) {
-  if (mode !== 'campaign' && mode !== 'confirm') bookReturn = mode
+  if (!['campaign', 'confirm', 'lords'].includes(mode)) bookReturn = mode
   page = Math.max(0, Math.min(9, part))
   listStats = statsTab
   const info = summary(records, stars)
@@ -1438,7 +1597,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
       const i = l.index
       const open = unlocked(i)
       return `<button data-lvl="${i}" ${open ? '' : 'disabled'} aria-label="${i + 1}. ${l.name}${open ? '' : tr(', закрыто', ', locked')}" class="${i === game.level.index ? 'current' : ''} ${next === i && !stars[i] ? 'next' : ''}">
-    ${miniMap(l)}<small>${i + 1}</small>${open ? '' : icon('lock')}<span>${l.name}</span>${starRow(stars[i] || 0)}</button>`
+    ${miniMap(l)}${rivalAt(i) ? sigil(rivalAt(i), records[i]?.sigil) : ''}<small>${i + 1}</small>${open ? '' : icon('lock')}<span>${l.name}</span>${starRow(stars[i] || 0)}</button>`
     })
     .join('')
   const rows = statsTab ? cards
@@ -1458,7 +1617,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
   const statsBody = `<div class="metrics">${metrics.map(([k, n]) => `<div><strong>${n}</strong>${k}</div>`).join('')}</div>
      <div class="ledgertable"><table><thead><tr><th>${tr('Карта', 'Map')}</th><th>${star}</th><th>${tr('В/П', 'W/L')}</th><th>${tr('Волна', 'Wave')}</th><th>${tr('Враги', 'Enemies')}</th><th>${heart}</th><th>${tr('Время', 'Time')}</th></tr></thead><tbody>${rows}</tbody></table></div>
      <p>${tr('В/П — победы и поражения. Для каждой карты показаны лучшая волна, максимум жизней при победе и лучшее время.', 'W/L means wins and losses. Each map shows the highest wave reached, the most lives left in a win and your fastest time.')}</p>`
-  const footer = `<div class="bookfoot">${info.completed === 100 ? tr('Все карты пройдены!', 'All maps cleared!') : `<button id="frontier">${tr('К уровню', 'Go to level')} ${next + 1} · ${levels[next].name}</button>`}</div>`
+  const footer = `<div class="bookfoot"><button id="lordBook">${tr('Владыки', 'Lords')} · ${sealCount()}/${allRivals.length}</button>${info.completed === 100 ? tr('Все карты пройдены!', 'All maps cleared!') : `<button id="frontier">${tr('К уровню', 'Go to level')} ${next + 1} · ${levels[next].name}</button>`}</div>`
   show(
     'campaign',
     tr('Кампания', 'Campaign'),
@@ -1466,6 +1625,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
     [],
   )
+  $('#lordBook').onclick = () => gallery(game.rival && game.level.chapter === page ? game.rival : rivalAt(page * 10 + 1), () => campaign(page, listStats))
   $('#chapter').onclick = () => {
     $('#chapters').hidden = !$('#chapters').hidden
     $('#chapter').setAttribute('aria-expanded', String(!$('#chapters').hidden))
@@ -1590,6 +1750,11 @@ function finish() {
     // Commit the result before the first frame of the ending, even on pagehide.
     persist(true)
   }
+  // The result is already durable. Only the celebration waits for the fall.
+  if (game.phase !== 'won' || !pendingFall) beginEnding()
+}
+function beginEnding() {
+  if (game.phase === 'won') sound('win')
   if (reducedMotion.matches) return showResult()
   mode = 'ending'
   hud.inert = true
@@ -1629,7 +1794,14 @@ function defeatAdvice() {
 function showPracticeResult(won, starsWon) {
   const back = [practice.home ? tr('Главное меню', 'Main menu') : tr('Вернуться к игре', 'Back to game'),
     practice.home ? 'home' : 'close', exitPractice]
-  const repeat = [tr('Повторить обучение', 'Repeat training'), 'restart', startPractice]
+  const repeat = [tr('Повторить обучение', 'Repeat training'), 'restart', () => startPractice(false, practice.rival, practice.seal, practice.stasis)]
+  const more = [tr('Владыки · Обучение', 'Lords · Training'), 'training', () => gallery(practice.rival || rivalAt(1), showResult)]
+  if (practice.rival) {
+    more[3] = true
+    return show(won ? 'won' : 'lost', practice.seal ? tr('Печать разбита!', 'Seal broken!') : game.drill.chilled ? tr('Стазис освоен!','Stasis mastered!') : game.drill.countered ? tr('Контрудар освоен!', 'Counter mastered!') : tr('Оберег освоен!', 'Ward mastered!'), practice.rival.name,
+      starsWon + '<p>' + practice.rival.tip + '</p><p>' + tr('В кампании прерывайте атаки, чтобы получить по 25 монет. Учебные награды не сохраняются.', 'Block attacks in the campaign for 25 gold each. Training rewards are temporary.') + '</p>',
+      [more, repeat, back], false)
+  }
   const perfect = game.lives === 20
   const title = practice.solo
     ? perfect ? tr('Без потерь!', 'Flawless defence!') : tr('Замок выстоял', 'Castle defended')
@@ -1641,6 +1813,7 @@ function showPracticeResult(won, starsWon) {
   const actions = practice.solo
     ? perfect ? [back, retry, repeat] : [retry, repeat, back]
     : [[soloTitle, 'play', startSolo], repeat, back]
+  if (!practice.solo) actions.push(more)
   actions[0][3] = true
   show(won ? 'won' : 'lost', won ? title : tr('Замок пал', 'Castle lost'),
     practice.solo ? soloTitle : tr('Учебный бой', 'Training battle'),
@@ -1665,7 +1838,7 @@ function starFeedback() {
 
 function showCampaignResult(won, i, starsWon) {
   const feedback = won && starFeedback()
-  const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i), !won], mapButton]
+  const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i, false, game.rival?.tier), !won], mapButton]
   if (hasMainMenu()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
     prepareLevel(won ? frontier(stars) : i)
     mainMenu()
@@ -1676,6 +1849,11 @@ function showCampaignResult(won, i, starsWon) {
     won ? tr('Победа!', 'Victory!') : tr('Замок пал', 'Castle lost'),
     game.level.name + ' · ' + tr('Волна ', 'Wave ') + game.wave + '/' + game.level.waves,
     starsWon + resultStats() + (won ? '' : defeatAdvice()) +
+      (won && game.trophy ? `<p class="newSeal">${sigil(game.rival, true)}<span>${game.newSigil ? tr('Новая печать', 'New seal') + ' · ' : ''}${game.rival.name}
+        <br>${lordStats(game.rival)}
+        ${game.perfectWard && game.lives === 20 ? '<br>♛ ' + tr('Корона за безупречную защиту', 'Crown for perfect defence') : ''}
+        ${game.newSigil && !game.rival.tier ? '<br>'+tr('Открыты Созвездия','Constellations unlocked') : ''}
+        ${game.newSigil && game.rival.tier!==63 && game.rival.tier + 1 < ranks.length ? '<br>' + tr('Открыт новый бой','New duel unlocked') + ' · ' + rivalAt(i, game.rival.tier+1).name : ''}</span></p>` : '') +
       (feedback ? `<p class="starTip">${feedback}</p>` : '') +
       (game.unlockMessage ? `<p class="reward">${tr('Открыто ·', 'Unlocked ·')} `+game.unlockMessage+'</p>' : '') +
       (won && i < 99 ? `<p>${tr('Дальше ·', 'Next ·')} ${i + 2}. ${levels[i + 1].name}</p>` : '') +
@@ -1714,7 +1892,7 @@ window.addEventListener('keydown', (e) => {
         ? '='
         : null
   if (hotkey) choose(types[e.shiftKey && /^[1-8]$/.test(hotkey) ? 11+Number(hotkey) : hotkeys.indexOf(hotkey)])
-  const id = { KeyQ: '#spell', KeyM: '#sound', KeyF: '#speed', KeyP: '#pause' }[e.code]
+  const id = { KeyE: '#ward', KeyQ: '#spell', KeyM: '#sound', KeyF: '#speed', KeyP: '#pause' }[e.code]
   if (id) $(id).click()
 })
 let last = performance.now()
@@ -1799,7 +1977,7 @@ async function boot() {
   tutorialPreference = readLocal(tutorialKey)
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
-  if (saved && !unlocked(saved.level.index)) saved = null
+  if (saved && (!unlocked(saved.level.index) || !tierUnlocked(records[saved.level.index], saved.rival?.tier))) saved = null
   prepareLevel(saved?.level.index ?? frontier(stars), saved)
   badge(account)
   setInterval(() => badge(account), 1000)
@@ -1861,9 +2039,9 @@ function loop(now) {
   if (mode === 'intro') {
     const previous = view.intro.pose
     view.draw(dt)
-    const { age, duration, pose, boss } = view.intro
+    const { age, duration, pose, boss, fall } = view.intro
     if (boss) {
-      if (!previous?.impact && pose.impact > 0) sound('bossLanding')
+      if (!previous?.impact && pose.impact > 0) sound(fall ? 'bossShatter' : 'bossLanding')
       intro.style.setProperty('--title', pose.title)
     } else if ((!previous || previous.arrival < 0) && pose.arrival >= 0 && navigator.userActivation?.hasBeenActive) sound('arrival')
     introBar.style.transform = `scaleX(${Math.min(1, age / duration)})`
@@ -1883,12 +2061,16 @@ function loop(now) {
     if (view.dirty && view.input) view.draw(0)
     return
   }
-  const sim = dt * (game.phase === 'wave' ? speed : 1)
+  const sim = dt * (game.phase === 'wave' && !game.duel?.warning ? speed : 1)
   sum += sim
   while (sum >= 1 / 60 && !mode && !waitingForStudent()) {
     if (game.phase === 'ready') game.countdown()
     else game.update(1 / 60)
     sum -= 1 / 60
+    if (pendingFall) {
+      announceFall(pendingFall)
+      pendingFall = null
+    }
     if (pendingBoss) {
       if (!mode && game.phase === 'wave' && pendingBoss.hp > 0) announceBoss(pendingBoss)
       pendingBoss = null
@@ -1917,3 +2099,325 @@ boot().catch(error => {
   retry.onclick = () => location.reload()
   bootScreen.querySelector('i')?.replaceWith(retry)
 })
+
+let galleryBack
+function sealCount(list = allRivals) {
+  let count = 0
+  for (const r of list) if (victories(records,r)) count++
+  return count
+}
+function lordInfo(r) {
+  const opening = r.tier ? String((r.duration - (r.finish ?? finaleFrames))/60) : ''
+  return `<div class="lordInfo" style="--ink:${r.color};--metal:${r.metal}">
+    <img alt="" src="${view.portraitOf('boss', r)}">
+    <div><small>${tr('Карта', 'Map')} ${r.map} · ${tr('Последняя волна', 'Final wave')}</small>
+    <h3>${r.name}</h3>
+    ${r.tier ? '<b>' + r.first + tr(' · '+opening.replace('.',',')+' с', ' · '+opening+'s') + '</b> ' + r.start +
+      '<br><b>' + r.last + (r.astral ? tr(' · 0,8 с',' · 0.8s') : r.counter ? tr(' · 1,8 с',' · 1.8s') : tr(' · 2,5 с', ' · 2.5s')) + '</b> ' + r.end : '<b>' + r.skill + '</b> · ' + r.effect}</div>
+    <div class="lordTip">${r.tip}</div>
+    </div>`
+}
+function furyPercent(index) {
+  return +(100 * fury(index)).toFixed(1)
+}
+function duelSeconds(frames) {
+  return frames ? (frames / 60).toFixed(2) + tr(' с', 's') : '—'
+}
+function lordStats(r) {
+  const { wins, best, crown } = lordRecord(records, r)
+  return (crown ? '♛ ' : '') + tr('Побед', 'Wins') + ' · ' + wins +
+    '　' + tr('Рекорд', 'Best') + ' · ' + duelSeconds(best)
+}
+const extraOrders = [...eclipseOrders,...elementOrders,...astralOrders]
+const bookTabs = ['sealTab','legendTab','titanTab','dragonTab','spiderTab','crabTab','phoenixTab','mageTab',
+  'wolfTab','stagTab','owlTab','turtleTab','scorpionTab','mantisTab','rayTab','engineTab',...extraOrders.map(o=>o.key+'Tab')]
+const families = [tr('Печати','Seals'),tr('Легенды','Legends'),tr('Титаны','Titans'),tr('Драконы','Dragons'),
+  tr('Пауки','Spiders'),tr('Крабы','Crabs'),tr('Фениксы','Phoenixes'),tr('Маги','Mages'),
+  tr('Волки','Wolves'),tr('Олени','Stags'),tr('Совы','Owls'),tr('Черепахи','Turtles'),
+  tr('Скорпионы','Scorpions'),tr('Богомолы','Mantises'),tr('Скаты','Rays'),tr('Колоссы','Colossi'),...extraOrders.map(o=>o.plural)]
+const family = [tr('Владыка','Lord'),tr('Легенда','Legend'),tr('Титан','Titan'),tr('Дракон','Dragon'),
+  tr('Паук','Spider'),tr('Краб','Crab'),tr('Феникс','Phoenix'),tr('Маг','Mage'),
+  tr('Волк','Wolf'),tr('Олень','Stag'),tr('Сова','Owl'),tr('Черепаха','Turtle'),
+  tr('Скорпион','Scorpion'),tr('Богомол','Mantis'),tr('Скат','Ray'),tr('Колосс','Colossus'),...extraOrders.map(o=>o.label)]
+const seriesName = tier => tier<32 ? families[tier] : (tier<64 ? schools[Math.floor((tier-32)/8)] : skies[Math.floor((tier-64)/8)]).label+' · '+families[tier]
+const searchTerm = s => s.trim().toLowerCase().replaceAll('ё','е')
+const rivalNames = allRivals.map(r=>searchTerm(r.name))
+function gallery(selected, back, ranking = false, rankState = null) {
+  galleryBack = ranking ? () => gallery(selected, back)
+    : rankState ? () => gallery(selected,back,true,rankState) : back
+  const counts = ranks.map(sealCount)
+  const wonCount = counts.reduce((total,n) => total+n,0)
+  const list = ranks[selected.tier]
+  const book = Math.floor(selected.tier/8)
+  const books = [['realmTab',tr('Владыки','Lords')],['clanTab',tr('Кланы','Clans')],
+    ['sunTab',tr('Солнце','Sun')],['moonTab',tr('Луна','Moon')],
+    ...[...schools,...skies].map(s=>[s.key+'Tab',s.label])]
+  const skyCount = counts.slice(64).reduce((total,n)=>total+n,0)
+  const tabs = `<div class="lordBooks paths">
+    <button id="realmBook" aria-pressed="${!ranking && !selected.astral}">${tr('Рубеж','Realm')}<small>${wonCount-skyCount}/5120</small></button>
+    <button id="astralBook" aria-pressed="${!ranking && !!selected.astral}">${tr('Созвездия','Constellations')}<small>${skyCount}/5120</small></button>
+    <button id="rankTab" aria-pressed="${ranking}">${tr('Рейтинг', 'Ranking')}<small>${wonCount}/${allRivals.length}</small></button>
+  </div><div class="lordBooks">
+    ${books.map(([key,label],i) => {
+      if ((i>=8)!==!!selected.astral) return ''
+      const n = counts.slice(i*8,i*8+8).reduce((total,n)=>total+n,0)
+      return `<button id="${key}" aria-pressed="${!ranking && i===book}">${label}<small>${n}/640</small></button>`
+    }).join('')}
+  </div>` + (ranking ? '' : `<div class="lordTabs">
+    ${bookTabs.map((id,i) => Math.floor(i/8)===book ?
+      `<button id="${id}" aria-pressed="${selected.tier === i}">${families[i]}<small>${counts[i]}/${ranks[i].length}</small></button>` : '').join('')}
+  </div>`)
+  const title = tr('Владыки рубежа', 'Lords of the realm')
+  const goBack = [tr('Назад', 'Back'), 'close', galleryBack]
+  if (ranking) {
+    const ranked = lordRanking(records, allRivals)
+    const maps = mapRanking(records,allRivals)
+    let rankingMode = rankState?.rankingMode ?? 'rankLords'
+    const series = ranks.map((list,tier)=>({tier, won:counts[tier], crowns:0, wins:0, best:null, total:list.length}))
+    for (const {rival:r,wins,best,crown} of ranked) {
+      const row = series[r.tier]
+      row.wins += wins
+      if (crown) row.crowns++
+      if (best && (!row.best || best<row.best)) row.best = best
+    }
+    series.sort((a,b)=>b.won-a.won || b.crowns-a.crowns || b.wins-a.wins || a.tier-b.tier)
+    const pageSize = 20
+    const filters = [['all',tr('Все','All')],['won',tr('Победы','Won')],['pending',tr('Остались','Left')],
+      ['ready',tr('Доступны','Ready')],
+      ['uncrowned',tr('Без ♛','No ♛')]]
+    let filter = rankState?.filter ?? 'all'
+    let offset = 0
+    const uncrowned = row => row.wins > 0 && row.rival.tier > 0 && !row.crown
+    const openMaps = levels.map((_,i)=>unlocked(i))
+    const ready = new Set()
+    for (const {map,next,sky} of maps) {
+      if (!openMaps[map-1]) continue
+      for (const candidate of [next,sky])
+        if (candidate && tierUnlocked(records[map-1],candidate.tier)) ready.add(candidate.index)
+    }
+    const trophies = ranked.filter(row=>row.wins)
+      .sort((a,b)=>(a.best ?? Infinity)-(b.best ?? Infinity) || b.wins-a.wins || a.rival.index-b.rival.index)
+    const search = tr('Имя или номер карты','Name or map number')
+    show('lords',title,tr('Победы в кампании','Campaign victories'),tabs +
+      `<div class="lordFilter rankMode"><button id="rankLords">${tr('Соперники','Rivals')}</button>
+        <button id="rankHall">${tr('Трофеи','Trophies')}</button>
+        <button id="rankMaps">${tr('Прогресс карт','Map progress')}</button>
+        <button id="rankSeries">${tr('Серии','Series')}</button></div>
+        <div id="rankOptions"><div class="rankSearch"><input type="search" id="rankSearch" aria-label="${search}" placeholder="${search}" maxlength="48">
+        <select id="rankGroup" aria-label="${tr('Группа','Group')}"><option value="">${tr('Все группы','All groups')}</option>
+          ${families.map((label,i) => `<option value="${i}">${seriesName(i)}</option>`).join('')}</select></div>
+        <div class="lordFilter">${filters.map(([key,label]) => `<button data-filter="${key}">${label} <b></b></button>`).join('')}</div>
+        <div class="rankTools">
+          <span id="rankCrowns"></span>
+          <select id="rankSort" aria-label="${tr('Сортировка','Sort by')}">
+            <option value="wins">${tr('Больше побед','Most wins')}</option>
+            <option value="time">${tr('Быстрее всех','Fastest duel')}</option>
+            <option value="map">${tr('По картам','Map order')}</option>
+          </select>
+        </div>
+        </div><div class="rankPages"><button id="rankPrev" aria-label="${tr('Назад','Previous')}">‹</button>
+          <b aria-live="polite"></b><button id="rankNext" aria-label="${tr('Далее','Next')}">›</button></div>
+        <div id="rankRows"></div>`,[goBack])
+    const searchBox = $('#rankSearch')
+    const group = $('#rankGroup')
+    const order = $('#rankSort')
+    order.value = rankState?.sort ?? 'wins'
+    group.value = rankState?.group ?? ''
+    searchBox.value = rankState?.term ?? ''
+    const next = $('#rankNext'), prev = $('#rankPrev')
+    const rows = $('#rankRows')
+    const controls = dialog.querySelectorAll('[data-filter]')
+    // Render one page. Input stays in the same DOM node, preserving the
+    // caret and the mobile keyboard while results change.
+    const paginate = (page,total) => {
+      offset = page
+      rows.classList.toggle('wideRanks', offset + pageSize >= 1000)
+      prev.disabled = !offset
+      next.disabled = offset + pageSize >= total
+      $('.rankPages b').textContent = total ? `${offset+1}–${Math.min(offset+pageSize,total)} / ${total}` : '0'
+    }
+    const update = (page = 0) => {
+      for(const id of ['rankLords','rankHall','rankMaps','rankSeries'])
+        $('#'+id).setAttribute('aria-pressed',String(rankingMode===id))
+      $('#rankOptions').hidden = rankingMode!=='rankLords'
+      if (rankingMode==='rankHall') {
+        paginate(page,trophies.length)
+        if (!trophies.length) {
+          rows.innerHTML = '<p>'+tr('Победите босса и защитите замок до конца волны. Здесь появятся ваши лучшие бои.',
+            'Defeat a boss and hold the castle to the end of the wave to display your best duels here.')+'</p>'
+          return
+        }
+        const podium = page ? 0 : Math.min(trophies.length,3)
+        rows.innerHTML = (podium ? `<div class="trophyTitle">${tr('Быстрейшие победы','Fastest victories')}</div>
+          <div class="podium">${trophies.slice(0,podium).map(({rival:r,wins,best,crown},index)=>
+            `<button data-ranked="${r.index}"><strong>#${index+1} · ${duelSeconds(best)}</strong>
+              <img alt="" src="${view.portraitOf('boss',r)}"><span>${crown?'♛ ':''}${r.name}</span>
+              <small>${tr('Карта','Map')} ${r.map} · ×${wins}</small></button>`).join('')}</div>` : '') +
+          trophies.slice(page+podium,page+pageSize).map(({rival:r,wins,best,crown},i)=>
+            `<button class="lordRow" data-ranked="${r.index}" data-won="true">
+              <b>${page+podium+i+1}</b>${sigil(r,wins)}
+              <span>${crown?'♛ ':''}${r.name}<small>${tr('Карта','Map')} ${r.map} · ${seriesName(r.tier)}</small></span>
+              <b>×${wins}</b><span>${duelSeconds(best)}</span>
+            </button>`).join('')
+        return
+      }
+      if (rankingMode==='rankSeries') {
+        paginate(page,series.length)
+        rows.innerHTML = `<div class="lordRow mapRow rankHeader"><span>#</span><span>${tr('Серия · рекорд','Series · best')}</span><span>${tr('Печати','Seals')}</span><span>♛</span></div>` +
+          series.slice(page,page+pageSize).map(({tier,won,total,crowns,wins,best},i)=>
+            `<button class="lordRow mapRow" data-series="${tier}" data-won="${!!won}">
+              <b>${won?page+i+1:'–'}</b><span>${seriesName(tier)}
+                <small>${tr('Побед','Wins')} · ${wins}　${duelSeconds(best)}</small>
+                <i class="mapBar" style="--pct:${100*won/total}%"></i></span>
+              <b>${won}/${total}</b><span>${tier ? crowns+'/'+total : '—'}</span>
+            </button>`).join('')
+        return
+      }
+      if (rankingMode==='rankMaps') {
+        paginate(page,maps.length)
+        rows.innerHTML = `<div class="lordRow mapRow rankHeader"><span>#</span><span>${tr('Карта · следующая цель','Map · next rival')}</span><span>${tr('Печати','Seals')}</span><span>♛</span></div>` +
+          maps.slice(page,page+pageSize).map(({map,won,total,crowns,next,last},i) =>
+            `<button class="lordRow mapRow" data-ranked="${(next ?? last).index}" data-map="${map}" data-won="${!!won}">
+              <b>${won ? page+i+1 : '–'}</b><span>${tr('Карта','Map')} ${map}
+                <small>${next ? next.name : tr('Все побеждены','All defeated')}</small>
+                <i class="mapBar" style="--pct:${100*won/total}%"></i></span>
+              <b>${won}/${total}</b><span>${crowns}/${total-1}</span>
+            </button>`).join('')
+        return
+      }
+      const term = searchTerm(searchBox.value)
+      const matches = ranked.filter(({rival:r}) =>
+        (!group.value || r.tier === Number(group.value)) &&
+        (!term || r.map === Number(term) || rivalNames[r.index].includes(term)))
+      const totals = {all:matches.length,won:0,pending:0,uncrowned:0,ready:0}
+      let challenges = 0, crowns = 0
+      const result = []
+      for (const row of matches) {
+        const {rival:r,wins,crown} = row
+        const status = wins ? 'won' : 'pending'
+        const available = ready.has(r.index)
+        totals[status]++
+        if (available) totals.ready++
+        if (uncrowned(row)) totals.uncrowned++
+        if (r.tier) challenges++
+        if (crown) crowns++
+        if (filter==='all' || filter===status || (filter==='ready' && available) ||
+          (filter==='uncrowned' && uncrowned(row))) result.push(row)
+      }
+      $('#rankCrowns').textContent = challenges
+        ? '♛ ' + tr('Короны','Crowns') + ' · ' + crowns + '/' + challenges
+        : tr('Печати','Seals') + ' · ' + totals.won + '/' + matches.length
+      for (const option of controls) {
+        const key = option.dataset.filter
+        option.setAttribute('aria-pressed',String(key === filter))
+        option.querySelector('b').textContent = totals[key]
+      }
+      if (order.value === 'map') result.sort((a,b)=>a.rival.map-b.rival.map || a.rival.tier-b.rival.tier)
+      if (order.value === 'time') result.sort((a,b)=>(a.best ?? Infinity)-(b.best ?? Infinity))
+      paginate(page,result.length)
+      if (!result.length) {
+        rows.innerHTML = '<p>' + (!matches.length ? tr('Проверьте имя или номер карты.','Check the name or map number.') :
+          filter === 'uncrowned' ? tr('Здесь будут победы в испытаниях без короны.','Challenge victories without a crown will appear here.') :
+          filter === 'ready' ? tr('Здесь появятся ещё не побеждённые боссы на открытых картах.','Unbeaten bosses on unlocked maps appear here.') :
+          filter === 'pending' ? tr('Все соперники побеждены!','Every rival defeated!') :
+          tr('Победите босса и защитите замок до конца волны.','Defeat the boss and hold the castle to the end of the wave.')) + '</p>'
+        return
+      }
+      rows.innerHTML = `<div class="lordRow rankHeader"><span>#</span><span></span><span>${tr('Соперник', 'Rival')}</span><span>${tr('Побед', 'Wins')}</span><span>${tr('Рекорд', 'Best')}</span></div>` +
+        result.slice(offset,offset+pageSize).map(({rival:r,wins,best,crown},index) =>
+          `<button class="lordRow" data-ranked="${r.index}" data-won="${!!wins}">
+            <b>${order.value === 'map' || (order.value === 'time' ? best : wins) ? offset + index + 1 : '–'}</b>${sigil(r,wins)}
+            <span>${crown ? '♛ ' : ''}${r.name}<small>${!wins && ready.has(r.index) ? '<em>'+tr('Доступен','Ready')+'</em> ' : ''}${family[r.tier]} ${r.map} · ${r.skill}</small></span>
+            <b>${wins}</b><span>${duelSeconds(best)}</span>
+          </button>`).join('')
+    }
+    for (const option of controls) option.onclick = () => {
+      filter = option.dataset.filter
+      update()
+    }
+    for (const id of ['rankLords','rankHall','rankMaps','rankSeries'])
+      $('#'+id).onclick = () => { rankingMode = id; update() }
+    rows.onclick = e => {
+      const seriesRow = e.target.closest('[data-series]')
+      if (seriesRow) {
+        group.value = seriesRow.dataset.series
+        searchBox.value = ''
+        filter = counts[group.value] ? 'won' : 'pending'
+        rankingMode = 'rankLords'
+        update()
+        dialog.querySelector('.sheet').scrollTop = 0
+        return
+      }
+      const row = e.target.closest('[data-ranked]')
+      if (row) gallery(allRivals[row.dataset.ranked],back,false,
+        { rankingMode, group:group.value, term:searchBox.value, filter, offset, sort:order.value })
+    }
+    prev.onclick = () => update(offset-pageSize)
+    next.onclick = () => update(offset+pageSize)
+    searchBox.oninput = group.onchange = order.onchange = () => update()
+    update(rankState?.offset)
+  } else {
+    const region = Math.floor((selected.map - 1) / 20)
+    const chapters = Array.from({ length: 5 }, (_, i) =>
+      `<button data-region="${i}" aria-pressed="${region === i}">${i * 20 + 1}–${i * 20 + 20}</button>`).join('')
+    const grid = [...list].filter(r => Math.floor((r.map - 1) / 20) === region).sort((a, b) => a.map - b.map).map(r => {
+      const { wins: earned, crown } = lordRecord(records, r)
+      const label = r.map + ' · ' + r.name + (earned ? tr(' · Печать получена', ' · Seal earned') : '')
+      return `<button data-lord="${r.index}" data-crown="${!!crown}"
+        aria-label="${label}" title="${label}" aria-pressed="${selected === r}">
+        ${sigil(r, earned)}<small>${r.map}</small></button>`
+    }).join('')
+    const challenge = r => {
+      if (!r.tier) return rankState && unlocked(r.map-1) && !practice
+        ? `<button id="challenge">${tr('Перейти на карту','Play map')} ${r.map}</button>` : ''
+      const i = r.map - 1
+      const locked = !tierUnlocked(records[i],r.tier) || !unlocked(i)
+      const message = locked
+        ? tr('Сначала победите', 'Defeat first') + ' · ' + rivalAt(i,r.tier===64?0:r.tier-1).name
+        : practice ? tr('Для вызова выйдите из обучения.', 'Leave training to start the challenge.')
+          : tr('Вызвать на бой', 'Challenge') + ' · ' + tr('Карта ', 'Map ') + r.map
+      return `<button id="challenge" ${locked || practice ? 'disabled' : ''}>${message}</button>`
+    }
+    const detail = r => challenge(r) + lordInfo(r) +
+      (r.astral ? '<button id="stasisLesson">'+tr('Урок · Стазис','Lesson · Stasis')+'</button>' : '') + (r.power?.breakable
+      ? '<button id="sealLesson">'+tr('Урок · Разбить печать','Lesson · Break the seal')+'</button>' : '') + `<div class="lordFacts"><b>${lordStats(r)}</b>
+      <span>${tr('Ярость', 'Fury')} · +${furyPercent(r.map - 1)}%</span></div>` +
+      (r.tier ? `<div class="laurel">♛ ${tr('Корона за 20 жизней и срыв всех атак', 'Crown for 20 lives and no missed blocks')} · ${tr('Здоровье босса', 'Boss health')} +${+((legendBonus(r.map,r.tier) - 1) * 100).toFixed(1)}%</div>` : '')
+    show('lords', title, tr('Коллекция и обучение', 'Collection and training'), tabs +
+      `<div class="lordFilter regions" aria-label="${tr('Карты', 'Maps')}">${chapters}</div>
+       <div class="lordGrid">${grid}</div><div id="lordDetail">${detail(selected)}</div>
+       <details class="lordRules"><summary>${tr('Ярость, оберег и награды', 'Fury, ward and rewards')}</summary>
+       <p>${tr('Чем дальше в кампании, тем раньше вожак ускоряется. Замедление гасит ярость. Во время отсчёта нажмите «Оберег» или E. За отражение удара вы получите 25 монет, за гибель владыки ещё ', 'In later battles the leader enrages earlier. Slows suppress fury. Tap Ward or E during the countdown. A block earns 25 gold, defeating the lord adds ')}${bounty}${tr(' к награде. Победите его и выиграйте карту, чтобы получить печать.', ' to the bounty. Defeat the lord and win the map for its seal.')}</p></details>`,
+      [[tr('Тренироваться', 'Practise'), 'training', () => startPractice(false, selected), true], goBack])
+    $('#lordDetail').onclick = event => {
+      if (event.target.id === 'stasisLesson') return startPractice(false,selected,false,true)
+      if (event.target.id === 'sealLesson') return startPractice(false,selected,true)
+      if (event.target.id !== 'challenge' || event.target.disabled) return
+      const i = selected.map - 1
+      if (game.rival === selected && !['won','lost'].includes(game.phase)) return dismiss()
+      loadLevel(i, false, selected.tier, () => gallery(selected, back,false,rankState))
+    }
+    for (const tab of dialog.querySelectorAll('[data-region]')) tab.onclick = () => {
+      const first = Number(tab.dataset.region) * 20
+      const next = list.filter(r => r.map > first && r.map <= first + 20).sort((a,b) => a.map - b.map)
+      gallery(next.find(r => !lordRecord(records,r).wins) ?? next[0], back,false,rankState)
+    }
+    for (const button of dialog.querySelectorAll('[data-lord]')) button.onclick = () => {
+      selected = allRivals[button.dataset.lord]
+      dialog.querySelector('.lordGrid [aria-pressed="true"]').setAttribute('aria-pressed', 'false')
+      button.setAttribute('aria-pressed', 'true')
+      $('#lordDetail').innerHTML = detail(selected)
+      sound('click')
+    }
+  }
+  const openBook = tier => gallery(rivalAt(selected.map-1,tier),back,false,rankState)
+  if (!ranking) for (const [tier,id] of bookTabs.entries()) {
+    const button = $('#'+id)
+    if (button) button.onclick = () => openBook(tier)
+  }
+  $('#realmBook').onclick = () => openBook(selected.astral ? 0 : selected.tier)
+  $('#astralBook').onclick = () => openBook(selected.astral ? selected.tier : 64)
+  for (const [i,[key]] of books.entries()) if ($('#'+key))
+    $('#'+key).onclick = () => openBook(book===i ? selected.tier : i*8)
+  $('#rankTab').onclick = () => gallery(selected, back, true,rankState)
+}

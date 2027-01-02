@@ -161,7 +161,7 @@ export function setSound(value) {
   }
 }
 
-export function sound(key) {
+export function sound(key, rival) {
   if (!enabled || globalThis.document?.hidden) return
   if (!ctx) {
     try {
@@ -186,6 +186,89 @@ export function sound(key) {
   last.set(key, now)
   const t = now + 0.005
   switch (key) {
+    case 'rivalWarn': {
+      const pitch = hz(scoresRoot(rival) + 12)
+      for (const delay of [0, 0.21, 0.42]) bell(t + delay, pitch * (1 + delay), 0.07, 0.65)
+      rush(t, 290, 1700, 0.73, 0.085)
+      break
+    }
+    case 'stasisReady':
+      bell(t,523,.055,.29)
+      bell(t+.052,784,.043,.31)
+      break
+    case 'stasis':
+      rush(t,4300,540,.36,.086)
+      tone(t,392,.31,.095,196,'sine')
+      break
+    case 'counterReady':
+      bell(t,hz(scoresRoot(rival)+19),.086,.32)
+      break
+    case 'counter':
+      rush(t,280,2800,.24,.085)
+      tone(t,660,.19,.09,990,'sine')
+      break
+    case 'rivalStrike': {
+      const pitch = hz(scoresRoot(rival))
+      // Each family has a recognisable cue even when the music is muted.
+      if (rival.astral) {
+        const {sky,form}=rival
+        const base=pitch*(1+form*.12)
+        const sweep=[.5,2,.75,1.5,.4,1.9,.65,1.22][sky]
+        rush(t,660+420*form,300+190*sky,.38,.1)
+        for(let i=0;i<4;i++){
+          const f=base*(1+((sky+i*3)%7)*.25)
+          tone(t+i*(.041+.005*sky),f,.21,.076,f*sweep,form%2?'sine':'triangle')
+        }
+        break
+      }
+      if (rival.tier>=32) {
+        const {school,role}=rival
+        const base=pitch*[1.2,.83,1,1.6][school]
+        rush(t,[1650,520,720,6100][school],[190,1400,2700,430][school],.47,.1)
+        for(let i=0;i<3;i++){
+          const f=base*(1+role*.09)*(i===1?1.5:1)
+          tone(t+i*(.07+.008*role),f,.25,.085,f*[.47,1.34,.83,2.1][school],school%2?'sine':'triangle')
+        }
+        break
+      }
+      if (rival.tier>=16) {
+        const family = rival.tier-16, night = family>=8
+        const base = pitch * [.75,.5,.65,.8,2,1.35,1.5,.9][family%8]
+        const interval = .047+.007*(family%8)
+        rush(t,night ? 3900 : 510,night ? 180 : 2600,.44,.12)
+        for(let i=0;i<4;i++){
+          const start=base*(night ? 4-i*.75 : 1+i*.7)
+          tone(t+i*interval,start,.235,.082,start*(night ? .52 : 1.48),family%2 ? 'triangle' : 'sine')
+        }
+        break
+      }
+      if (rival.tier>=8) {
+        const c = rival.tier-8
+        const base = pitch * [.75,1,1.5,.5,2,1.25,1.6,.65][c]
+        rush(t,[940,1800,3900,600,7100,5800,2400,460][c],220,.47,.12)
+        for(let i=0;i<3;i++) tone(t+i*(.07+.01*c),base,.29,.07,
+          base*[1.8,1.4,.74,.5,2.4,.66,1.2,.3][c]**(i+1),c%2?'triangle':'sine')
+        break
+      }
+      const timbre = rival.tier >= 4 ? rival.tier-4 : rival.index % 4
+      tone(t, pitch, 0.78, 0.17, pitch / 4, 'triangle')
+      rush(t, [8200, 680, 2600, 1150][timbre], 180, 0.91, 0.17)
+      if (!timbre) flourish(t, [4, 3, 2, 1].map(n => n * pitch), 0.069, 0.065)
+      else if (timbre === 1) rush(t + 0.19, 990, 58, 0.58, 0.21)
+      else for (let i = 0; i < 5; i++) tone(t + i * 0.092, pitch * 2, 0.28, 0.08, pitch / (i + 1))
+      break
+    }
+    case 'legendFinale': {
+      const pitch = hz(scoresRoot(rival) + 7 + rival.finale)
+      rush(t, 480, 2900, .25, .085)
+      tone(t, pitch * .5, .42, .12, pitch * .25, 'triangle')
+      bell(t + .045, pitch * 2, .085, .54)
+      break
+    }
+    case 'ward':
+      rush(t, 710, 5300, 0.29, 0.14)
+      flourish(t, [440, 660, 880, 1320], 0.06, 0.083)
+      break
     case 'rift':
       rush(t, 230, 2700, .92, .124, .26)
       tone(t, 166, .79, .046, 520, 'sine', .19)
@@ -344,6 +427,16 @@ export function sound(key) {
       rush(t, 980, 150, 0.31, 0.14)
       tone(t, 105, 0.285, 0.1, 45, 'sine')
       break
+    case 'bossFall':
+      rush(t, 1420, 94, 1.14, .21, .09)
+      tone(t, 158, 1.06, .16, 36, 'triangle', .025)
+      break
+    case 'bossShatter':
+      tone(t, 124, .78, .29, 34, 'sine')
+      rush(t, 880, 92, .63, .34)
+      for (const delay of [.02, .06, .09, .16, .22, .34, .41])
+        rush(t + delay, random(2300, 5900), 620, .19, .13)
+      break
     case 'bossLanding':
       tone(t, 145, .64, .21, 39, 'triangle')
       rush(t, 620, 90, .69, .28)
@@ -417,11 +510,14 @@ export function setMix(channel, level) {
       0.02,
     )
 }
-import { playlist } from './music.js'
+import { playlist, duelTracks } from './music.js'
+const scoresRoot = rival => duelTracks[rival.index][0].notesByBar[0].chord[0]
 const pickTrack = playlist()
 let track
 export function soundtrack(game, skip = false) {
-  const selected = pickTrack(game.level?.chapter ?? 0, skip)
+  const pair = game.rival && duelTracks[game.rival.index]
+  const movement = pair && track === pair[1] ? 1 : 0
+  const selected = pair ? pair[skip ? 1 - movement : movement] : pickTrack(game.level?.chapter ?? 0, skip)
   if (track !== selected) {
     track = selected
     beat = 0

@@ -1,6 +1,9 @@
 // Play from the final published guide data alone, including its coordinates.
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
+import { run } from './strategy.mjs'
+import { trialPlans } from './plans.mjs'
+import { ranks } from '../src/rivals.js'
 import { Game } from '../src/game.js'
 
 const text = readFileSync('docs/strategies.html', 'utf8')
@@ -27,6 +30,7 @@ for (const sale of [false, true]) {
       g.start()
       let cast = 0
       for (let frame = 0; g.phase === 'wave' && frame < 12000; frame++) {
+        if (w.wards?.includes(frame / 60)) assert.ok(g.ward(), tag + ' ward')
         const target = w.casts[cast]
         if (target && frame === Math.round(target[0] * 60)) {
           assert.ok(g.spell(target[1], target[2]), tag + ' spell')
@@ -48,3 +52,14 @@ for (const sale of [false, true]) {
     'waves · 300 stars',
   )
 }
+
+const prefixCache = new Map()
+for (const r of ranks.slice(1).flat()) {
+  const i = r.map - 1
+  let battle
+  const result = run(i, trialPlans[r.tier][i], true, g => { battle = g }, null, r.tier, prefixCache)
+  assert.equal(battle.rival, r)
+  assert.equal(result.lives, 20, r.id)
+  assert.ok(battle.trophy && battle.perfectWard && battle.phase === 'won', r.id)
+}
+console.log('PASS ·', ranks.slice(1).flat().length, 'rematches with crowns')

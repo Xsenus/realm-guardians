@@ -306,7 +306,7 @@ export function makePath(pts) {
   points.push(pts.at(-1))
   let len = 0
   const dist = points.map(([x, z], i) => (i ? (len += Math.hypot(points[i - 1][0] - x, points[i - 1][1] - z)) : 0))
-  function at(d) {
+  function at(d, target) {
     d = Math.max(0, Math.min(len, d))
     let lo = 0,
       hi = points.length - 1
@@ -315,7 +315,12 @@ export function makePath(pts) {
       if (dist[m] < d) lo = m
       else hi = m
     }
-    return mix(points[lo], points[hi], (d - dist[lo]) / (dist[hi] - dist[lo]))
+    const f=(d-dist[lo])/(dist[hi]-dist[lo])
+    const a=points[lo], b=points[hi]
+    if (!target) return mix(a,b,f)
+    target.x=a[0]+(b[0]-a[0])*f
+    target.z=a[1]+(b[1]-a[1])*f
+    return target
   }
   // Combat and save restoration only need at(). Terrain asks for distance.
   let samples

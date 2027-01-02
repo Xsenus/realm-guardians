@@ -3,10 +3,10 @@ import { chromium } from 'playwright-core'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-export function launchBrowser(args = []) {
+export function launchBrowser(args = [], { chromiumSandbox } = {}) {
   const executablePath = process.env.CHROMIUM || process.env.CHROMIUM_PATH ||
     (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined)
-  return chromium.launch({ executablePath: executablePath === 'bundled' ? undefined : executablePath, args })
+  return chromium.launch({ executablePath: executablePath === 'bundled' ? undefined : executablePath, args, chromiumSandbox })
 }
 
 // Only fulfill requests for this test's local origin. No real SDK/network fallback.

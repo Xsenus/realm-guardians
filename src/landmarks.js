@@ -328,9 +328,9 @@ export function castle() {
 
 // A spinning rift drawn on a single disk. The edge pattern is locked to
 // the stones, while the ribbons flow inwards at different speeds.
-function rift() {
+function rift(rival) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { time: { value: 0 } },
+    uniforms: { time: { value: 0 }, tint: { value: new THREE.Color(rival?.color ?? 0) } },
     vertexShader: `
       varying vec2 p;
       void main() {
@@ -340,6 +340,7 @@ function rift() {
     `,
     fragmentShader: `
       uniform float time;
+      uniform vec3 tint;
       varying vec2 p;
       void main() {
         float r = length(p);
@@ -356,6 +357,7 @@ function rift() {
         vec3 color = vec3(.023,.002,.068) + violet
                     + edge * vec3(.83,.088,.81)
                     + smoothstep(.94,.99,r)*vec3(.54,.49,.27);
+        if (length(tint) > 0.) color = tint * (color.b * .9 + color.r * .4) + vec3(color.g);
         gl_FragColor = vec4(color,1.);
         #include <colorspace_fragment>
       }`,
@@ -363,7 +365,7 @@ function rift() {
   return new THREE.Mesh(new THREE.CircleGeometry(0.987, 48), material)
 }
 
-export function portal() {
+export function portal(rival) {
   const root = new THREE.Group()
   root.rotation.y = 0.845
   const stone = batch(),
@@ -375,7 +377,7 @@ export function portal() {
   arch.position.y = 0.789
   arch.rotation.x = -0.46
   root.add(arch)
-  const disk = rift()
+  const disk = rift(rival)
   disk.position.z = 0.181
   arch.add(disk)
   // Arcs are tilted back to keep the opening visible from the high camera.
@@ -402,10 +404,10 @@ export function portal() {
     const r = (i === 6 ? 1.484 : i % 3 === 0 ? 1.381 : 1.3) + 0.025 * sin(i * 13)
     const z = i % 3 === 0 ? 0.351 : 0.291
     wedge(stone, 0.981, 1.208, a, c, -0.247, 0.17, dark)
-    wedge(magic, 0.968, 1.24, a, c, 0.173, 0.19, 0xcf40ff)
+    wedge(magic, 0.968, 1.24, a, c, 0.173, 0.19, rival?.color ?? 0xcf40ff)
     wedge(stone, 0.981, r, a + 0.014, c - 0.014, -0.24, z, [0x493861, 0x5a436e, 0x413453][(i + 3) % 3], basalt)
     wedge(stone, 1.166, r - 0.025, a + 0.041, c - 0.041, z - 0.011, z + 0.031, 0x6f5986)
-    wedge(magic, 0.96, 1.005, a + 0.014, c - 0.014, 0.19, z + 0.006, 0xae42ff, 0xb036f6)
+    wedge(magic, 0.96, 1.005, a + 0.014, c - 0.014, 0.19, z + 0.006, rival?.color ?? 0xae42ff, rival?.metal ?? 0xb036f6)
     if (i % 3 === 0) {
       magic.face(
         [
@@ -414,7 +416,7 @@ export function portal() {
           polar(r - 0.062, center, z + 0.037),
           polar(1.174, center + 0.068, z + 0.037),
         ],
-        0xff76ff,
+        rival?.color ?? 0xff76ff,
       )
     }
   }
@@ -435,7 +437,7 @@ export function portal() {
       b.face([point(i, 0.67, 1), point(j, 0.67, 1), point(0, 1, 0)], colors[(i + 1) % colors.length])
     }
   }
-  const colors = [0xa62cff, 0x7523c4, 0x8c32fc, 0xd145ff, 0xff91ff]
+  const colors = rival ? [rival.color, rival.metal, rival.color, 0xfffcee] : [0xa62cff, 0x7523c4, 0x8c32fc, 0xd145ff, 0xff91ff]
   for (const sign of [-1, 1]) {
     stone.turn(sign * 1.115, 0.297, 6, [
       [0, 0.51],
@@ -448,7 +450,7 @@ export function portal() {
     shard(magic, sign * 1.26, 0.214, 0.521, 0.126, 0.588, 0.288 * sign, colors)
     shard(magic, sign * 0.955, 0.167, 0.625, 0.118, 0.503, -0.067 * sign, colors)
   }
-  shard(magic, 0, 1.977, -0.183, 0.204, 0.752, 0, [amethyst, 0x870df2, 0x9b46ff, 0xd124ff, 0xff86ff])
+  shard(magic, 0, 1.977, -0.183, 0.204, 0.752, 0, rival ? colors : [amethyst, 0x870df2, 0x9b46ff, 0xd124ff, 0xff86ff])
   stone.finish(root)
   magic.finish(root, true)
 
@@ -464,11 +466,13 @@ export function portal() {
         p=uv*2.-1.;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
+      uniforms: { glowColor: { value: rival ? new THREE.Color(rival.color) : new THREE.Color(.73, .08, .96) } },
       fragmentShader: `varying vec2 p;
+      uniform vec3 glowColor;
       void main(){
         float d=length(p);
         float glow=exp(-24.*(d-.56)*(d-.56))*.45 + exp(-7.*d*d)*.16;
-        gl_FragColor=vec4(.73,.08,.96,glow * smoothstep(-.55,-.29,p.y));
+        gl_FragColor=vec4(glowColor,glow * smoothstep(-.55,-.29,p.y));
       }`,
     }),
   )

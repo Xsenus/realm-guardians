@@ -1,4 +1,6 @@
+import { legendBonus } from './legends.js'
 import { tr } from './locale.js'
+import { rivalAt, encounter, tickDuel, ward, towerRate, sight, pace, resist, canopy, fury, furyThreshold, mirrorTarget } from './rivals.js'
 import { flights, isNew, newStats, newMods, rankFor, resolveMagic } from './roster.js'
 import { forecast, outage, reinforcements } from './weather.js'
 import { goldPrice } from './holiday.js'
@@ -241,12 +243,15 @@ export function health(type, n, w, factor = levels[n].strength) {
   }
   return Math.round(units[type][0] * factor * (1 + 0.31 * (w - 1) + 0.021 * (w - 1) ** 2))
 }
+const meteorRadius = 2.55
 const inRange = (a, b, r) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 <= r * r
 
 export class Game {
-  constructor(index, emit = () => {}, sale = false) {
+  constructor(index, emit = () => {}, sale = false, tier = 0) {
     this.sale = sale
     this.level = levels[index]
+    this.rival = rivalAt(index, tier)
+    this.duel = null
     // Sequential campaign simulations have cleared the previous maps.
     // Live play replaces this with the actual number of different wins.
     this.setAccess(index)
@@ -353,13 +358,21 @@ export class Game {
     this.intermission = 420
     this.event = forecast(this.level, this.wave)
     this.waveFrames = 0
-    this.queue = waveUnits(this.level, this.wave)
+    this.queue = this.drill ? ['boss', 'guard', 'guard'] : waveUnits(this.level, this.wave)
+    this.leaderSlot = this.wave === this.level.waves ? this.queue.indexOf('boss') : -1
+    this.rivalSlot = this.rival ? this.leaderSlot : -1
     this.timer = 0.1
     this.total = this.queue.length
     this.spawned = 0
     this.emit('start')
   }
-  spawn(type) {
+  ward() {
+    return ward(this)
+  }
+  get silenced() {
+    return !!this.duel?.active && this.rival.id === 'silence'
+  }
+  spawn(type, special = false, leader = special) {
     const [, speed, gold, damage] = units[type],
       n = this.level.index,
       w = this.wave
@@ -374,6 +387,18 @@ export class Game {
       if (n >= 90 && type === 'boss') e.damage = 20
       if (type !== 'boss') e.gold = Math.max(4, Math.round(gold * (0.9 - (n - 10) * 0.003)))
     }
+    if (this.drill?.scout && this.spawned === 1) {
+      e.speed = units.runner[1]
+      e.hp = e.max = 350
+    }
+    if (leader) this.leader = e
+    if (special) {
+      e.rival = this.rival
+      if (e.rival.tier) e.hp = e.max = Math.ceil(max * legendBonus(e.rival.map,e.rival.tier))
+      if (this.drill?.health) e.hp = e.max = this.drill.health
+      if (this.drill?.wounded) e.max = e.hp * 2
+      this.duel = encounter(e)
+    }
     this.spawned++
     this.enemies.push(e)
     this.emit('spawn', e)
@@ -383,8 +408,21 @@ export class Game {
     if (!spell && this.traits.has('armor') && (e.type === 'guard' || e.type === 'boss')) damage *= 0.77
     if (!spell && this.weather?.code === 'a') damage *= 0.75
     if (e.mark > 0) damage *= 1 + e.expose
+    const power = this.duel?.active && this.rival.power
+    if (!spell && power?.damage) damage = power.damage(this.duel, e, damage, this)
+    if (e === this.duel?.enemy) damage = resist(this, damage, spell)
+    else if (canopy(this, e)) damage *= .5
     e.hp -= damage
     if (e.hp <= 0) {
+      if (e === this.duel?.enemy) {
+        e.gold += this.duel.stash
+        this.duelTime = Math.max(1, this.duel.age)
+        // Killing the lord during a warning also prevents that attack.
+        if (e.rival.tier && this.duel.casts === this.duel.blocked + Number(!!this.duel.warning))
+          this.perfectWard = true
+        this.duel = null
+        this.trophy = true
+      } else power?.loss?.(this.duel, this)
       this.gold += e.gold
       this.kills++
       this.emit('kill', e)
@@ -394,7 +432,7 @@ export class Game {
     return this.traits.has('eclipse') ? 32 : 24
   }
   spell(x, z) {
-    if (this.cooldown > 0 || this.phase !== 'wave') return false
+    if (this.cooldown > 0 || this.phase !== 'wave' || this.silenced) return false
     this.cooldown = this.spellCooldown
     this.casts++
     const target = { x, z }
@@ -413,12 +451,21 @@ export class Game {
     return true
   }
   slow(e, duration, deep = false) {
+    if (this.duel?.active && e === this.duel.enemy && this.rival.id === 'purge') return
     const time = duration * (e.type === 'boss' ? 0.46 : 1) * (this.traits.has('chill') ? 0.5 : 1)
     e.slow = Math.max(e.slow, time)
     if (deep) e.deep = Math.max(e.deep, time)
   }
   impact(shot) {
     const { target, type, damage, mod = 0 } = shot
+    if (type === 'meteor' && this.duel?.active) {
+      this.rival.power?.meteor?.(this.duel)
+      if (this.rival.power?.breakable && inRange(target,this.duel.enemy,meteorRadius)) {
+        this.duel.active = 0
+        if (this.drill?.seal) this.drill.broken = true
+        this.emit('sealBreak',this.duel)
+      }
+    }
     if (isNew(type)) {
       resolveMagic(this, shot)
     } else if (type === 'salute') {
@@ -428,7 +475,7 @@ export class Game {
           this.hurt(e, e === target ? damage * (mod === 2 ? 3 : 1.5) : damage)
         }
     } else if (type === 'cannon' || type === 'meteor') {
-      const radius = type === 'meteor' ? 2.55 : mod === 1 ? 2.1 : 1.42
+      const radius = type === 'meteor' ? meteorRadius : mod === 1 ? 2.1 : 1.42
       for (const e of this.enemies)
         if (inRange(target, e, radius)) {
           if (type === 'cannon' && e !== target && e.hp > 0) shot.chain.push(e)
@@ -452,10 +499,19 @@ export class Game {
   attack(t) {
     let target = null,
       best = -Infinity
-    const range = this.weather?.code === 'f' ? t.range * 0.8 : t.range
+    const range = (this.weather?.code === 'f' ? t.range * 0.8 : t.range) * sight(this, t)
     const { type, mod, damage } = t
+    const power = this.duel?.active && this.rival.id
+    const rule = power && this.rival.power
     for (const e of this.enemies) {
       if (e.hp <= 0 || !inRange(e, t, range)) continue
+      if (rule?.hidden?.(this.duel,e,t)) continue
+      if (power === 'burrow' && e === this.duel.enemy) continue
+      if (power === 'hush' && inRange(e, t, 2)) continue
+      if (power === 'taunt' && e === this.duel.enemy) {
+        target = e
+        break
+      }
       let score = e.d
       if (type === 'moon') score = (1 - e.hp / e.max) * 1000 + e.d * 0.01
       if (type === 'chrono' && e.rewind > 0) score -= 150
@@ -465,6 +521,7 @@ export class Game {
       if (type === 'lotus') score += 150 * (Number(e.mark > 0) + Number(e.poison > 0) + Number(e.slow > 0))
       if (type === 'venom' && e.poison > 0) score -= 150
       if (type === 'rune' && e.mark > 0) score -= 150
+      if (rule?.priority) score = rule.priority(this.duel,e)
       if (score > best) {
         target = e
         best = score
@@ -534,26 +591,37 @@ export class Game {
         }
       this.hurt(target, damage)
     } else this.shots.push(s)
+    if (this.duel?.active) rule?.fired?.(this.duel,t)
     this.emit('fire', s)
+  }
+  raging(enemy) {
+    return this.leader === enemy && !this.drill && enemy.hp < enemy.max * furyThreshold(this.level.index) / 100 && enemy.slow <= 0
   }
   update(dt) {
     if (this.phase !== 'wave') return
     this.frames++
     this.waveFrames++
     const weather = this.weather, code = weather?.code
-    this.cooldown = Math.max(0, this.cooldown - dt)
+    if (this.duel) tickDuel(this)
+    const power = this.duel?.active && this.rival.id
+    this.cooldown = Math.max(0, this.cooldown - dt * (power === 'time' ? 0.5 : 1))
     this.timer -= dt
     if (this.timer <= 0 && this.queue.length) {
-      this.spawn(this.queue.shift())
+      this.spawn(this.queue.shift(), this.spawned === this.rivalSlot, this.spawned === this.leaderSlot)
       this.timer +=
         this.level.index >= 10
           ? (0.78 - 0.014 * this.wave - 0.0014 * this.level.index) / (this.traits.has('swarm') ? 1.2 : 1)
           : Math.max(0.47, 1.08 - this.wave * 0.048 - this.level.index * 0.034)
     }
+    // Pick a single partner before movement so the pair cannot switch
+    // mid-step and the rest of the wave need no further nearest searches.
+    const partner = power === 'binary' ? mirrorTarget(this) ?? null : null
     for (const e of this.enemies) {
       if (e.hp <= 0) continue
       if (e.poison > 0) {
-        this.hurt(e, e.venom * Math.min(e.poison, dt))
+        const dose = e.venom * Math.min(e.poison, dt)
+        if (power === 'spores' && e === this.duel?.enemy) e.hp = Math.min(e.max, e.hp + dose)
+        else this.hurt(e, dose)
         e.poison = Math.max(0, e.poison - dt)
         if (e.hp <= 0) continue
       }
@@ -562,10 +630,13 @@ export class Game {
       e.deep = Math.max(0, e.deep - dt)
       e.slow -= dt
       if (code === 'r') e.hp = Math.min(e.max, e.hp + e.max * dt * 0.02)
-      e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1)
-      ;[e.x, e.z] = this.road.at(e.d)
+      const raging = this.raging(e)
+      e.d += e.speed * dt * (code === 'h' ? 1.25 : 1) * (code === 'm' ? 1 : e.deep > 0 ? 0.3 : e.slow > 0 ? 0.55 : 1) *
+        pace(this, e, partner) * (raging ? 1 + fury(this.level.index) : 1)
+      this.road.at(e.d,e)
       if (e.d >= this.road.len - 0.55) {
         e.hp = 0
+        if (e === this.duel?.enemy) this.duel = null
         this.lives = Math.max(0, this.lives - e.damage)
         this.emit('leak', e)
         if (!this.lives) {
@@ -575,19 +646,30 @@ export class Game {
         }
       }
     }
-    this.shots = this.shots.filter((s) => {
-      s.time -= dt
-      if (s.time > 0) return true
-      this.impact(s)
-      return false
-    })
+    // Stable compaction preserves impact order without copying both
+    // lists every simulation step. A frozen volley keeps its full time.
+    let pending = 0
+    for (const s of this.shots) {
+      if (power === 'gravity' && s.type !== 'meteor' && this.duel) {
+        this.shots[pending++] = s
+        continue
+      }
+      s.time -= dt * (this.duel?.active && s.type !== 'meteor' ? this.rival.power?.flight ?? 1 : 1)
+      if (s.time > 0) this.shots[pending++] = s
+      else this.impact(s)
+    }
+    this.shots.length = pending
     for (const t of this.towers) {
       if (outage(t, this.towers, weather)) continue
-      t.timer = Math.max(0, t.timer - dt * (code === 'd' ? 0.7 : 1))
+      const rate = towerRate(this, t)
+      if (!rate) continue
+      t.timer = Math.max(0, t.timer - dt * (code === 'd' ? 0.7 : 1) * rate)
       if (t.timer > 0) continue
       this.attack(t)
     }
-    this.enemies = this.enemies.filter((e) => e.hp > 0)
+    let living = 0
+    for (const e of this.enemies) if (e.hp > 0) this.enemies[living++] = e
+    this.enemies.length = living
     if (!this.queue.length && !this.enemies.length) {
       this.shots = []
       if (this.wave === this.level.waves) {

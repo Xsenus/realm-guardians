@@ -4,11 +4,16 @@ import { castle, portal } from './landmarks'
 import { collapseDuration } from './collapse.js'
 import { createIntro } from './intro.js'
 import { createBossIntro, emergeBoss } from './boss.js'
+import { createBossFall } from './boss-fall.js'
 import { tower } from './towers'
-import { enemy } from './enemies'
+import { enemy, portraitCamera } from './enemies'
 import { stats } from './game'
+import { finaleFrames } from './legends.js'
+import { sight, towerRate, windup } from './rivals.js'
 import { pose } from './strike.js'
 import { Effects } from './fx'
+import { TowerBatch } from './tower-batch.js'
+import { MobBatch } from './mob-batch.js'
 const V = T.Vector3
 const tau = Math.PI * 2
 const overscan = 1.5
@@ -88,7 +93,9 @@ export class View {
     this.camera = new T.OrthographicCamera(-12, 12, 7, -7, 0.1, 100)
     this.towerObjs = new Map()
     this.mobs = new Map()
+    this.falls = new Set()
     this.icons = {}
+    this.portraits = new Map()
     this.cache = document.createElement('canvas')
     this.cache.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1'
     canvas.before(this.cache)
@@ -100,6 +107,16 @@ export class View {
       opacity: 0.33,
       depthWrite: false,
     })
+    this.batteries = new TowerBatch(this.scene)
+    this.crowd = new MobBatch(this.scene, this.shadowGeo, this.shadowMat)
+    this.scene.onBeforeRender = () => {
+      if (!this.world.visible && !this.intro && !this.ending) {
+        this.crowd.collect(this.mobs)
+        this.batteries.collect(this.towerObjs)
+      }
+    }
+    this.lanes = []
+    this.heading = {x:0,z:0}
     this.range = new T.Mesh(
       new T.CircleGeometry(1, 96),
       new T.MeshBasicMaterial({ color: 0x36dbe7, transparent: true, opacity: 0.21, depthWrite: false }),
@@ -137,39 +154,44 @@ export class View {
     dispose(obj)
     return this.icons[type]
   }
-  portraitOf(type) {
-    if (this.icons[type]) return this.icons[type]
-    const m = enemy(type),
+  portraitOf(type, rival) {
+    const key = rival ? 'boss-' + rival.id : type
+    if (this.portraits.has(key)) return this.portraits.get(key)
+    const m = enemy(type, rival),
       scene = new T.Scene()
-    const h = m.userData.height,
-      r = h * 0.69
-    m.rotation.y = -0.39
     scene.add(m)
     lights(scene, false)
-    const cam = new T.OrthographicCamera(-r, r, r, -r, 0.1, 50)
-    cam.position.set(0, 4, 9)
-    cam.lookAt(0, h * 0.52, 0)
-    this.icons[type] = this.thumbnail(scene, cam, 152)
-    m.userData.material.dispose()
-    return this.icons[type]
+    try {
+      const url = this.thumbnail(scene, portraitCamera(m), 152)
+      // One full page of seals plus the regular troop portraits.
+      if (this.portraits.size >= 24) this.portraits.delete(this.portraits.keys().next().value)
+      this.portraits.set(key,url)
+      return url
+    } finally {
+      m.userData.material.dispose()
+    }
   }
   thumbnail(scene, cam, size) {
     const r3 = this.renderer
-    const tile = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
+    // The icon tray and the portraits have fixed resolutions. Keep one
+    // scratch surface of each size for the lifetime of the renderer.
+    this.tiles ??= new Map()
+    if (!this.tiles.has(size)) {
+      const tile = new T.WebGLRenderTarget(size, size, { samples: 4, colorSpace: T.SRGBColorSpace })
+      const image = document.createElement('canvas')
+      image.width = image.height = size
+      const ctx = image.getContext('2d')
+      this.tiles.set(size, {tile,image,ctx,data:ctx.createImageData(size,size),pixels:new Uint8Array(size*size*4)})
+    }
+    const {tile,image,ctx,data,pixels} = this.tiles.get(size)
     const previous = r3.getRenderTarget()
-    const pixels = new Uint8Array(size * size * 4)
     try {
       r3.setRenderTarget(tile)
       r3.render(scene, cam)
       r3.readRenderTargetPixels(tile, 0, 0, size, size, pixels)
     } finally {
       r3.setRenderTarget(previous)
-      tile.dispose()
     }
-    const image = document.createElement('canvas')
-    image.width = image.height = size
-    const ctx = image.getContext('2d')
-    const data = ctx.createImageData(size, size)
     // WebGL returns scanlines bottom-up, ImageData starts at the top.
     const stride = size * 4
     for (let y = 0; y < size; y++)
@@ -217,12 +239,18 @@ export class View {
   resetCamera() {
     if (this.intro?.boss) {
       this.intro.fade(0)
-      const model = this.mobs.get(this.intro.boss)
-      const { shadow } = model.userData
-      shadow.visible = model.visible = true
-      model.scale.setScalar(this.intro.scale)
-      model.rotation.x = 0
-      shadow.scale.setScalar(1.9)
+      const { boss, fall, scale } = this.intro
+      if (fall) {
+        fall.dispose()
+        this.falls.delete(fall)
+      } else {
+        const model = this.mobs.get(boss)
+        const { shadow } = model.userData
+        shadow.visible = model.visible = true
+        model.scale.setScalar(scale)
+        model.rotation.x = 0
+        shadow.scale.setScalar(1.9)
+      }
     }
     this.intro = this.ending = null
     this.cache.style.transform = ''
@@ -235,12 +263,14 @@ export class View {
     if (this.ending || this.intro) this.resetCamera()
     if (this.root) {
       this.clearMobs()
+      this.batteries.clear()
       dispose(this.root)
       this.fx.list = []
       this.ghost = null
       this.towerObjs.clear()
     }
     this.game = game
+    this.renderer.localClippingEnabled = game.rival?.id === 'burrow'
     this.resize()
     this.root = new T.Group()
     this.scene.add(this.root)
@@ -252,7 +282,7 @@ export class View {
     const [x, z] = path[0],
       [a, b] = path.at(-1)
     this.castle = castle()
-    this.gate = portal()
+    this.gate = portal(game.rival)
     this.castle.position.set(a, 0, b - 0.69)
     this.gate.position.set(x, 0, z - 0.35)
     this.orient()
@@ -270,13 +300,14 @@ export class View {
     this.castle.rotation.y = this.portrait ? 0.82 : -0.885
     this.gate.rotation.y = this.portrait ? 1.13 : 0.845
   }
-  startIntro(boss) {
+  startIntro(boss, fall) {
     if (boss) {
+      const center = fall?.origin ?? this.gate.position
       const extras = []
       for (const [enemy, model] of this.mobs) if (enemy !== boss) extras.push(model)
       for (const tower of this.towerObjs.values())
-        if (tower.position.distanceTo(this.gate.position) < 4.5) extras.push(tower)
-      this.intro = createBossIntro(boss, this.mobs.get(boss).scale.x, extras)
+        if (tower.position.distanceTo(center) < 4.5) extras.push(tower)
+      this.intro = createBossIntro(boss, this.mobs.get(boss)?.scale.x, extras, fall)
     } else this.intro = createIntro(this.game.road, this.game.level.scale)
     this.dirty = true
   }
@@ -321,19 +352,25 @@ export class View {
     const dy = (v - h / 2) * zoom - h * (.045 + .075 * (portal + castle))
     this.moveCamera(zoom, dx * (1 - retreat), dy * (1 - retreat))
   }
-  focusPortal({ focus, advance, thud }) {
+  focusBoss({ focus, advance, thud, topple, shake }) {
     if (this.dirty) this.prepareCamera()
     const { camera, viewport: { w, h } } = this
+    const { fall } = this.intro
     camera.zoom = 1
     camera.clearViewOffset()
-    const [u, v] = this.fx.point(this.gate.position, .8)
+    const [u, v] = this.fx.point(fall?.origin ?? this.gate.position, .8)
     const px = w / (camera.right - camera.left)
-    const close = Math.min(5.8, Math.min(.222 * h, .216 * w) / px)
+    // Leave room for reaching forelegs, the turtle shell and the rotor.
+    const tier = this.intro.boss.rival?.tier
+    const height = tier>=64 ? .193 : tier === 4 ? .176 : tier === 8 || tier === 11 || tier === 15 ? .199 : .222
+    const close = Math.min(5.8, Math.min(height * h, (fall ? .192 : .216) * w) / px)
     const zoom = 1 + (close - 1) * focus
-    // Interpolate the portal's screen position so zooming in can't push it
+    // Interpolate the subject's screen position so zooming in can't push it
     // off the edge on the way to the centre.
-    const dx = (u - w / 2) * close * focus + px * zoom * advance
-    const dy = ((v - h / 2) * close - .047 * h) * focus + px * zoom * (.46 * advance + .1 * thud * focus)
+    const side = fall ? -.61 * topple * focus : advance
+    const down = fall ? (.22 * topple + .14 * shake) * focus : .46 * advance + .1 * thud * focus
+    const dx = (u - w / 2) * close * focus + px * zoom * side
+    const dy = ((v - h / 2) * close - .047 * h) * focus + px * zoom * down
     this.moveCamera(zoom, dx, dy)
   }
   startEnding(lost) {
@@ -357,6 +394,7 @@ export class View {
     this.moveCamera(zoom, dx, dy)
   }
   place(t, remove = false) {
+    if (!this.batteries.dirty) this.batteries.clear()
     if (this.towerObjs.has(t)) dispose(this.towerObjs.get(t))
     this.towerObjs.delete(t)
     this.pads[t.id].visible = remove
@@ -370,12 +408,15 @@ export class View {
     this.dirty = true
   }
   clearMobs() {
+    for (const fall of this.falls) fall.dispose()
+    this.falls.clear()
     for (const m of this.mobs.values()) {
       m.userData.shadow.removeFromParent()
       m.removeFromParent()
       m.userData.material.dispose()
     }
     this.mobs.clear()
+    this.lanes.length = 0
   }
   // With a fixed camera the forest and baked shadows need drawing only
   // when the viewport or construction changes. Keep the river animated.
@@ -391,8 +432,16 @@ export class View {
     this.flow.visible = false
     scene.background = null
     const hidden = []
+    // Troops and their contact shadows never cast into the static terrain.
+    const skipped = []
+    for (const model of this.mobs.values()) {
+      for (const node of [model, model.userData.shadow]) if (node.visible) {
+        node.visible = false
+        skipped.push(node)
+      }
+    }
     for (const node of this.root.children) {
-      if (node === world) continue
+      if (node === world || !node.visible) continue
       node.traverse((o) => {
         if (o.isMesh && o.material.colorWrite) {
           hidden.push([o.material, o.material.depthWrite])
@@ -406,6 +455,7 @@ export class View {
     const ctx = cache.getContext('2d')
     ctx.clearRect(0, 0, cache.width, cache.height)
     ctx.drawImage(this.canvas, 0, 0)
+    for (const node of skipped) node.visible = true
     for (const [m, d] of hidden) {
       m.colorWrite = true
       m.depthWrite = d
@@ -413,10 +463,10 @@ export class View {
     world.visible = false
     this.flow.visible = true
   }
-  event(key, o) {
+  event(key, o, animate = true) {
     const fx = this.fx
     if (key === 'spawn') {
-      const m = enemy(o.type)
+      const m = enemy(o.type, o.rival)
       m.traverse((p) => {
         p.castShadow = false
       })
@@ -435,10 +485,15 @@ export class View {
       if (!m) return
       const {x,y,z}=m.position
       fx.departed.set(o,{x,y,z,height:m.userData.height})
+      this.mobs.delete(o)
+      if (animate && key === 'kill' && o.type === 'boss') {
+        const fall = createBossFall(o, m)
+        this.falls.add(fall)
+        return fall
+      }
       m.userData.shadow.removeFromParent()
       m.removeFromParent()
       m.userData.material.dispose()
-      this.mobs.delete(o)
       if (key === 'kill') {
         fx.pop(o, '+' + o.gold, '#ffdf63')
         fx.burst(o, '#fff1a6', 0.69)
@@ -485,7 +540,7 @@ export class View {
       if (ghost) this.ghost.position.copy(this.pads[hover].position).setY(0.25)
     }
     const existing = this.game.towers.find((t) => t.id === id)
-    const radius = ghost ? stats[chosen].range : existing?.range
+    const radius = ghost ? stats[chosen].range : existing && existing.range * sight(this.game, existing)
     this.range.visible = !!radius && chosen !== 'meteor'
     if (this.range.visible) {
       const [x, z] = this.game.level.pads[id]
@@ -505,20 +560,23 @@ export class View {
     })
   }
   draw(dt) {
-    this.time += dt
-    const t = this.time
+    const realTime = dt
+    const featured = this.intro?.fall
     if (this.intro) {
       this.intro.age += dt
       this.intro.pose = this.intro.frame(this.intro.age)
       if (this.intro.boss) {
         this.intro.fade(this.intro.pose.focus)
-        this.focusPortal(this.intro.pose)
-        dt = 0
+        this.focusBoss(this.intro.pose)
+        if (featured) dt *= .14 + .56 * (1 - this.intro.pose.focus)
       } else this.followRoad(this.intro.pose)
     } else if (this.ending) {
       this.ending.age += dt
       this.focusCastle(this.ending.age)
     }
+    this.time += dt
+    const t = this.time
+    if (this.intro?.boss && !featured) dt = 0
     if (this.dirty) this.bake()
     for (const obj of [this.world, this.gate, this.castle]) obj.userData.tick(t)
     this.selection()
@@ -532,30 +590,54 @@ export class View {
         const pos=this.mobs.get(u.target)?.position || u.target
         u.angle = Math.atan2(pos.x - tower.x, pos.z - tower.z)
       }
-      u.tick(t, u.angle, u.fire || 0)
-      if (u.fire) u.fire = Math.max(0, u.fire - dt / u.recovery)
+      const rate = towerRate(this.game, tower)
+      if (rate) u.tick(t, u.angle, u.fire || 0)
+      if (!rate && this.game.rival.id === 'ruin') {
+        const left = this.game.duel.active
+        obj.scale.y = Math.max(0.13, 1 - Math.min(this.game.rival.duration - left, left) / 22)
+        u.broken = true
+        continue
+      } else if (u.broken) {
+        obj.scale.setScalar(1)
+        u.broken = false
+      }
+      if (u.fire) u.fire = Math.max(0, u.fire - dt * rate / u.recovery)
       if (u.pop) {
         u.pop = Math.max(0, u.pop - dt)
         const f = 1 - u.pop / 0.32
         obj.scale.setScalar(1 - 0.75 * (1 - f) ** 3 + 0.145 * Math.sin(f * Math.PI))
       }
     }
+    // Only neighbours within one stride influence lane separation. Compute
+    // each pair once, even when the column fills the entire road.
+    const lanes = this.lanes
+    lanes.length = 0
+    for (const [e, m] of this.mobs) {
+      m.userData.offset = 0
+      m.userData.unit = e
+      lanes.push(m)
+    }
+    lanes.sort((a, b) => a.userData.unit.d - b.userData.unit.d)
+    for (let i = 0; i < lanes.length; i++) {
+      const u = lanes[i].userData
+      for (let j = i + 1; j < lanes.length; j++) {
+        const v = lanes[j].userData
+        const gap = v.unit.d - u.unit.d
+        if (gap >= 1.22) break
+        const shift = (v.unit.speed >= u.unit.speed ? 1 : -1) * Math.min(.36, (1.22 - gap) * .72)
+        u.offset += shift
+        v.offset -= shift
+      }
+    }
     for (const [e, m] of this.mobs) {
       const u = m.userData,
-        [x, z] = this.game.road.at(e.d + 0.08)
+        {x,z} = this.game.road.at(e.d + 0.08,this.heading)
       m.rotation.y = Math.atan2(x - e.x, z - e.z)
       const ground =
         Math.abs(e.x - this.world.userData.bx) < 1.35 && Math.abs(e.z - this.world.userData.bz) < 1 ? 0.28 : 0
       // Shift passing units to opposite edges of the lane, without
       // changing the simulation's distances or tower coverage.
-      let offset = 0
-      for (const other of this.mobs.keys()) {
-        const gap = Math.abs(other.d - e.d)
-        if (other === e || gap >= 1.22) continue
-        const side = other.speed > e.speed || (other.speed === e.speed && other.d > e.d) ? 1 : -1
-        offset += side * Math.min(0.36, (1.22 - gap) * 0.72)
-      }
-      u.lane = (u.lane || 0) + (T.MathUtils.clamp(offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
+      u.lane = (u.lane || 0) + (T.MathUtils.clamp(u.offset, -0.38, 0.38) - (u.lane || 0)) * Math.min(1, dt * 11)
       m.position.set(e.x + Math.cos(m.rotation.y) * u.lane, ground, e.z - Math.sin(m.rotation.y) * u.lane)
       if (this.intro?.boss === e) {
         emergeBoss(this, m)
@@ -563,10 +645,37 @@ export class View {
       }
       u.shadow.position.copy(m.position)
       u.shadow.position.y += 0.03
-      u.tick(t, e.d)
+      const d = e === this.game.duel?.enemy ? this.game.duel : null
+      let cast = 0
+      if (d?.warning) cast = T.MathUtils.smoothstep(windup - d.warning, 0, windup)
+      if (d?.active) cast = 1 - T.MathUtils.smoothstep(e.rival.duration - d.active, 0, 15)
+      if (d?.active && e.rival.tier && Math.abs(d.active - (e.rival.finish ?? finaleFrames)) < 16)
+        cast = T.MathUtils.smoothstep(16 - Math.abs(d.active - (e.rival.finish ?? finaleFrames)), 0, 16)
+      let depth = 0
+      if (d && e.rival.id === 'burrow') {
+        depth = T.MathUtils.smoothstep(Math.min(d.active, e.rival.duration - d.active), 0, 24)
+        u.shadow.scale.setScalar(1.9 - depth)
+      }
+      u.tick(t, e.d, cast, depth)
       pose(m,e,dt)
     }
-    this.renderer.render(this.scene, this.camera)
-    this.fx.draw(dt)
+    for (const fall of this.falls) {
+      if (fall === featured) fall.draw(this.intro.age, this.portrait)
+      else {
+        fall.age += dt * 3
+        if (fall.age < fall.duration) fall.draw(fall.age, this.portrait)
+        else {
+          fall.dispose()
+          this.falls.delete(fall)
+        }
+      }
+    }
+    try {
+      this.renderer.render(this.scene, this.camera)
+    } finally {
+      this.batteries.restore()
+      this.crowd.restore()
+    }
+    this.fx.draw(realTime)
   }
 }
