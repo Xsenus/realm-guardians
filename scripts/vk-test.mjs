@@ -41,6 +41,7 @@ async function checkMobileWeb(supportsOrders) {
   },supportsOrders)
   const frame = page.frameLocator('iframe')
   await acceptVK(frame)
+  await frame.locator('#boot').waitFor({state:'detached',timeout:60000})
   await frame.locator('.home .primary').click()
   if (supportsOrders) {
     await frame.locator('#marketBtn').click()
@@ -126,7 +127,7 @@ try {
       return route.fulfill({ json: responses[name] })
     })
     await page.exposeFunction('order', () => ({ status: 'cancel' }))
-    await page.goto('https://game.test/index.html?vk_user_id=20&vk_app_id=3&sign=fixture&vk_client=' + network)
+    await page.goto('https://game.test/index.html?vk_user_id=20&vk_app_id=3&sign=fixture&vk_platform=mobile_android&vk_client=' + network)
     if (network === 'vk') {
       await page.locator('#vkEnter').waitFor()
       assert.ok(await page.isDisabled('#vkEnter'))

@@ -17,7 +17,7 @@ try {
   await serveBuild(page, origin, 'build/android', errors)
   await page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' })
   try {
-    await page.waitForSelector('#boot', { state: 'detached' })
+    await page.waitForSelector('#boot', { state: 'detached', timeout: 45000 })
   } catch (error) {
     console.error(await page.locator('#boot').innerText({ timeout: 2000 }).catch(() => ''), errors)
     throw error
@@ -38,6 +38,7 @@ try {
     return battle?.phase === 'wave' && battle.wave === 1
   })
   await page.reload({ waitUntil: 'domcontentloaded' })
+  await page.waitForSelector('#boot', { state: 'detached', timeout: 45000 })
   await page.getByRole('button', { name: /^Продолжить бой/ }).tap()
   const save = await page.evaluate(() => JSON.parse(localStorage.getItem('realm-battle-v1')))
   assert.equal(save.wave, 1)

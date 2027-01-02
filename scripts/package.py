@@ -35,6 +35,11 @@ for key, label, low, high in fields:
                     f'<button aria-live="polite">Копировать</button></div>'
                     f'<pre>{escape(value)}</pre><span class="count">{len(value)} / {high}</span></div>')
 
+english = json.loads(read_file('promo/store-en.json'))
+assert english['version'] == meta['version'] and english['language'] == 'en'
+for key, _, low, high in fields:
+    assert low <= len(english[key]) <= high and not re.search('[А-Яа-яЁё]', english[key]), key
+
 def figure(name, label):
     return (f'<figure><img src="promo/{name}" alt="{label}"><figcaption>{label} · '
             f'<a href="promo/{name}">{name.split("/")[-1]}</a></figcaption></figure>')
@@ -117,7 +122,7 @@ values = {
     'PRODUCTS': product_cards(),
     'ART': image('icon.png',512,512)+image('cover.png',800,470)+image('maskable.png',512,512),
     'WINTER': image('new-year.png',928,540),
-    'HERO': image('hero.png',1560,520),
+    'HERO': image('hero.png',1560,520)+image('hero-mobile.png',1400,1400),
     'DESKTOP': ''.join(image(f'screenshots/desktop-{i}.jpg',1920,1080) for i in range(1,4)),
     'MOBILE': ''.join(image(f'screenshots/mobile-{i}.jpg',1080,1920) for i in range(1,4)),
     'EN_DESKTOP': ''.join(image(f'en/desktop-{i}.jpg',1280,720) for i in range(1,4)),
@@ -157,8 +162,9 @@ entries.extend(f'docs/{name}.md' for name in
                ('audit', 'audit-vk-rules', 'audit-vk', 'audit-yandex', 'audit-rustore'))
 entries.append('PUBLISHING.md')
 entries.extend(f'docs/publishing/{name}.md' for name in
-               ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'xsenplay', 'yandex'))
-entries.append('docs/publishing/inventory.tsv')
+               ('accounts', 'assets', 'example', 'kit', 'ok', 'rustore', 'template', 'vk', 'web', 'xsenplay', 'yandex',
+                'preflight', 'rights', 'legal-review', 'rustore-faq'))
+entries.extend(f'docs/publishing/{name}.tsv' for name in ('inventory', 'preflight', 'products', 'sources'))
 for pattern in ['src/*.js', 'src/*.css', 'scripts/*.mjs', 'scripts/*.py', 'scripts/*-template.html',
                 'test/*.test.js', 'test/test_*.py']:
     entries.extend(p.relative_to(root).as_posix() for p in root.glob(pattern)
@@ -183,6 +189,16 @@ entries.extend([
     'android/app/src/main/res/drawable/realm_icon.xml', 'android/app/src/main/res/layout/activity_main.xml',
     'android/app/src/main/res/values/strings.xml', 'android/app/src/main/res/values/styles.xml',
 ])
+vk_images = {'universal-576.png': (576, 576), 'catalog-278.png': (278, 278),
+             'small-150.png': (150, 150), 'favicon-32.png': (32, 32), 'snippet-1120.png': (1120, 630)}
+for filename, size in vk_images.items():
+    image(filename, *size)
+    entries.append('promo/' + filename)
+assert (promo/'favicon-32.png').stat().st_size < 50_000
+gallery = [f'vk/map-{i}.jpg' for i in (1, 13, 21, 59, 100)]
+for shot in gallery:
+    image(shot, 1200, 600)
+    entries.append('promo/' + shot)
 project = {name: read_file(name) for name in entries}
 project.update(media)
 project.update({'dist/' + k: v for k, v in build_files('dist').items()})
@@ -200,11 +216,17 @@ card['howToPlay'] = (
     'Отбейте все волны, сохранив хотя бы одну жизнь замка. Победа откроет следующую карту. '
     'В профиле можно посмотреть свои результаты и состояние сохранения.'
 )
+card['slogan'] = 'Ни одной волны за ворота!'
 card['genre'] = 'Стратегии'
 card['platforms'] = ['Web', 'Mobile']
 vk_media = {'store-ru.json': json.dumps(card, ensure_ascii=False, indent=2).encode()}
 vk_media['store-ru.txt'] = '\n\n'.join(label + '\n' + card[key] for key, label, _, _ in fields
                                        if key in card).encode()
+vk_media['store-ru.txt'] += ('\n\nСлоган\n' + card['slogan']).encode()
+for filename in vk_images:
+    vk_media[('images/' if filename.startswith('snippet') else 'icons/') + filename] = project['promo/' + filename]
+for i, shot in enumerate(gallery, 1):
+    vk_media[f'screenshots/battle-{i:02}.jpg'] = project['promo/' + shot]
 for path in ['icon.png', 'cover.png', 'maskable.png', 'hero.png', 'trailer.mp4', 'vertical.mp4',
              *(f'screenshots/{kind}-{i}.jpg' for kind in ('desktop', 'mobile') for i in range(1, 4)),
              *('products/' + item.name for item in sorted((promo/'products').glob('*.png'))

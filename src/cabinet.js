@@ -21,7 +21,7 @@ export function identity(account, read, remote) {
 }
 
 function saveLabel(a, short) {
-  if (a.demo) return 'Пробная игра без сохранения'
+  if (a.demo) return tr('Пробная игра без сохранения', 'Practice · not saved')
   if (a.retryDebit) return tr('Проверка перевода', 'Checking transfer')
   if (a.conflict) return short ? tr('Конфликт', 'Conflict') : tr('Есть более новая сессия. Обновите страницу для сверки прогресса.', 'A newer session exists. Reload to check your progress.')
   const clock = (time) => new Date(time).toLocaleTimeString(language)
@@ -85,7 +85,8 @@ export function cabinet({ a, stars, records, show, save, profile, stats, shop, h
     (a.owned.has('campaign_pass') ? (testing ? `<p>${tr('Тестовый доступ ко всем главам', 'Test access to all chapters')}</p>` : `<p>${tr('Все главы открыты навсегда', 'All chapters permanently unlocked')}</p>`) : '') +
     (hasShop ? '<button id="profileShop" class="button">' + icon('bag') + tr('Магазин', 'Shop') + (a.web && !a.reserve ? '' : tr(' · резерв ', ' · reserve ') + a.reserve) + '</button>' : '') +
     (a.openPrivacy ? '<button id="vkData" class="button">Мои данные</button>' : '') +
-    (a.web ? '<div id="connections"></div>' : '') + cloudControls + (import.meta.env.MODE === 'vk' && a.web && location.hostname === 'strazhi-rubezha.ru' && !a.key
+    (a.web ? '<div id="connections"></div>' : '') + cloudControls + (import.meta.env.MODE === 'vk' &&
+      (!import.meta.env.RG_CHANNEL || import.meta.env.RG_CHANNEL === 'web') && a.web && location.hostname === 'strazhi-rubezha.ru' && !a.key
       ? `<a class="recover" href="https://strazhi-rubezha.online/recover" target="_blank" rel="noopener noreferrer">${tr('Открыть старый профиль с .online', 'Open your old .online profile')}</a>` : '') + '</div>', [[tr('Мои результаты', 'My results'), 'chart', stats]])
   badge(a)
   const feedback = $('#feedback')

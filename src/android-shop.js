@@ -1,4 +1,4 @@
-import { Account } from './account.js'
+import { Account, bounded } from './account.js'
 import { androidRubles, socialProducts, quantity } from './products.js'
 import { decorate } from './android-market.js'
 
@@ -54,18 +54,29 @@ export class AndroidShop extends Account {
   write(key,value) {
     this.storage.setItem(this.keyPrefix+key,JSON.stringify(value))
   }
+  finishTransfer() {
+    // The battle already contains the credit. If storage stops responding,
+    // preserve its receipt until the next launch instead of offering a retry.
+    this.retryDebit = null
+    try {
+      this.storage.removeItem(this.keyPrefix+'transfer')
+    } catch {
+      try { this.write('transfer',null) }
+      catch { this.conflict = true }
+    }
+  }
   async open() {
     try {
       this.consent = this.read('ads-1') === true
       this.code = this.read('code')
-      if (!this.demo && !valid(this.code)) {
+      if (!this.demo && this.code != null && !valid(this.code)) throw Error('Invalid purchase code')
+      if (!this.demo && !this.code) {
         this.code = codeForShop()
         this.write('code',this.code)
       }
       this.retryDebit = this.read('transfer')
       if (this.retryDebit && JSON.parse(this.storage.getItem('realm-battle-v1') || 'null')?.androidTransfer === this.retryDebit) {
-        this.write('transfer',null)
-        this.retryDebit = null
+        this.finishTransfer()
       }
       this.owned = new Set((this.read('permanent') || []).filter(id => socialProducts.includes(id) && !quantity(id)))
       if (this.demo || this.read('linked')) await this.refresh(false)
@@ -78,12 +89,12 @@ export class AndroidShop extends Account {
   }
   async remote(action, fields = {}, code = this.code) {
     if (this.demo || !valid(code)) throw Error('No shop profile')
-    const response = await this.request({
+    const response = await bounded(this.request({
       url:prefix+action, headers:{ 'Content-Type':'application/json', Authorization:'Bearer '+code },
       data:{ ...fields, channel:this.sandbox ? 'test':'live' },
       connectTimeout:action === 'state' && !fields.restore ? 1700 : 4000,
       readTimeout:action === 'state' && !fields.restore ? 2000 : 9000, disableRedirects:true,
-    })
+    }), 15000)
     if (response.status !== 200 || !response.data || typeof response.data !== 'object')
       throw Object.assign(Error('Check the order'),{ status:response.status })
     return response.data
@@ -171,7 +182,7 @@ export class AndroidShop extends Account {
     } finally { this.busy = false }
   }
   async withdraw({battle}) {
-    if (!battle || this.busy || (!this.retryDebit && (!this.available || this.reserve < 100))) return false
+    if (!battle || this.conflict || this.busy || (!this.retryDebit && (!this.available || this.reserve < 100))) return false
     const id = this.retryDebit || crypto.randomUUID()
     this.write('transfer',id)
     this.retryDebit = id
@@ -187,8 +198,7 @@ export class AndroidShop extends Account {
       } else this.apply(await this.remote('withdraw',{requestId:id}))
       this.storage.setItem('realm-battle-v1',JSON.stringify({ ...battle, gold:battle.gold+100,
         reinforcements:(battle.reinforcements || 0)+100, androidTransfer:id }))
-      this.write('transfer',null)
-      this.retryDebit = null
+      this.finishTransfer()
       return true
     } catch (e) {
       if (e.status === 409) {

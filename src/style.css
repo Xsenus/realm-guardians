@@ -5,6 +5,7 @@
 @import '@fontsource/nunito/cyrillic-800.css';
 @import '@fontsource/nunito/latin-800.css';
 :root {
+  --guardians-ui: 1;
   --ink: #111429;
   --edge: #171421;
   --ivory: #fff8de;
@@ -36,8 +37,7 @@ body {
   overflow: hidden;
   background: #142037;
 }
-svg,
-img {
+:where(#boot, #defs, #shade, #hud, #modal) :is(svg, img) {
   display: block;
   flex-shrink: 0;
   width: 1.4em;

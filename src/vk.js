@@ -110,11 +110,12 @@ export async function connectVK() {
         // The first web probe populates Bridge's handler cache. An iframe alone
         // does not confirm support for either orders or advertising.
         const supports = method => limited(bridge.supportsAsync('VKWebApp' + method),1100)
-        const show = await supports('ShowNativeAds')
         const ok = client === 'ok'
+        const okAndroid = ok && !apple && bridge.isWebView() && platform === 'mobile_android'
+        const show = (!ok || okAndroid) && await supports('ShowNativeAds')
         const [order, check, banner, hide] = await Promise.all([
-          (ok || !apple) && supports('ShowOrderBox'), show && supports('CheckNativeAds'),
-          ok && supports('ShowBannerAd'), ok && supports('HideBannerAd'),
+          (ok ? okAndroid : !apple) && supports('ShowOrderBox'), show && supports('CheckNativeAds'),
+          okAndroid && supports('ShowBannerAd'), okAndroid && supports('HideBannerAd'),
         ])
         orders = order
         const offers = advertising(show && check, banner && hide, () => hidden || document.hidden)
@@ -138,7 +139,9 @@ export async function connectVK() {
     sdk: {
       vkEmbedded: client === 'vk' && (embedded || window.self !== window.top || signed.size > 0 || !!user || !!app),
       createAccount() {
-        if (!embedded && window.self === window.top && !signed.size && !user && !app) return new WebAccount(this)
+        if (import.meta.env.RG_CHANNEL) {
+          if (!embedded || import.meta.env.RG_CHANNEL !== client + '-game') throw Error('Wrong game wrapper')
+        } else if (!embedded && window.self === window.top && !signed.size && !user && !app) return new WebAccount(this)
         const order = orders ? (item) => call('VKWebAppShowOrderBox', { type: 'item', item }, 120000) : null
         return new VKAccount(this, uid, ready ? signed.toString() : '', order)
       },

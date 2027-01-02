@@ -54,11 +54,22 @@ function validateProfile({ revision, profile }) {
   return { time: profile.time, records: profile.records, stars: profile.stars, battle: profile.battle }
 }
 export async function save(db, user, data) {
-  const profile = validateProfile(data)
+  return commitProfile(db, user.player, data, validateProfile(data))
+}
+
+// A lost reply can be acknowledged without repeating the update. Never
+// acknowledge a different player, snapshot or intervening revision.
+export async function commitProfile(db, player, { revision, profile: { saveId } }, profile) {
+  if (typeof saveId === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(saveId)) profile.saveId = saveId
   const { rows: [row] } = await db.query('UPDATE guardians.players SET profile=$2, revision=revision+1, ' +
-    'updated_at=now() WHERE player=$1 AND revision=$3 RETURNING revision', [user.player, profile, data.revision])
-  requireThat(row, 409)
-  return row
+    'updated_at=now() WHERE player=$1 AND revision=$3 RETURNING revision', [player, profile, revision])
+  if (row) return row
+  requireThat(profile.saveId, 409)
+  const { rows: [ack] } = await db.query(
+    'SELECT revision FROM guardians.players WHERE player=$1 AND profile=$2::jsonb AND revision=$3',
+    [player, profile, revision + 1])
+  requireThat(ack, 409)
+  return ack
 }
 export async function withdraw(pool, user, data) {
   const profile = validateProfile(data)

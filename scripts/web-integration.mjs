@@ -1,4 +1,6 @@
 // Imported only after vk-server-test has checked the local database identity.
+import { Game } from '../src/game.js'
+import { restore, snapshot } from '../src/save.js'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID, randomInt } from 'node:crypto'
 import { once } from 'node:events'
@@ -107,7 +109,9 @@ export async function testWeb(pool) {
     await post('checkout',order,y,403)
     const vk = await enter('ok',y)
     assert.equal((await post('session',{},vk)).scope,session.scope)
-    const token = (await post('create',{profile})).token
+    // Separate first-time shopper with no suspended battle. The original
+    // profile deliberately contains an incomplete checkpoint for the API test.
+    const token = (await post('create',{profile:{...profile,battle:null}})).token
     await enter('yandex','','conflict',{Authorization:'Bearer ' + token})
     const other = await post('session',{},'',200,{Authorization:'Bearer ' + token})
     assert.deepEqual(other.linked,[])
@@ -156,6 +160,19 @@ export async function testWeb(pool) {
     assert.deepEqual((await post('session',{},again)).owned,['campaign_pass'])
     assert.deepEqual((await post('session',{},'',200,{Authorization:'Bearer ' + token})).owned,[])
     console.log('Web OAuth fixtures: PKCE, consent, conflicts, recovery, VK ID/OK, Yandex, replay, logout OK')
+    // The API roundtrip above deliberately stores a partial object. A real
+    // login must see a playable checkpoint, or it correctly offers recovery.
+    const game = new Game(0)
+    game.start()
+    const battle = snapshot(game)
+    assert.equal(restore(battle)?.wave, 1)
+    const checkpoint = await post('session',{},again)
+    await post('save',{revision:checkpoint.revision,profile:{...checkpoint.profile,battle}},again)
+    const verified = await post('session',{},again)
+    assert.equal(verified.revision,checkpoint.revision + 1)
+    assert.equal(restore(verified.profile.battle)?.wave,1)
+    assert.deepEqual(verified.owned,checkpoint.owned)
+    assert.equal(verified.profile.rating,600)
     browser = await launchBrowser(['--enable-unsafe-swiftshader'])
     const page = await browser.newPage({viewport:{width:390,height:844}})
     page.setDefaultTimeout(15000)
@@ -168,6 +185,7 @@ export async function testWeb(pool) {
     })
     await page.goto(origin)
     await ready(page)
+    await click(page,'.home .primary')
     await click(page,'#playerBtn')
     assert.equal(await page.locator('.signins button').count(),3)
     assert.equal(await page.locator('.signins input').isChecked(),false)

@@ -46,6 +46,7 @@ try {
   await p.waitForSelector('.promo')
   await snap('details')
   await click('.promo .primary')
+  await click('.home .primary')
   await click('#skipIntro')
   await snap('desktop')
   assert.equal(await p.locator('.card:visible').count(), 6)

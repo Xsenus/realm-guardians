@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { launchBrowser, serveBuild } from './browser.mjs'
 import assert from 'node:assert/strict'
 mkdirSync('test-results', { recursive: true })
@@ -16,9 +16,16 @@ const fixed = () => {
   Date.now = () => Date.UTC(2027, 0, 3)
 }
 if (process.argv.includes('--offline') || (process.env.OFFLINE && !process.argv.includes('--dist'))) {
-  await p.evaluate(fixed)
+  await p.addInitScript(fixed)
   await p.context().setOffline(true)
-  await p.setContent(readFileSync('release/TowerDefense.html', 'utf-8'))
+  const url = 'https://offline.test/TowerDefense.html'
+  await p.route('**/*', route => {
+    if (route.request().url() === url) return route.fulfill({ path: 'release/TowerDefense.html' })
+    errors.push('External dependency in offline HTML')
+    return route.abort()
+  })
+  await p.goto(url)
+  assert.equal(await p.evaluate(() => navigator.onLine), false)
 } else {
   await p.addInitScript(fixed)
   if (process.argv.includes('--dist')) {
@@ -36,6 +43,9 @@ const cap = async (name) => {
 }
 await p.waitForSelector('#launch')
 await p.waitForSelector('#boot', { state: 'detached' })
+await cap('menu')
+await click('.home .primary')
+await click('#skipIntro')
 assert.equal(await p.locator('.card:visible').count(), 6)
 await cap('start')
 await click('[data-type=frost]')

@@ -104,7 +104,7 @@ test('millisecond timestamps require signed OK parameters and the same ten-minut
 async function okShop(order, check) {
   const { VKAccount } = await import('../src/vk-account.js')
   const account = new VKAccount({}, 'ok:3:20', 'fixture', order)
-  const state = { network: 'ok', reserve: 0, owned: [], catalog: { reserve_100: 7 }, paid: false }
+  const state = { network: 'ok', sandbox: true, reserve: 0, owned: [], catalog: { reserve_100: 7 }, paid: false }
   account.player = {}
   account.token = 'fixture'
   account.apply(state)

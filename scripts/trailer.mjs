@@ -140,7 +140,7 @@ await build({
         }
         if (id.endsWith('/src/main.js')) {
           // Keep the web build's normal async startup and await it before recording.
-          return code.replace(/boot\(\)\s*$/, 'window.bootReady=boot()') + '\n;(' + record.toString() + ')();'
+          return code.replace('boot().catch(', 'window.bootReady=boot().catch(') + '\n;(' + record.toString() + ')();'
         }
       },
     },
@@ -169,6 +169,7 @@ try {
       '.html': 'text/html',
       '.css': 'text/css',
       '.woff2': 'font/woff2',
+      '.png': 'image/png',
     }[extname(path)]
     try {
       await route.fulfill({ contentType: type, body: await readFile(path) })
@@ -201,17 +202,21 @@ try {
     }
   }, duration)
   await page.goto('http://game.local/')
+  // The external launcher may still be importing the game after page load.
+  await page.waitForFunction(() => !!window.bootReady, null, { polling: 50 })
   await page.evaluate(() => window.bootReady)
-  await page.evaluate(() =>
-    document.fonts.ready.then(() => Promise.all(Array.from(document.images, (i) => i.decode()))),
-  )
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
   if (english) {
     await page.waitForSelector('html[lang=en]', {state: 'attached'})
     await mkdir(destination, { recursive: true })
   }
   let total = 0
   for (const scene of shots) {
-    await page.evaluate((s) => window.tape.prepare(s), scene)
+    await page.evaluate(async s => {
+      window.tape.prepare(s)
+      // Off-screen tower groups have no image until their first display.
+      await Promise.all(Array.from(document.images).filter(img => img.src).map(img => img.decode()))
+    }, scene)
     const start = Date.now()
     for (let i = 0; i < scene.seconds * fps; i++, total++) {
       const skip = preview && i % 30 !== 0
@@ -220,7 +225,7 @@ try {
       if (errors.length) throw errors[0]
       const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
       await writeFile(join(work, String(total).padStart(4, '0') + '.png'), Buffer.from(data, 'base64'))
-      if (english && i === 60) {
+      if (english && !preview && i === 60) {
         const shot = (vertical ? 'mobile-' : 'desktop-') + (shots.indexOf(scene) + 1)
         await page.screenshot({path: join(destination, shot + '.jpg'), quality: 96})
       }

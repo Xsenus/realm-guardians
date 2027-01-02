@@ -27,7 +27,7 @@ try {
         contentType: 'text/html',
         body: '<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>',
       })
-    if (!/^\/(src|node_modules\/three\/build)\/[\w.]+\.js$/.test(path)) return route.abort()
+    if (!/^\/(src|node_modules\/three\/build)\/[\w.-]+\.js$/.test(path)) return route.abort()
     await route.fulfill({
       contentType: 'text/javascript',
       body: await readFile(new URL(path.slice(1), root)),
@@ -35,17 +35,23 @@ try {
   })
   await page.goto('http://art.test/')
   const formats = ['icon', 'cover', 'hero', 'maskable', 'new-year']
-  const names = process.argv.slice(2)
+  // Render platform exports from the original high-resolution scene.
+  const exports = {
+    'universal-576': ['icon',576,576], 'catalog-278': ['icon',278,278],
+    'small-150': ['icon',150,150], 'favicon-32': ['icon',32,32],
+    'snippet-1120': ['cover',1120,630], 'hero-mobile': ['maskable',1400,1400],
+  }
+  const names = process.argv.slice(2).flatMap(name => name === '--platforms' ? Object.keys(exports) : [name])
   for (const name of names.length ? names : formats) {
-    if (!formats.includes(name)) throw Error('Unknown artwork format ' + name)
-    const data = await page.evaluate(compose, name)
+    if (!formats.includes(name) && !Object.hasOwn(exports, name)) throw Error('Unknown artwork format ' + name)
+    const data = await page.evaluate(compose, exports[name] || [name])
     await writeFile(new URL('promo/' + name + '.png', root), Buffer.from(data.split(',')[1], 'base64'))
   }
 } finally {
   await browser.close()
 }
 
-async function compose(name) {
+async function compose([name, width, height]) {
   const T = await import('three')
   const { enemy } = await import('/src/enemies.js')
   const { tower } = await import('/src/towers.js')
@@ -542,11 +548,12 @@ async function compose(name) {
     glint(71, 42, 11)
   }
   const output = document.createElement('canvas')
-  output.width = w
-  output.height = h
+  output.width = width || w
+  output.height = height || h
   const final = output.getContext('2d', { alpha: false })
   final.imageSmoothingQuality = 'high'
-  final.drawImage(canvas, 0, 0, w, h)
+  const scale = Math.max(output.width / w, output.height / h)
+  final.drawImage(canvas, (output.width - w * scale) / 2, (output.height - h * scale) / 2, w * scale, h * scale)
   renderer.dispose()
   return output.toDataURL('image/png')
 }

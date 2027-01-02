@@ -163,3 +163,40 @@ test('Android sales require a separate opt-in even with a website cashier',()=>{
   assert.throws(()=>androidConfig({RG_RUSTORE_SALES:'live'},{payment:config.payment}))
   assert.equal(androidConfig({RG_RUSTORE_SALES:'live'},config).mode,'live')
 })
+
+test('Android preserves a credited snapshot if clearing the transfer marker fails', async () => {
+  const disk = storage()
+  let withdrawals = 0
+  const request = async req => {
+    if (req.url.endsWith('/withdraw')) withdrawals++
+    return {status:200,data:{...wallet,reserve:withdrawals ? 0 : 100}}
+  }
+  const shop = new AndroidShop('test',{},request,disk)
+  await shop.open()
+  await shop.refresh()
+  const write = disk.setItem
+  disk.setItem = (key,value) => {
+    if (key.endsWith('-transfer') && value === 'null') throw Error('Storage unavailable')
+    write(key,value)
+  }
+  const profile = {battle:{gold:350,reinforcements:0}}
+  assert(await shop.withdraw(profile))
+  assert.equal(shop.conflict,true)
+  assert.equal(await shop.withdraw(profile),false)
+  assert.equal(JSON.parse(disk.getItem('realm-battle-v1')).gold,450)
+  disk.setItem = write
+  const next = new AndroidShop('test',{},request,disk)
+  await next.open()
+  assert.equal(next.retryDebit,null)
+  assert.equal(next.read('transfer'),null)
+  assert.equal(withdrawals,1)
+})
+
+test('Android does not silently replace an unknown stored purchase code', async () => {
+  const disk = storage()
+  const shop = new AndroidShop('test',{},unavailable,disk)
+  shop.write('code','unrecognized')
+  await shop.open()
+  assert.equal(shop.available,false)
+  assert.equal(shop.read('code'),'unrecognized')
+})

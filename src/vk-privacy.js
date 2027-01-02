@@ -61,6 +61,14 @@ function sheet() {
   return { start,close,button,check,documents,line }
 }
 
+export function webProfileChanged() {
+  // Do not reopen automatically and compete for the new player's local slot.
+  for (const child of document.body.children) child.style.visibility = 'hidden'
+  const ui = sheet()
+  ui.start('Профиль изменён в другой вкладке')
+  ui.button('webReopen','Открыть текущий профиль',() => location.reload(),'gold')
+}
+
 export function beginVK(connect) {
   const ui = sheet()
   return new Promise(resolve => {

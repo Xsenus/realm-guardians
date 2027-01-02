@@ -71,6 +71,7 @@ class PublishingTests(unittest.TestCase):
         self.assertTrue(check_zip(path))
         for names in (["folder/index.html"], ["index.html", "INDEX.html"], ["index.html", "assets/bad name"],
                       ["index.html", "../x"], ["index.html", "игра.js"], ["index.html", "/bad"],
+                      ["index.html", "server/start.js"], ["index.html", "session.log"],
                       ["index.html", "assets/upload.P12"], ["index.html", ".env.production"]):
             with ZipFile(path, "w") as archive:
                 for name in names:

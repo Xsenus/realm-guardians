@@ -114,3 +114,18 @@ test('Yandex refreshes player proof without changing the owner of the saved prof
   assert.equal(account.available,false)
   assert.equal(await account.buy(sku),'unavailable')
 })
+
+test('a missing or unreachable server catalog cannot leave a stale offer',async()=>{
+  for(const failure of [false,true]){
+    const {account,payments,calls}=fixture()
+    await account.open()
+    payments.getCatalog=async()=>{
+      if(failure)throw Error('Unavailable')
+      return []
+    }
+    assert.equal(await account.buy(sku),failure?'unavailable':'repriced')
+    assert.deepEqual(account.catalog,[])
+    assert.equal(account.available,false)
+    assert.ok(!calls.includes('purchase'))
+  }
+})

@@ -58,6 +58,8 @@ try {
   await start('ru', 'ru')
   await start('fr', 'en')
   await start('en', 'en')
+  await check('Main menu')
+  await page.click('.home .primary')
   await check('HUD')
   await open('#level')
   for (let i = 0; i < 10; i++) {

@@ -1,4 +1,3 @@
-import { showcase } from './showcase.mjs'
 // Real Chromium, production web bundle. Only local test pages get initial
 // save data. No shortcuts, QA controls or grants ship in the game.
 import { launchBrowser, serveBuild } from './browser.mjs'
@@ -12,6 +11,8 @@ const browser = await launchBrowser(['--enable-unsafe-swiftshader'])
 mkdirSync('test-results', { recursive: true })
 const errors = []
 const manual = process.argv.includes('--screenshots')
+const portal = manual && process.argv.includes('--yandex')
+const english = portal && process.argv.includes('--english')
 const atEnd = (i) => {
   let last
   const result = run(i, plans[i])
@@ -37,7 +38,8 @@ async function open(data, width = 1280, height = 720, mobile = false, animate = 
     if (e.type() === 'error') errors.push(e.text())
   })
   p.setDefaultTimeout(45000)
-  await serveBuild(p, 'https://game.test', 'dist', errors)
+  const sdk = portal ? `window.YaGames={init:async()=>({environment:{i18n:{lang:'${english ? 'en' : 'ru'}'}}})}` : null
+  await serveBuild(p, 'https://game.test', portal ? 'build/yandex-ads' : 'dist', errors, sdk)
   await p.addInitScript(
     ({ data, manual }) => {
       Date.now = () => Date.UTC(2027, 0, 3)
@@ -61,6 +63,7 @@ async function open(data, width = 1280, height = 720, mobile = false, animate = 
   )
   await p.goto('https://game.test/index.html')
   await p.waitForSelector('#boot', { state: 'detached' })
+  if (!data) await p.locator('.home .primary').click()
   return p
 }
 const click = (p, selector) => p.locator(selector).click()
@@ -143,7 +146,7 @@ async function checkBoss() {
   const [first, next] = before.values()
   assert.ok(restore(first) && restore(next))
   const resume = p => p.evaluate(() => {
-    document.querySelector('.pause .primary').click()
+    document.querySelector('.home .primary').click()
     document.querySelector('#speed').click()
     document.querySelector('#speed').click()
     window.step(250)
@@ -201,7 +204,7 @@ async function checkBoss() {
   assert.match(await later.textContent('#toast'), /Вожак · Рагнар/)
   await later.close()
   const reduced = await open(first)
-  await click(reduced, '.pause .primary')
+  await click(reduced, '.home .primary')
   await reduced.waitForSelector('#toast')
   assert.match(await reduced.textContent('#toast'), /Вожак · Громар/)
   assert.ok(await reduced.isHidden('#intro'))
@@ -211,7 +214,7 @@ async function checkBoss() {
 async function checkCelebration() {
   const p = await open({ ...atEnd(0), lives: 10 }, 960, 600, false, true)
   await p.evaluate(() => {
-    document.querySelector('.pause .primary').click()
+    document.querySelector('.home .primary').click()
     document.querySelector('#speed').click()
     document.querySelector('#speed').click()
     window.step(250)
@@ -295,7 +298,7 @@ async function checkDefeat() {
   const battle = snapshot(game)
   const p = await open(battle, 960, 600, false, true)
   await p.evaluate(() => {
-    document.querySelector('.pause .primary').click()
+    document.querySelector('.home .primary').click()
     document.querySelector('#speed').click()
     document.querySelector('#speed').click()
     window.step(100)
@@ -347,7 +350,7 @@ async function checkDefeat() {
   await p.close()
 
   const reduced = await open({ ...battle, towers: [] }, 320, 568, true)
-  await click(reduced, '.pause .primary')
+  await click(reduced, '.home .primary')
   await reduced.waitForSelector('.lost')
   assert.equal(await reduced.locator('.reveal, .falling').count(), 0)
   assert.match(await reduced.textContent('.defeatAdvice p'), /Поставьте Стрелка/)
@@ -376,13 +379,14 @@ async function checkProgress() {
   await p.reload()
   await p.waitForSelector('#boot', { state: 'detached' })
   assert.equal((await stored(p, 'realm-battle-v1')).towers.at(-1).mod, 1)
+  await click(p, '.home .primary')
   await p.setViewportSize({ width: 375, height: 667 })
   await click(p, '#swap')
   assert.equal(await p.locator('.card:visible').count(), 4)
   assert.ok(await p.isVisible('[data-type=solar]'))
   await p.close()
   p = await open(atEnd(0))
-  await click(p, '.pause .primary')
+  await click(p, '.home .primary')
   await p.waitForSelector('.dialog.won')
   assert.equal(await p.locator('.reveal, .celebrating').count(), 0)
   assert.equal((await stored(p, 'realm-stars'))[0], 3)
@@ -409,7 +413,7 @@ async function checkProgress() {
   }, { ...atEnd(0), lives: 9 })
   await p.reload()
   await p.waitForSelector('#boot', { state: 'detached' })
-  await click(p, '.pause .primary')
+  await click(p, '.home .primary')
   await p.waitForSelector('.won')
   assert.equal(await p.locator('.won .earned').count(), 1)
   assert.match(await p.textContent('.won .starTip'), /3 из 3 звёзд/)
@@ -422,11 +426,12 @@ async function checkProgress() {
   await p.reload()
   await p.waitForSelector('#boot', { state: 'detached' })
   assert.equal(await p.textContent('#level small'), 'Уровень 2')
+  await click(p, '.home .primary')
   await click(p, '#level')
   assert.equal(await p.locator('[data-lvl]:enabled').count(), 2)
   await p.close()
   p = await open(atEnd(99), 390, 844, true)
-  await click(p, '.pause .primary')
+  await click(p, '.home .primary')
   await p.waitForSelector('.dialog.won')
   assert.ok((await p.textContent('.won')).includes('Вся кампания пройдена'))
   assert.ok(!(await p.textContent('.won')).includes('Следующий уровень'))
@@ -434,6 +439,7 @@ async function checkProgress() {
   await cap(p, 'final-victory')
   await p.reload()
   await p.waitForSelector('#boot', { state: 'detached' })
+  await click(p, '.home .primary')
   await click(p, '#level')
   assert.equal((await p.textContent('.campaign .kicker')).replaceAll(' ', ''), 'Карты100/100·Звёзды300/300')
   assert.equal((await stored(p, 'realm-records'))[99].clean, 1)
@@ -441,7 +447,8 @@ async function checkProgress() {
   console.log('PASS · lock, specialization, replay, stats, unlock, next level, final battle and reload')
 }
 async function pictures() {
-  mkdirSync('promo/screenshots', { recursive: true })
+  const folder = english ? 'promo/en' : 'promo/screenshots'
+  mkdirSync(folder, { recursive: true })
   for (const mobile of [false, true]) {
     for (const [id, index, wave, seconds] of [
       [1, 0, 4, 11],
@@ -453,25 +460,27 @@ async function pictures() {
         if (w === wave) data = snapshot(g)
       })
       const g = restore(data)
-      showcase(g)
+      // Keep the towers and gold earned during the verified campaign run.
       g.start()
       for (let i = 0; i < seconds * 60; i++) g.update(1 / 60)
       assert.equal(g.phase, 'wave')
-      const p = await open(snapshot(g), mobile ? 540 : 1920, mobile ? 960 : 1080, mobile)
+      const [width,height] = mobile ? (english ? [360,640] : [540,960]) : (english ? [1280,720] : [1920,1080])
+      const p = await open(snapshot(g),width,height,mobile)
+      assert.equal(await p.locator('html').getAttribute('lang'),english ? 'en' : 'ru')
       await p.evaluate(async (secondPage) => {
         await document.fonts.ready
-        document.querySelector('.pause .primary').click()
+        document.querySelector('.home .primary').click()
         if (secondPage) document.querySelector('#swap').click()
         if (
           secondPage &&
           innerHeight > innerWidth &&
-          document.querySelector('#level small').textContent === 'Уровень 21'
+          /^(Уровень|Level) 21$/.test(document.querySelector('#level small').textContent)
         )
           document.querySelector('#swap').click()
         for (let i = 0; i < 6; i++) window.step(62)
       }, index > 0)
       const name = (mobile ? 'mobile' : 'desktop') + '-' + id
-      await p.screenshot({ path: 'promo/screenshots/' + name + '.jpg', quality: 96 })
+      await p.screenshot({ path: folder + '/' + name + '.jpg', quality: 96 })
       console.log(name)
       await p.close()
     }
