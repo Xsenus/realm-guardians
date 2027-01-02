@@ -84,8 +84,13 @@ export function archiveKeys(storage, slot) {
 export function archiveBattle(storage, slot, expected, { stars, records, battle }) {
   check(storage.getItem(slot) === expected && restore(battle))
   const copy = JSON.stringify({ stars, records, battle })
-  const key = slot + ':locked:' + crypto.randomUUID()
-  storage.setItem(key, copy)
+  // Repeated attempts after a failed swap must not fill the storage quota.
+  const existing = archiveKeys(storage, slot).find(key => storage.getItem(key) === copy)
+  const key = existing ?? slot + ':locked:' + crypto.randomUUID()
+  if (!existing) {
+    check(storage.getItem(key) === null)
+    storage.setItem(key, copy)
+  }
   check(storage.getItem(key) === copy && storage.getItem(slot) === expected)
 }
 

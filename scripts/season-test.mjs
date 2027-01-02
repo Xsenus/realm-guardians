@@ -13,10 +13,17 @@ window.end=${until}
 window.now=end-30000
 window.paid=[]
 window.catalog=${JSON.stringify(listPrice)}
+// A slow runner can cross the second autosave before opening the shop.
+// Returning the initial document then simulates a conflicting device.
+window.winterData={guardiansProgress:{stars:[0,...Array(99).fill(3)],time:1,battle:null,records:{}}}
 window.factor=.8
 window.YaGames={init:async()=>({
   environment:{i18n:{lang:'ru'},referrer:{type:'promo',intent:'new_year_2026'}},on(){},serverTime:()=>window.now,
-  getPlayer:async()=>({getUniqueID:()=>'winter',getData:async()=>({guardiansProgress:{stars:[0,...Array(99).fill(3)],time:1,battle:null,records:{}}}),setData:async()=>{}}),
+  getPlayer:async()=>({
+    getUniqueID:()=>'winter',
+    getData:async()=>structuredClone(window.winterData),
+    setData:async data=>{window.winterData=structuredClone(data)}
+  }),
   getPayments:async()=>({
     getPurchases:async()=>[],purchase:async({id})=>{paid.push(id);throw new Error('Cancelled')},
     getCatalog:async()=>Object.keys(catalog).map(id=>({id,priceCurrencyCode:'YAN',priceValue:String(catalog[id]*window.factor),

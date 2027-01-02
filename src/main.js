@@ -213,8 +213,8 @@ function persist(urgent = false, replacement = null) {
     data.unverified = true
     data.baseTime = account.baseTime
   }
-  if (openedProfile !== undefined) {
-    if (!replacement && profileCheckpoint(data) === openedProfile) return
+  if (!replacement && openedProfile !== undefined) {
+    if (profileCheckpoint(data) === openedProfile) return
     openedProfile = undefined
   }
   if (account.storageBlocked) {
@@ -1484,8 +1484,8 @@ function archivedActions() {
     const label = tr('Архив · карта ', 'Archive · map ') + (index + 1) + tr(' · волна ', ' · wave ') + Math.max(1, wave)
     return [label, 'play', () => {
       if (!window.confirm(tr(
-        'Продолжить бой из архива? Текущий бой с прогрессом останется в архиве на этом устройстве.',
-        'Resume the archived battle? Your current battle with progress will be archived on this device.',
+        'Продолжить бой из архива? Исходная копия и текущий бой с прогрессом останутся в архиве на этом устройстве.',
+        'Resume the archived battle? The original copy and your current battle with progress will stay archived on this device.',
       ))) return
       let saved
       try {
@@ -1500,7 +1500,8 @@ function archivedActions() {
           'Cannot switch battles. Check device storage and reload the game.'), 5500)
         return
       }
-      try { if (localStorage.getItem(key) === raw) localStorage.removeItem(key) } catch { /* Keep both copies. */ }
+      // A local write only queues the cloud save. Retain the source even
+      // after a successful restore so a later conflict cannot erase it.
       prepareLevel(index, saved, false, true)
     }]
   })

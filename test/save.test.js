@@ -29,8 +29,10 @@ test('archived battles are validated and scoped to the active profile and its cu
   assert.equal(copies[0].index, 49)
   assert.equal(copies[0].wave, 1)
   assert.throws(() => archiveBattle(storage, 'p', 'stale', profile))
-  storage.setItem = () => {}
-  assert.throws(() => archiveBattle(storage, 'p', 'active', profile))
+  storage.setItem = () => { throw Error('Quota exceeded') }
+  archiveBattle(storage, 'p', 'active', profile)
+  assert.throws(() => archiveBattle(storage, 'p', 'active', { ...profile, stars: [3] }))
+  assert.deepEqual(availableBattles(storage, 'p', () => true), copies)
   assert.equal(storage.getItem('p'), 'active')
 })
 

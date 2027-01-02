@@ -22,6 +22,67 @@ async function client(root = 'dist', sdk) {
   return page
 }
 mkdirSync('test-results/return',{recursive:true})
+async function checkArchiveConflict() {
+  // Two isolated browsers share only the simulated web server's revision.
+  const cloud = { scope:'archive-test', revision:4, profile:{
+    time:1, stars:[3,...Array(99).fill(0)], records:{}, battle:snapshot(new Game(0)),
+  } }
+  async function device() {
+    const page = await client('build/vk')
+    await page.addInitScript(() => {
+      localStorage.setItem('realm-web-key','session')
+      Date.now = () => Date.UTC(2027,0,3) + Math.floor(performance.now())
+    })
+    await page.route('**/api/web/*', route => {
+      const method = route.request().url().split('/').pop()
+      if (method === 'options') return route.fulfill({json:{}})
+      if (method === 'session') return route.fulfill({json:cloud})
+      if (method !== 'save') return route.abort()
+      const {revision,profile} = route.request().postDataJSON()
+      if (revision !== cloud.revision) return route.fulfill({status:409,json:{}})
+      cloud.profile = profile
+      return route.fulfill({json:{revision:++cloud.revision}})
+    })
+    await load(page)
+    return page
+  }
+  const laptop = await device()
+  const other = new Game(1)
+  other.start()
+  const original = JSON.stringify({...cloud.profile,battle:snapshot(other)})
+  const key = await laptop.evaluate(raw => {
+    const slot = Object.keys(localStorage).find(k => k.startsWith('guardians-profile-'))
+    localStorage.setItem(slot + ':locked:test',raw)
+    return slot + ':locked:test'
+  },original)
+  const campaign = laptop.locator('.home').getByRole('button',{name:'Кампания',exact:true})
+  const resume = laptop.getByRole('button',{name:/Архив · карта 2/})
+  await campaign.click()
+  await resume.waitFor()
+  const phone = await device()
+  await phone.locator('.home .primary').click()
+  const advanced = phone.waitForResponse('**/api/web/save')
+  await phone.locator('#launch').click()
+  assert.equal((await advanced).status(), 200)
+  assert.equal(cloud.revision, 5)
+  await phone.close()
+  laptop.on('dialog', d => d.accept())
+  const rejected = laptop.waitForResponse('**/api/web/save')
+  await resume.click()
+  assert.equal((await rejected).status(), 409)
+  await laptop.locator('#profileName').filter({hasText:'Конфликт'}).waitFor({state:'attached'})
+  await laptop.reload()
+  await laptop.locator('#boot').waitFor({state:'detached'})
+  assert.equal(await laptop.evaluate(k => localStorage.getItem(k),key), original)
+  assert.equal(await laptop.evaluate(k => JSON.parse(localStorage.getItem(k.split(':locked:')[0])).battle.index,key), 0)
+  await campaign.click()
+  const retry = laptop.waitForResponse('**/api/web/save')
+  await resume.click()
+  assert.equal((await retry).status(), 200)
+  assert.equal(cloud.profile.battle.index, 1)
+  assert.equal(await laptop.evaluate(k => localStorage.getItem(k),key), original)
+  await laptop.close()
+}
 try {
   const p = await client()
   const shot = name => p.screenshot({path:'test-results/return/'+name+'.jpg',quality:91})
@@ -159,10 +220,11 @@ try {
   assert.equal(restored.battle.wave, 1)
   assert.equal(restored.stars[0], 3)
   assert.deepEqual(await archive.evaluate(k => Object.keys(localStorage).filter(x => x.startsWith(k + ':locked:'))
-    .map(x => JSON.parse(localStorage.getItem(x)).battle.index), slot), [0])
+    .map(x => JSON.parse(localStorage.getItem(x)).battle.index).sort(), slot), [0,1])
   await archive.close()
+  await checkArchiveConflict()
   assert.deepEqual(errors,[])
-  console.log('PASS · menu, resume, keyboard, mute, preview, stale tab, unknown snapshot, quota, SDK failures')
+  console.log('PASS · menu, resume, keyboard, mute, preview, stale tab, unknown snapshot, quota, SDK failures, archive conflict and retry')
 } finally {
   await browser.close()
 }
