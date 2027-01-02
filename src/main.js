@@ -11,6 +11,7 @@ import { frontier, accessible, hasBattleProgress, recordResult, summary, duratio
 import './style.css'
 import './interface.css'
 import './polish.css'
+import './menu.css'
 import { lesson, newPractice, practiceLesson, soloObjective, soloFeedback, defeatTip } from './tutorial.js'
 import { collapseDuration } from './collapse.js'
 import { victoryDuration, victorySounds } from './victory.js'
@@ -21,8 +22,8 @@ import { Game, levels, types, stats, mods, towerStats, sellPrice, waveUnits, hea
 import { definitions, heart, coin, swords, shield, brokenShield, meteor, star, icon } from './icons'
 import { sound, setSound, mixLevels, setMix, scoreFrame, soundtrack } from './audio'
 import { initPlatform } from './platform'
-import { restore, snapshot } from './save'
-import { Account, mergeProfiles } from './account'
+import { archiveBattle, availableBattles, restore, snapshot } from './save'
+import { Account, checkpoint as profileCheckpoint, mergeProfiles } from './account'
 import { createAds } from './ads'
 import { canWatch, hasMarket, marketTitle, drawMarket } from './market'
 
@@ -34,7 +35,6 @@ let fromPause = false
 // Only entering the battlefield ends this navigation session.
 let inMainMenu = false
 const androidGame = import.meta.env.MODE === 'android'
-const hasMainMenu = () => androidGame || (import.meta.env.MODE === 'vk' && !account.web)
 let changingLevel = false
 let transferring = false
 const saveKey = 'realm-battle-v1'
@@ -187,31 +187,81 @@ function profile() {
   return { time: Date.now(), ...(account.web ? { nickname: account.nickname } : {}), stars: [...stars], records: { ...records }, battle: snapshot(game) }
 }
 
-function persist(urgent = false) {
-  if (practice || !game || !account?.active || account.demo || transferring || (account.retryDebit && !account.android)) return
+// Ignore stale tabs after another local session changes the battle.
+let localSlot
+// Reading the same battle in the menu is not a new save. In particular,
+// pagehide in a second tab must not change the revision of the first one.
+let openedProfile
+function readSlot(key) {
+  try { return localStorage.getItem(key) }
+  catch {
+    // Third-party frames may have a working platform account but no Web Storage.
+    account.storageBlocked = true
+    account.localError = true
+    return null
+  }
+}
+function persist(urgent = false, replacement = null) {
+  if (practice || !game || !account?.active || account.demo || account.conflict || transferring || (account.retryDebit && !account.android)) return
   const data = profile()
+  if (replacement) {
+    if (account.storageBlocked) return false
+    data.battle = snapshot(replacement)
+  }
   if ((import.meta.env.MODE === 'vk' || account.serverProfile) && account.player) data.serverRevision = account.revision
   if (account.storageKey && !account.player) {
     data.unverified = true
     data.baseTime = account.baseTime
   }
+  if (!replacement && openedProfile !== undefined) {
+    if (profileCheckpoint(data) === openedProfile) return
+    openedProfile = undefined
+  }
+  if (account.storageBlocked) {
+    account.schedule(data, urgent)
+    return
+  }
   try {
-    if (account.storageKey) localStorage.setItem(account.storageKey, JSON.stringify(data))
-    else {
-      if (data.battle) localStorage.setItem(saveKey, JSON.stringify(data.battle))
-      else localStorage.removeItem(saveKey)
-      if (urgent || !data.battle) {
-        localStorage.setItem('realm-records', JSON.stringify(records))
-        localStorage.setItem('realm-stars', JSON.stringify(stars))
+    if (!account.android && localStorage.getItem(account.storageKey || saveKey) !== localSlot) {
+      account.conflict = true
+      badge(account)
+      toast(tr('Бой изменён в другой вкладке. Обновите игру.', 'Battle changed in another tab. Reload the game.'), 6000)
+      return
+    }
+    if (account.storageKey) {
+      const parent = account.pendingSave?.profile.saveId
+      const next = JSON.stringify(parent ? { ...data, afterSave: parent } : data)
+      localStorage.setItem(account.storageKey, next)
+      if (replacement && localStorage.getItem(account.storageKey) !== next) return false
+      localSlot = next
+      if (account.markImport) {
+        // The active slot is already committed even if the import flag fails.
+        try {
+          localStorage.setItem('guardians-imported', '1')
+          account.markImport = false
+        } catch { /* Retry the flag with the next save. */ }
       }
+    } else {
+      // Keep the previous battle if the browser cannot commit a victory.
+      if (urgent || !data.battle) {
+        localStorage.setItem('realm-stars', JSON.stringify(stars))
+        localStorage.setItem('realm-records', JSON.stringify(records))
+      }
+      const next = data.battle ? JSON.stringify(data.battle) : null
+      if (next) localStorage.setItem(saveKey, next)
+      else localStorage.removeItem(saveKey)
+      if (replacement && localStorage.getItem(saveKey) !== next) return false
+      localSlot = next
     }
     account.localAt = data.time
     account.localError = false
   } catch {
     account.localError = true
+    if (replacement) return false
     // A browser may explicitly disable local storage.
   }
   account.schedule(data, urgent)
+  return true
 }
 
 function treasury() {
@@ -372,7 +422,7 @@ function canGuideBattle() {
   return game.level.index === 0 && game.wave <= 3 && !lesson(game, { pad: -1 })?.done
 }
 
-function prepareLevel(index, saved = null, replay = false) {
+function prepareLevel(index, saved = null, replay = false, opening = false) {
   const seasonal = holiday(platform.sdk)
   game = saved || new Game(index, onEvent, seasonal)
   game.sale = seasonal
@@ -387,6 +437,9 @@ function prepareLevel(index, saved = null, replay = false) {
   treasury()
   displayBattle()
   pendingIntro = saved ? null : game
+  if (opening && account.storageKey && localSlot && account.player && !account.android) {
+    openedProfile = profileCheckpoint(JSON.parse(localSlot) ?? {})
+  }
   persist()
 }
 function init(index, replay = false) {
@@ -440,6 +493,8 @@ function startIntro(boss, name) {
   skipIntro.focus({ preventScroll: true })
   view.startIntro(boss)
   if (!boss) {
+    // First frame must also be ready when the map opens from the menu.
+    view.draw(0)
     if (navigator.userActivation?.hasBeenActive) sound('rift')
     last = performance.now()
   }
@@ -743,7 +798,7 @@ function eventDetails() {
     `<div class="snowcase"><b>−20%</b><span>${tr('до 31 декабря включительно', 'through December 31')}</span></div><p>${tr('Стройте и улучшайте любые башни за 80% обычной цены. Скидка уже учтена на всех 100 картах.', 'Build and upgrade any tower for 80% of the usual cost. The discount is already applied on all 100 maps.')}</p>` +
       (saleShop ? `<p>${tr('На все шесть товаров в магазине тоже действует скидка 20%.', 'All six shop items are also 20% off.')}</p>` : '') +
       `<p>${tr('Акция закончится 1 января 2027 года в 00:00 по Москве. Башни в текущем бою сохранятся.', 'The event ends at midnight on January 1, 2027, Moscow time. You keep your towers in the current battle.')}</p>`,
-    [[tr('К обороне', 'Defend'), 'play', endEvent, true], ...(saleShop ? [[marketTitle(account), 'bag', openMarket]] : [])],
+    [[inMainMenu ? tr('Главное меню', 'Main menu') : tr('К обороне', 'Defend'), 'play', endEvent, true], ...(saleShop ? [[marketTitle(account), 'bag', openMarket]] : [])],
   )
 }
 $('#holiday').onclick = eventDetails
@@ -1148,7 +1203,7 @@ function backModal() {
   if (mode === 'intro') return finishIntro(true)
   if (mode === 'ending' || marketBusy || changingLevel || (mode === 'market' && account.retryDebit?.reloadOnly)) return
   if (mode === 'home') return
-  if (mode === 'preview') return directPreview ? dismiss() : atlas(true)
+  if (mode === 'preview') return directPreview ? (inMainMenu ? mainMenu() : dismiss()) : atlas(true)
   if (mode === 'promo') return endEvent()
   if (mode === 'market' && account.retryDebit && !account.android) {
     toast(tr('Сохранение приостановлено. Проверьте перевод в магазине.', 'Saving paused. Check your transfer in the shop.'), 5500)
@@ -1259,7 +1314,7 @@ function pause() {
   if (inMainMenu) return mainMenu()
   show('pause', tr('Пауза', 'Paused'), game.level.name, '', [
     [tr('Продолжить', 'Resume'), 'play', dismiss, true],
-    ...(hasMainMenu() ? [[tr('Главное меню', 'Main menu'), 'home', mainMenu]] : []),
+    [tr('Главное меню', 'Main menu'), 'home', mainMenu],
     [tr('Заново', 'Restart'), 'restart', () => loadLevel(game.level.index)],
     mapButton,
     ...(hasMarket(account) ? [[marketTitle(account), 'bag', openMarket]] : []),
@@ -1340,7 +1395,7 @@ function help() {
     <p><b>${tr('Победа', 'Victory')}</b> ${tr('открывает следующую карту. Сохраните 20 жизней для трёх звёзд или хотя бы 10 для двух.', 'unlocks the next map. Keep all 20 lives for three stars, or at least 10 for two.')}</p>
     <p><b>${tr('Новые башни и улучшения.', 'Unlock towers and upgrades.')}</b> ${tr('Открытые башни стоят первыми. Листайте наборы стрелками или проведите по ним вбок. Число у замка показывает, сколько карт нужно пройти. Нажмите на закрытую башню для просмотра. На третьем уровне выберите одну из двух специализаций.', 'Unlocked towers come first. Swipe the tray or use the arrows to browse. Each lock shows how many maps you must clear. Tap a locked tower to preview it. At level three, choose one of two specializations.')}</p>
     <p>1–9, 0, −, =, Shift + 1–8 · ${tr('Башни &nbsp; Q · Метеорит', 'Towers &nbsp; Q · Meteor')}<br>${tr('Пробел · Начать волну / Пауза', 'Space · Start wave / Pause')}<br>F · ${tr('Скорость &nbsp; M · Звук', 'Speed &nbsp; M · Sound')}</p>
-    ${hasMainMenu() ? `<p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>` : ''}`,
+    <p id="gameSupport">${tr('Вернуться в главное меню можно через паузу.', 'Return to the main menu from the pause screen.')}</p>`,
     [[tr('Назад', 'Back'), 'play', pause, true]],
   )
   $('#practice').onclick = () => startPractice()
@@ -1360,7 +1415,7 @@ function help() {
     }
   }
   $('#tutorial').onclick = () => loadLevel(0, true)
-  if (hasMainMenu() && account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
+  if (account.contact) $('#gameSupport').append(tr(' Поддержка игры · ', ' Game support · ') + account.contact)
 }
 function starRow(n, result = false) {
   const label = tr('Звёзды · ', 'Stars · ') + n + tr(' из 3', ' of 3') +
@@ -1420,6 +1475,38 @@ function miniMap(l) {
 let page = 0,
   listStats = false,
   bookReturn = ''
+function archivedActions() {
+  if (account.demo || account.storageBlocked || account.conflict || practice) return []
+  const slot = account.storageKey || saveKey
+  let copies
+  try { copies = availableBattles(localStorage, slot, unlocked) } catch { return [] }
+  return copies.map(({ key, raw, index, wave }) => {
+    const label = tr('Архив · карта ', 'Archive · map ') + (index + 1) + tr(' · волна ', ' · wave ') + Math.max(1, wave)
+    return [label, 'play', () => {
+      if (!window.confirm(tr(
+        'Продолжить бой из архива? Исходная копия и текущий бой с прогрессом останутся в архиве на этом устройстве.',
+        'Resume the archived battle? The original copy and your current battle with progress will stay archived on this device.',
+      ))) return
+      let saved
+      try {
+        if (!account.active || account.conflict || account.retryDebit || !unlocked(index) ||
+            localStorage.getItem(key) !== raw) throw Error('Archive changed')
+        saved = restore(JSON.parse(raw).battle, onEvent)
+        if (!saved || saved.level.index !== index) throw Error('Invalid battle')
+        if (hasBattleProgress(game)) archiveBattle(localStorage, slot, localSlot, profile())
+        if (!persist(true, saved)) throw Error('Could not switch battles')
+      } catch {
+        toast(tr('Не удалось сменить бой. Проверьте место на устройстве и перезагрузите игру.',
+          'Cannot switch battles. Check device storage and reload the game.'), 5500)
+        return
+      }
+      // A local write only queues the cloud save. Retain the source even
+      // after a successful restore so a later conflict cannot erase it.
+      prepareLevel(index, saved, false, true)
+    }]
+  })
+}
+
 function campaign(part = game.level.chapter, statsTab = false) {
   if (mode !== 'campaign' && mode !== 'confirm') bookReturn = mode
   page = Math.max(0, Math.min(9, part))
@@ -1464,7 +1551,7 @@ function campaign(part = game.level.chapter, statsTab = false) {
     tr('Кампания', 'Campaign'),
     `${tr('Карты', 'Maps')} ${info.completed}/100 · ${tr('Звёзды', 'Stars')} ${info.total}/300`,
     tabs + nav + (statsTab ? statsBody : '<div class="levels">' + list + '</div>') + footer,
-    [],
+    statsTab ? [] : archivedActions(),
   )
   $('#chapter').onclick = () => {
     $('#chapters').hidden = !$('#chapters').hidden
@@ -1666,7 +1753,7 @@ function starFeedback() {
 function showCampaignResult(won, i, starsWon) {
   const feedback = won && starFeedback()
   const actions = [[tr('Повторить', 'Retry'), 'restart', () => init(i), !won], mapButton]
-  if (hasMainMenu()) actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
+  actions.push([tr('Главное меню', 'Main menu'), 'home', () => {
     prepareLevel(won ? frontier(stars) : i)
     mainMenu()
   }])
@@ -1719,8 +1806,23 @@ window.addEventListener('keydown', (e) => {
 })
 let last = performance.now()
 let checkpoint = last
+function offerPractice() {
+  $('#boot span').textContent = tr(
+    'Не удалось открыть сохранение или карту. Повторите вход для восстановления. В пробной игре прогресс не сохраняется.',
+    'Your save or map is unavailable. Retry to restore it. Practice mode will not save progress.',
+  )
+  const retry = document.createElement('button')
+  retry.className = 'button primary'
+  retry.textContent = tr('Повторить', 'Retry')
+  retry.onclick = () => location.reload()
+  const play = document.createElement('button')
+  play.className = 'button'
+  play.textContent = tr('Играть без сохранения', 'Play without saving')
+  $('#boot i').replaceWith(retry, play)
+  return new Promise(resolve => { play.onclick = resolve })
+}
+
 async function boot() {
-  if (androidGame) await import('./vk.css')
   platform = await initPlatform((paused) => {
     suspended = paused
     setSound(!muted && !suspended)
@@ -1753,7 +1855,7 @@ async function boot() {
     // The portal cannot cancel an already requested late interstitial.
     interstitials: !['yandex', 'yandex-ads', 'yandex-server'].includes(import.meta.env.MODE),
   })
-  if (sdk?.vkEmbedded) sdk.closeProfile = () => {
+  if (import.meta.env.MODE === 'vk') sdk.closeProfile = () => {
     ads.setDisabled(true)
     platform.block('deleted',true)
   }
@@ -1761,7 +1863,7 @@ async function boot() {
     const { YandexAccount } = await import('./yandex-account.js')
     account = new YandexAccount(sdk, import.meta.env.RG_YANDEX_API_ORIGIN)
   } else account = import.meta.env.MODE === 'vk' || (androidGame && sdk?.createAccount) ? sdk.createAccount() : new Account(sdk, import.meta.env.MODE === 'yandex')
-  if (sdk?.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
+  if (typeof sdk?.on === 'function' && sdk.EVENTS?.ACCOUNT_SELECTION_DIALOG_OPENED && sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_CLOSED) {
     sdk.on(sdk.EVENTS.ACCOUNT_SELECTION_DIALOG_OPENED, () => {
       account.active = false
       ads.setDisabled(true)
@@ -1773,44 +1875,79 @@ async function boot() {
   identity(account, readLocal, remote)
   if (!account.active) return
   let saved = null
-  if (account.storageKey) {
-    let local
-    try {
-      local = JSON.parse(localStorage.getItem(account.storageKey))
-      if ((import.meta.env.MODE === 'vk' || account.serverProfile) && remote && local && local.serverRevision < account.revision) {
-        // Keep completed stars and records but prefer the battle committed on the server.
-        local.time = 0
+  let switched = false
+  try {
+    let battle
+    localSlot = readSlot(account.storageKey || saveKey)
+    if (account.storageKey) {
+      let local = JSON.parse(localSlot)
+      for (const state of [local, remote]) {
+        if (state != null && (typeof state !== 'object' || Array.isArray(state))) throw Error('Unreadable profile')
       }
-      // Only the first player can import progress from the old, unscoped version.
-      if (!account.serverProfile && import.meta.env.MODE !== 'vk' && !local && !remote && !localStorage.getItem('guardians-imported')) {
-        local = { stars, records, battle: readLocal(saveKey) }
+      // Recheck ownership when a delayed save actually leaves the queue.
+      if (!account.android && account.player && !account.storageBlocked) account.ownsSlot = () => {
+        // Встроенный клиент без хранилища изначально работает через облако.
+        // Если слот был доступен, ошибка повторного чтения не подтверждает владение.
+        if (account.storageBlocked) return false
+        const current = readSlot(account.storageKey)
+        return !account.storageBlocked && current === localSlot
       }
-      if (import.meta.env.MODE !== 'vk') localStorage.setItem('guardians-imported', '1')
-    } catch {}
-    account.baseTime = local?.unverified ? local.baseTime : local?.time || 0
-    const state = mergeProfiles(local, remote)
-    stars = state.stars
-    records = state.records
-    saved = restore(state.battle, onEvent)
-  } else {
-    saved = restore(readLocal(saveKey), onEvent)
+      const migrate = !account.serverProfile && import.meta.env.MODE !== 'vk'
+      if (migrate && !account.storageBlocked && !local && !remote && !readSlot('guardians-imported')) {
+        local = { stars, records, battle: JSON.parse(readSlot(saveKey)) }
+      }
+      account.baseTime = local?.unverified ? local.baseTime : local?.time || 0
+      const state = mergeProfiles(local, remote, account.revision)
+      stars = state.stars
+      records = state.records
+      battle = state.battle
+      if (migrate && account.player) account.markImport = true
+    } else {
+      battle = JSON.parse(localSlot)
+    }
+    saved = restore(battle, onEvent)
+    if (battle != null && !saved) throw Error('Unreadable battle')
+    if (saved && !unlocked(saved.level.index)) {
+      // A refunded pass can lock a valid battle. Keep the old save until
+      // the player explicitly chooses an accessible map and a copy is durable.
+      const key = account.storageKey || saveKey
+      const proceed = window.confirm(tr(
+        'Карта закрыта. Сохранить копию боя на устройстве и продолжить на доступной карте? Отмена оставит бой без изменений.',
+        'Map locked. Save a copy of this battle on your device and continue on an available map? Cancel to keep the battle unchanged.',
+      ))
+      if (!proceed || account.storageBlocked)
+        throw Error('Keep locked battle')
+      archiveBattle(localStorage, key, localSlot, { stars, records, battle })
+      saved = null
+      switched = true
+    }
+  } catch {
+    // A future save version, unreadable storage or temporarily missing campaign
+    // pass must never trigger init()'s first autosave over the original slot.
+    await offerPractice()
+    account.active = false
+    account = new Account(null, false)
+    account.demo = true
+    account.adSafe = false
+    identity(account, readLocal, null)
+    saved = null
+    stars = mergeStars()
+    records = {}
   }
   tutorialKey = 'realm-tutorial-' + (account.storageKey || 'local')
   tutorialPreference = readLocal(tutorialKey)
   updateMarket()
   sdk?.onOffersReady?.(updateMarket)
-  if (saved && !unlocked(saved.level.index)) saved = null
-  prepareLevel(saved?.level.index ?? frontier(stars), saved)
+  prepareLevel(saved?.level.index ?? frontier(stars), saved, false, !switched)
   badge(account)
   setInterval(() => badge(account), 1000)
   window.onresize = () => { resizePending = true }
   await document.fonts.ready
   view.input = { chosen, pad, focus, hover, aim }
-  if (hasMainMenu()) mainMenu()
-  else if (saved?.wave) pause()
+  mainMenu()
   const ref = platform.sdk?.environment?.referrer
   if (game.sale && ref?.type === 'promo' && ref.intent === 'new_year_2026') {
-    if (mode === 'pause') promoReturn = true
+    promoReturn = true
     eventDetails()
   }
   if (account.web && location.hash==='#towers') atlas()
@@ -1819,7 +1956,7 @@ async function boot() {
     const k=location.hash.slice(7)
     if(types.includes(k)) preview(k,4,false)
   }
-  if (account.web && account.result) $('#playerBtn').click()
+  if (account.web && account.result) openProfile()
   if (account.web && account.returning && account.checkout) {
     openMarket()
     void trade('webRestore')

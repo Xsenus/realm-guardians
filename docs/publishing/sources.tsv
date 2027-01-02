@@ -1,0 +1,87 @@
+ID	Адрес из справочника	Проверено авторами справочника	Уровень
+Y0	https://yandex.ru/dev/games/doc/ru/concepts/requirements	2026-12-29	A
+Ya0	https://yandex.ru/dev/games/doc/ru/sdk/sdk-adv	2026-12-29	A
+Yp0	https://yandex.ru/dev/games/doc/ru/sdk/sdk-purchases	2026-12-29	A
+Ys0	https://yandex.ru/dev/games/doc/ru/sdk/sdk-player.html	2026-12-29	A
+Yl0	https://yandex.ru/dev/games/doc/ru/requirements/1/19	2026-12-29	A
+Yl1	https://yandex.ru/dev/games/doc/ru/sdk/sdk-game-events	2026-12-29	A
+Ba0	https://www.yandex.ru/dev/games/doc/ru/console/add-new-game/draft	2026-12-29	A
+W0	https://yandex.ru/dev/games/doc/ru/concepts/moderation	2026-12-29	A
+Rk1	https://yandex.ru/support/partner/ru/joining/application-form.html	2026-12-29	A
+Bz0	https://yandex.ru/legal/partner/ru/	2026-12-29	A
+Vg0	https://github.com/VKCOM/vk-bridge/blob/master/packages/core/README.md?plain=1	2026-12-29	A
+Vb1	https://github.com/VKCOM/vk-bridge/issues/613	2026-12-29	D
+Vi0	https://ok.ru/apiok/topic/157695278809208?st.layer.lg.fp=0&st.layer.lg.ftid=0	2026-12-29	B
+Kl0	https://github.com/VKCOM/vk-bridge/blob/master/packages/core/src/bridge.ts	2026-12-29	A
+Bi0	https://github.com/VKCOM/vk-mini-apps-examples/blob/main/src/App.tsx	2026-12-29	A
+Ny0	https://github.com/VKCOM/vk-miniapps-deploy	2026-12-29	A
+Om1	https://apiok.ru/apps/vk	2026-12-29	A
+Vd1	https://apiok.ru/dev/examples/payment	2026-12-29	A
+Rs0	https://www.rustore.ru/help/developers/publishing-and-verifying-apps/app-publication	2026-12-29	A
+Rs1	https://www.rustore.ru/help/developers/publishing-and-verifying-apps/app-publication/upload-aab	2026-12-29	A
+Rm1	https://www.rustore.ru/developer/blog/moderaciya-v-rustore-trebovaniya-sroki-i-etapy-proverki	2026-12-29	A
+Rt0	https://www.rustore.ru/help/developers/monetization/sandbox	2026-12-29	A
+Rz0	https://www.rustore.ru/help/developers/faq/monetize/connection-faq	2026-12-29	A
+Ky0	https://www.rustore.ru/help/legal/devs/developers-offer	2026-12-29	A
+Bg0	https://www.rustore.ru/help/developers/publishing-and-verifying-apps/requirement-apps	2026-12-29	A
+Rp0	https://www.rustore.ru/help/work-with-rustore-api/api-subscription-payment/confirm-purchase	2026-12-29	A
+G0	https://support.google.com/googleplay/android-developer/answer/15685001?hl=en-3	2026-12-29	A
+G1	https://support.google.com/googleplay/android-developer/answer/11950272?hl=en	2026-12-29	A
+Gc0	https://support.google.com/googleplay/android-developer/answer/6112435?hl=en	2026-12-29	A
+Ga0	https://support.google.com/googleplay/android-developer/answer/11926878?hl=en-US-u-mu-fahrenhe	2026-12-29	A
+Gt0	https://support.google.com/googleplay/android-developer/answer/14151465	2026-12-29	A
+Gs0	https://support.google.com/googleplay/android-developer/answer/9866151?%3Bauthuser=115	2026-12-29	A
+Gd0	https://support.google.com/googleplay/android-developer/answer/13327111?hl=en-en	2026-12-29	A
+Gd1	https://support.google.com/googleplay/android-developer/answer/9857753?hl=en	2026-12-29	A
+Gn0	https://developer.android.com/guide/practices/page-sizes	2026-12-29	A
+Gb0	https://developer.android.com/google/play/billing/integrate	2026-12-29	A
+Gq0	https://support.google.com/googleplay/android-developer/answer/9893335?hl=en	2026-12-29	A
+Gp0	https://support.google.com/googleplay/android-developer/answer/9858738?hl=en	2026-12-29	A
+Gy0	https://developer.android.com/google/play/billing/deprecation-faq?authuser=9&hl=en	2026-12-29	A
+Bo0	https://support.google.com/googleplay/android-developer/answer/9842756	2026-12-29	A
+Bn0	https://support.google.com/googleplay/android-developer/answer/10144311	2026-12-29	A
+Ul0	https://support.google.com/googleplay/android-developer/answer/9859372?hl=en	2026-12-29	A
+Ki0	https://developer.android.com/google/play/billing/test?authuser=6	2026-12-29	A
+Nr0	https://developers.google.com/android-publisher/tracks	2026-12-29	A
+A0	https://developer.apple.com/app-store/review/guidelines/	2026-12-29	A
+Ae0	https://developer.apple.com/help/account/membership/program-enrollment	2026-12-29	A
+At0	https://developer.apple.com/support/user-privacy-and-data-use/	2026-12-29	A
+Ap0	https://developer.apple.com/documentation/StoreKit/Transaction	2026-12-29	A
+Ai0	https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications	2026-12-29	A
+Ad0	https://developer.apple.com/app-store/review/	2026-12-29	A
+As0	https://developer.apple.com/support/upcoming-requirements/requirement-20260428a/	2026-12-29	A
+Zf0	https://developer.apple.com/help/app-store-connect/manage-app-information/set-an-app-age-rating	2026-12-29	A
+Zq0	https://developer.apple.com/help/app-store-connect/test-a-beta-version/testing-subscriptions-and-in-app-purchases-in-testflight	2026-12-29	A
+Um0	https://developer.apple.com/help/app-store-connect/reference/app-uploads/maximum-build-file-sizes/	2026-12-29	A
+Up0	https://developer.apple.com/help/app-store-connect/getting-paid/overview-of-receiving-payments	2026-12-29	A
+Ng0	https://developer.apple.com/documentation/bundleresources/privacy-manifest-files	2026-12-29	A
+Ni0	https://developer.apple.com/help/app-store-connect/update-your-app/release-a-version-update-in-phases	2026-12-29	A
+T0	https://core.telegram.org/bots/payments-stars	2026-12-29	A
+Zg0	https://core.telegram.org/bots/webapps	2026-12-29	A
+Tm0	https://dev.max.ru/docs/webapps/introduction?_ccrz_cb=93b8e9ffeaa6&_rsc=1ib9p	2026-12-29	A
+Dq0	https://dev.max.ru/docs/webapps/bridge	2026-12-29	A
+Zi0	https://dev.max.ru/docs/legal/rules	2026-12-29	A
+C0	https://docs.crazygames.com/requirements/technical/	2026-12-29	A
+Zd0	https://docs.crazygames.com/requirements/intro/	2026-12-29	A
+Po0	https://developers.poki.com/guide/revenue-deal-types	2026-12-29	A
+Ze0	https://developers.poki.com/guide/sdk-overview	2026-12-29	A
+L0	https://www.consultant.ru/document/cons_doc_LAW_61801/cbf4e15b7c330f9372e876cdf2bc928bad7950ef/	2026-12-29	Текст закона
+L1	https://www.consultant.ru/document/Cons_doc_LAW_61801/96fbc469f91f57235cc842a85e0516a99f23dc85/	2026-12-29	Текст закона
+Lr0	https://www.consultant.ru/document/cons_doc_LAW_61801/d996966e22e1320c9de1ab82d9f6be12c3d9d765/	2026-12-29	Текст закона
+Ls0	https://www.consultant.ru/document/cons_doc_LAW_61801/e4ebbe1780de623c7cf32a59ca82a7bb523a25dd/	2026-12-29	Текст закона
+Lt0	https://www.consultant.ru/document/Cons_doc_LAW_61801/6c94959bc017ac80140621762d2ac59f6006b08c/	2026-12-29	Текст закона
+La0	https://www.consultant.ru/document/cons_doc_LAW_58968/f5499f6a99f4f1011e473eae3412f6c7f0262387/?ysclid=mtx1dw5ahq202038853	2026-12-29	Текст закона
+La1	https://www.consultant.ru/document/cons_doc_LAW_58968/2c4537e4796f6ff8b2736ed1b0d4fef08e14458e/?ysclid=mxrewytln3168542679	2026-12-29	Текст закона
+Le0	https://www.consultant.ru/document/cons_doc_LAW_108808/6fca9c26908d9ea57af1348f34c9630d15533d16/	2026-12-29	Текст закона
+Lc0	https://www.ftc.gov/news-events/news/press-releases/2026/12/ftc-warns-four-companies-about-compliance-childrens-privacy-law	2026-12-29	A
+Ld0	https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/	2026-12-29	A
+Lf0	https://www.nalog.gov.ru/rn53/news/activities_fts/16643640/	2026-12-29	A
+Zo0	https://playwright.dev/docs/emulation	2026-12-29	A
+Ik0	https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion/	2026-12-29	A
+Im0	https://support.google.com/googleplay/android-developer/answer/9859654?hl=en-CA	2026-12-29	A
+Iz0	https://developer.android.com/google/play/billing/security?authuser=101	2026-12-29	A
+Editor	Внутренний критерий справочника	2026-12-29	E
+Y12	https://yandex.ru/dev/games/doc/ru/requirements/1/12	2026-12-29	A
+Gpk	https://support.google.com/googleplay/android-developer/answer/16984799?hl=en	2026-12-29	A
+Amn	https://developer.apple.com/support/upcoming-requirements/	2026-12-29	A
+Y44	https://yandex.ru/dev/games/doc/ru/requirements/4/4	2026-12-29	A

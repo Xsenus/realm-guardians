@@ -1,10 +1,12 @@
+import { documentPlayers } from './yandex-document.js'
 import { quantity, productIds as ids } from './products.js'
 import { mergeStars, mergeRecords } from './progress.js'
-// Progress and the purchased balance use separate SDK keys. A regular autosave
-// never overwrites the wallet. A withdrawal updates both keys in one request.
+// Progress and balance are separate logical keys. The Yandex adapter retains
+// the full document, including the wallet, during a regular autosave.
 const PROFILE = 'guardiansProgress'
 const WALLET = 'guardiansWallet'
 const delayLimit = 6500
+const hasToken = entry => typeof entry?.purchaseToken === 'string' && entry.purchaseToken.trim().length > 0
 // The same cloud store is shared by both ZIPs. Reserve room for up to
 // 1800 receipt hashes even in the ads-only client that never reads a wallet.
 const byteLimit = { [PROFILE]: 79_000, [WALLET]: 121_000 }
@@ -16,13 +18,13 @@ function takeSlot(calls, limit) {
   calls.push(now)
 }
 
-export async function bounded(request) {
+export async function bounded(request, limit = delayLimit) {
   let timer
   try {
     return await Promise.race([
       request,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error('SDK timeout')), delayLimit)
+        timer = setTimeout(() => reject(new Error('SDK timeout')), limit)
       }),
     ])
   } finally {
@@ -47,11 +49,18 @@ function wallet(value) {
   return { gold: value.gold, receipts: [...value.receipts] }
 }
 
-export function mergeProfiles(local, remote) {
+export function mergeProfiles(local, remote, revision) {
   // A new session that could not read the cloud must not replace an
   // existing battle there with a new map on the following launch.
   const localTime = local?.unverified ? local.baseTime || 0 : local?.time
-  const latest = localTime > (remote?.time ?? 0) ? local : remote || local
+  let latest = localTime > (remote?.time ?? 0) ? local : remote || local
+  if (remote && local && local.serverRevision < revision) {
+    // A newer local action can be queued while the previous reply is lost.
+    // Only resume that chain if the remote save is exactly its predecessor.
+    const successor = !local.unverified && local.serverRevision + 1 === revision &&
+      remote.saveId && local.afterSave === remote.saveId
+    latest = successor ? local : remote
+  }
   const stars = mergeStars(local?.stars, remote?.stars)
   return {
     time: latest?.time || 0,
@@ -59,6 +68,30 @@ export function mergeProfiles(local, remote) {
     records: mergeRecords(local?.records, remote?.records),
     battle: latest?.battle ?? null,
   }
+}
+
+// PostgreSQL jsonb reorders keys. Opening an unchanged battle should not
+// advance its revision and invalidate a second device.
+export function checkpoint({ stars,records,battle,nickname = '' }) {
+  return JSON.stringify([stars,records,battle,nickname],(_,value) => {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]]))
+  })
+}
+
+// Both Yandex adapters must reject ambiguous SKUs and unusable prices.
+export function sdkCatalog(items) {
+  if (!Array.isArray(items)) throw Error('Missing catalog')
+  return ids.flatMap(id => {
+    const matches = items.filter(p => p?.id === id)
+    if (matches.length !== 1) return []
+    const [p] = matches
+    if (!['number','string'].includes(typeof p.priceValue)) return []
+    const price = String(p.priceValue).trim().replace(',', '.')
+    return /^\d+(?:\.\d+)?$/.test(price) && Number.isFinite(+price) && +price > 0 &&
+      typeof p.priceCurrencyCode === 'string' && p.priceCurrencyCode.trim() &&
+      typeof p.getPriceCurrencyImage === 'function' ? [p] : []
+  })
 }
 
 export class Account {
@@ -84,7 +117,13 @@ export class Account {
   async open() {
     if (!this.sdk) return null
     try {
-      const player = await bounded(this.sdk.getPlayer())
+      const player = await bounded(
+        import.meta.env?.MODE === 'yandex' || import.meta.env?.MODE === 'yandex-ads'
+          ? (this.openDocument ??= documentPlayers(this.sdk, 'guardians', {
+              timeout: 6000, active: () => this.active, progressKey: PROFILE,
+            }))()
+          : this.sdk.getPlayer(),
+      )
       const uid = player.getUniqueID()
       if (!uid) throw new Error('No player ID')
       this.storageKey = 'guardians-profile-' + (await digest(uid))
@@ -92,6 +131,7 @@ export class Account {
       if (this.commerce) this.reserve = wallet(data[WALLET]).gold
       this.player = player
       this.remote = data[PROFILE]
+      if (this.remote && Number.isSafeInteger(this.revision)) this.committed = checkpoint(this.remote)
     } catch {
       // Do not replace unverified server data with a new empty save.
       this.player = null
@@ -128,8 +168,27 @@ export class Account {
     await bounded(this.player.setData(data, true))
   }
 
+  acknowledgeSave(result) {
+    if (!Number.isSafeInteger(result?.revision) || result.revision !== this.revision + 1)
+      throw Error('Unconfirmed save revision')
+    this.revision = result.revision
+  }
+
+  get conflict() { return this.saveConflict }
+  set conflict(value) {
+    this.saveConflict = value
+    if (!value) return
+    clearTimeout(this.timer)
+    this.timer = this.queued = this.pendingSave = null
+    this.priority = false
+  }
+
   schedule(profile, urgent = false) {
-    if (!this.player || !this.active || this.withdrawing || this.retryDebit) return
+    if (this.conflict || !this.player || !this.active || this.withdrawing || this.retryDebit) return
+    if (this.player.writable === false) {
+      this.syncError = true
+      return
+    }
     this.queued = profile
     this.priority ||= urgent
     if (urgent || Date.now() >= this.nextWrite) return this.flush()
@@ -139,20 +198,40 @@ export class Account {
   flush() {
     clearTimeout(this.timer)
     this.timer = null
-    if (!this.queued || this.saving || !this.active) return
-    const data = this.queued
-    this.queued = null
+    if (!this.queued || this.saving || !this.active || this.conflict) return
+    // Resolve a possibly committed write at its original revision first.
+    // Keep the newest successor queued separately while its predecessor retries.
+    if (this.pendingSave && this.pendingSave.revision !== this.revision) this.pendingSave = null
+    const retry = this.pendingSave
+    const data = retry?.source ?? this.queued
+    if (data === this.queued) this.queued = null
+    if (!retry && Number.isSafeInteger(this.revision)) {
+      this.pendingSave = {
+        revision: this.revision, source: data, profile: { ...data, saveId: crypto.randomUUID() },
+      }
+    }
     this.priority = false
     this.saving = true
     this.nextWrite = Date.now() + 6500
-    this.enqueue(() => this.write({ [PROFILE]: data }))
+    this.enqueue(async () => {
+      if (this.ownsSlot && !this.ownsSlot()) this.conflict = true
+      if (this.conflict) throw Error('Profile changed')
+      if (!Number.isSafeInteger(this.revision)) return this.write({ [PROFILE]: data })
+      const snapshot = checkpoint(data)
+      if (retry || snapshot !== this.committed)
+        await this.write({ [PROFILE]: this.pendingSave.profile })
+      this.committed = snapshot
+      this.pendingSave = null
+      if (retry && this.queued) this.priority = true
+    })
       .then(() => {
+        if (this.conflict || !this.active) return
         this.syncError = false
         this.syncedAt = Date.now()
       })
       .catch(() => {
         this.syncError = true
-        if (this.active && !this.withdrawing && !this.retryDebit) this.queued ??= data
+        if (this.active && !this.conflict && !this.withdrawing && !this.retryDebit) this.queued ??= data
       })
       .finally(() => {
         this.saving = false
@@ -167,7 +246,10 @@ export class Account {
         this.payments ?? (await bounded(this.sdk.getPayments ? this.sdk.getPayments() : this.sdk.payments))
       this.payments = api
       const purchases = await bounded(api.getPurchases())
-      if (!Array.isArray(purchases)) throw new Error('Unavailable')
+      if (!this.active || !Array.isArray(purchases) || purchases.some(p => !hasToken(p))) {
+        this.adSafe = false
+        throw new Error('Unconfirmed inventory')
+      }
       this.owned = new Set(purchases.map((p) => p.productID).filter((k) => ids.includes(k) && !quantity(k)))
       this.adSafe = true
       this.pending = false
@@ -181,15 +263,7 @@ export class Account {
       }
       if (!this.player) return
       const catalog = await bounded(api.getCatalog())
-      this.catalog = ids
-        .map((k) => catalog.find((p) => p.id === k))
-        .filter(
-          (p) =>
-            p &&
-            String(p.priceValue).match(/\d/) &&
-            p.priceCurrencyCode &&
-            typeof p.getPriceCurrencyImage === 'function',
-        )
+      this.catalog = sdkCatalog(catalog)
       this.available = true
     } catch {
       this.available = false
@@ -198,7 +272,7 @@ export class Account {
   }
 
   async settle(purchase) {
-    if (!this.player || !quantity(purchase.productID) || !purchase.purchaseToken)
+    if (!this.player || this.player.writable === false || !quantity(purchase.productID) || !hasToken(purchase))
       throw new Error('Unverified purchase')
     const token = purchase.purchaseToken
     const key = await digest(token)
@@ -236,7 +310,7 @@ export class Account {
       this.retryDebit ||
       this.owned.has(id) ||
       !this.catalog.some((p) => p.id === id) ||
-      (quantity(id) && this.pending)
+      (quantity(id) && (this.pending || this.player.writable === false))
     )
       return 'unavailable'
     this.busy = true
@@ -244,24 +318,25 @@ export class Account {
       let receipt
       try {
         const listed = this.catalog.find((p) => p.id === id)
-        if (listed.priceCurrencyCode === 'YAN') {
-          const live = (await bounded(this.payments.getCatalog())).find((p) => p.id === id)
-          if (
-            !live ||
-            live.priceValue !== listed.priceValue ||
-            live.priceCurrencyCode !== listed.priceCurrencyCode
-          ) {
-            await this.refresh()
-            return 'repriced'
-          }
+        let catalog
+        try { catalog = sdkCatalog(await bounded(this.payments.getCatalog())) }
+        catch {
+          this.available = false
+          this.catalog = []
+          return 'unavailable'
+        }
+        const live = catalog.find(p => p.id === id)
+        if (!live || live.priceValue !== listed.priceValue || live.priceCurrencyCode !== listed.priceCurrencyCode) {
+          this.catalog = catalog
+          return 'repriced'
         }
         // The SDK can switch players while the price request is in flight.
-        if (!this.active) return 'unavailable'
+        if (!this.active || !this.player || (quantity(id) && this.player.writable === false)) return 'unavailable'
         receipt = await this.payments.purchase({ id })
       } catch {
         return 'cancelled'
       }
-      if (!this.active || receipt?.productID !== id || !receipt.purchaseToken) return 'unknown'
+      if (!this.active || receipt?.productID !== id || !hasToken(receipt)) return 'unknown'
       if (quantity(id)) {
         try {
           await this.settle(receipt)
@@ -280,7 +355,7 @@ export class Account {
   }
 
   async withdraw(profile) {
-    if (!this.commerce || !this.player || !this.active || this.busy || this.retryDebit || this.reserve < 100 || !profile.battle)
+    if (!this.commerce || !this.player || this.player.writable === false || !this.active || this.busy || this.retryDebit || this.reserve < 100 || !profile.battle)
       return false
     this.busy = true
     this.withdrawing = true
@@ -294,7 +369,7 @@ export class Account {
         const data = await this.readPlayerData(this.player, [WALLET])
         const next = wallet(data[WALLET])
         this.reserve = next.gold
-        if (next.gold < 100) return false
+        if (next.gold < 100 || this.player.writable === false) return false
         next.gold -= 100
         const battle = {
           ...profile.battle,

@@ -76,6 +76,38 @@ function shop(uid = 'player-one') {
   return state
 }
 
+test('a read-only session keeps rights, reserve and unfulfilled orders without checkout or debit', async () => {
+  const s = shop()
+  s.server[walletKey] = { gold: 100, receipts: [] }
+  const account = await s.open()
+  account.player.writable = false
+  assert.equal(await account.buy(pack), 'unavailable')
+  assert.equal(await account.withdraw(profile(1)), false)
+  assert.equal(account.retryDebit, null)
+  s.purchases.push(receipt(pack, 'pending'), receipt('no_ads', 'owned'))
+  await account.refresh()
+  assert.equal(account.pending, true)
+  assert.ok(account.owned.has('no_ads'))
+  assert.equal(account.reserve, 100)
+  assert.deepEqual(s.calls.orders, [])
+  assert.deepEqual(s.calls.writes, [])
+  assert.deepEqual(s.calls.consumes, [])
+  const writable = await s.open()
+  assert.equal(writable.reserve, 600)
+  assert.deepEqual(s.calls.consumes, ['pending'])
+})
+
+test('losing write access during repricing prevents checkout', async () => {
+  const s = shop()
+  const account = await s.open()
+  s.api.getCatalog = async () => {
+    account.player.writable = false
+    return [product(pack)]
+  }
+  assert.equal(await account.buy(pack), 'unavailable')
+  assert.deepEqual(s.calls.orders, [])
+})
+
 test('permanent purchases are restored, never consumed or sold twice', async () => {
   const s = shop()
   const first = await s.open()
@@ -338,6 +370,7 @@ test('switching accounts isolates storage and blocks a late receipt or save from
   const checkout = Promise.withResolvers()
   first.api.purchase = () => checkout.promise
   const delayed = a.buy(pack)
+  await drain() // Let the fresh catalog resolve before switching during checkout.
   a.active = false
   const b = await second.open()
   assert.notEqual(b.storageKey, a.storageKey)
@@ -570,4 +603,73 @@ test('uncertain Yandex balance offers reload only, without retry or another orde
   assert.match(element.innerHTML, /role="alert"/)
   button.onclick()
   assert.deepEqual(actions, ['resync'])
+})
+
+test('a removed SKU cannot open the SDK even outside YAN', async () => {
+  const s = shop()
+  const a = await s.open()
+  s.api.getCatalog = async () => [product('no_ads')]
+  assert.equal(await a.buy(pack), 'repriced')
+  assert.deepEqual(s.calls.orders, [])
+  assert.ok(!a.catalog.some(p => p.id === pack))
+})
+
+test('unusable prices, blank currency and duplicate offers stay out of the shop', async () => {
+  const s = shop()
+  s.api.getCatalog = async () => [
+    { ...product('no_ads'), priceValue: 'broken19' },
+    { ...product('royal_treasury'), priceCurrencyCode: ' ' },
+    product(pack), { ...product(pack), priceValue: 22 },
+  ]
+  assert.deepEqual((await s.open()).catalog, [])
+})
+
+test('an incomplete history cannot grant a permanent right or debit a pack', async () => {
+  const s = shop()
+  s.purchases.push(receipt('no_ads',''),receipt(pack,{}))
+  const a = await s.open()
+  assert.equal(a.owned.size,0)
+  assert.equal(a.adSafe,false)
+  assert.equal(a.available,false)
+  assert.deepEqual(s.calls.writes,[])
+  assert.deepEqual(s.calls.consumes,[])
+  s.purchases.splice(0,2,receipt('no_ads','restored'))
+  await a.refresh()
+  assert.ok(a.owned.has('no_ads'))
+  assert.deepEqual(s.calls.orders,[])
+})
+
+test('a failed price refresh removes the old buy action before checkout', async () => {
+  const s = shop()
+  const a = await s.open()
+  s.api.getCatalog = async () => { throw Error('Unavailable') }
+  assert.equal(await a.buy(pack),'unavailable')
+  assert.equal(a.available,false)
+  assert.deepEqual(a.catalog,[])
+  assert.deepEqual(s.calls.orders,[])
+})
+
+test('restart after checkout before delivery restores one pack and a permanent right', async () => {
+  const s = shop()
+  const first = await s.open()
+  const lost = s.api.purchase
+  s.api.purchase = async args => {
+    await lost(args) // Provider accepted it, client terminated before receiving its receipt.
+    first.active = false
+    throw Error('Lost reply')
+  }
+  await first.buy(pack)
+  assert.equal(s.calls.writes.length,0)
+  assert.equal(s.calls.consumes.length,0)
+  s.purchases.push(receipt('no_ads','earlier'))
+  const second = await s.open()
+  assert.equal(second.reserve,500)
+  assert.ok(second.owned.has('no_ads'))
+  await second.refresh()
+  const third = await s.open()
+  assert.equal(third.reserve,500)
+  assert.equal(await third.buy('no_ads'),'unavailable')
+  assert.deepEqual(s.calls.orders,[pack])
+  assert.deepEqual(s.calls.consumes,['purchase-1'])
+  assert.equal(s.server[walletKey].receipts.length,1)
 })

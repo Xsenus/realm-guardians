@@ -105,6 +105,7 @@ export async function testRobokassa(pool,browser) {
     await page.evaluate(token=>localStorage.setItem('realm-web-key',token),player.token)
     await page.reload()
     await ready(page)
+    await click(page,'.home .primary')
     await click(page,'#shopBtn')
     await click(page,'#towerBuy')
     assert.match(await page.textContent('.webCheckout'),/Robokassa/)

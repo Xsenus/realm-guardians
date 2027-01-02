@@ -31,6 +31,7 @@ project=check('Project')
 kit=check('Yandex')
 deploy=check('VK-Deploy')
 assert 'server/yandex.js' in deploy.namelist()
+assert {'src/launch.js', 'scripts/launch-test.mjs'} <= set(project.namelist())
 assert {'server/yandex.js','src/yandex-account.js','scripts/yandex-server-test.mjs','test/yandex-account.test.js','test/yandex-signature.test.js'} <= set(project.namelist())
 for archive in (kit, project):
     assert not any(Path(name).name in {'game-server.zip', 'game-server-review.zip'} for name in archive.namelist())
@@ -43,8 +44,15 @@ assert {'server/vk-privacy.js','server/nginx-limits.conf','server/grants.sql'} <
 assert deploy.read('README.md') == project.read('docs/VK.md')
 assert deploy.read('ROBOKASSA.md') == project.read('docs/ROBOKASSA.md')
 assert {'cover.png','trailer.mp4','vertical.mp4','store-ru.txt','icon.png'} <= set(assets.namelist())
+for path in ('icons/universal-576.png','icons/catalog-278.png','icons/small-150.png','icons/favicon-32.png','images/snippet-1120.png'):
+    assert assets.read(path) == project.read('promo/' + path.split('/')[-1])
+assert json.loads(kit.read('promo/store-en.json'))['title']=='Wardens of the Frontier'
+assert kit.read('promo/hero-mobile.png')==project.read('promo/hero-mobile.png')
+for i, level in enumerate((1,13,21,59,100),1):
+    assert assets.read(f'screenshots/battle-{i:02}.jpg')==project.read(f'promo/vk/map-{level}.jpg')
 card=json.loads(assets.read('store-ru.json'))
 listing=assets.read('store-ru.txt').decode()
+assert card['slogan'] in listing
 assert 'обучение' in card['howToPlay'] and '«Как играть»' in card['howToPlay']
 assert all(card[k] in listing for k in ('title','shortDescription','about','howToPlay','keywords'))
 assert not re.search(r'https?://|Яндекс|RuStore|Robokassa|ЮKassa',listing,re.I)
@@ -65,7 +73,9 @@ assert 'docs/publishing/template.md' in chapters
 assert 'docs/publishing/accounts.md' in chapters
 assert 'docs/publishing/xsenplay.md' in chapters and chapters <= set(project.namelist())
 assert {'docs/publishing/kit.md', 'docs/publishing/rustore.md'} <= chapters
-assert {'docs/publishing/inventory.tsv', 'scripts/publication.py'} <= set(project.namelist())
+assert {'docs/publishing/' + file for file in ('inventory.tsv', 'preflight.tsv', 'preflight.md',
+        'rights.md', 'legal-review.md', 'rustore-faq.md', 'products.tsv', 'sources.tsv')} <= set(project.namelist())
+assert {'scripts/preflight.py','scripts/publication.py','scripts/review_kit.py','scripts/return-test.mjs','scripts/ledger-browser-test.mjs'} <= set(project.namelist())
 for required in ('docs/RUSTORE.md', 'promo/rustore/listing.json', 'scripts/android-device.py', 'scripts/rustore_listing.py', 'scripts/rustore_apk.py', 'test/test_rustore_apk.py',
                  'docs/RUSTORE-MONETIZATION.md', 'promo/rustore/listing-commerce.json',
                  'android/app/src/store/java/ru/xsenus/realmguardians/StoreBridge.java',

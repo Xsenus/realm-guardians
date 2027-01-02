@@ -75,8 +75,8 @@ try {
   await page.addInitScript(()=>{Date.now=()=>Date.UTC(2026,11,14)})
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('https://ui.test/index.html')
-  await page.waitForSelector('#boot',{state:'detached'})
-  await settle()
+  await page.waitForSelector('#boot',{state:'detached',timeout:45000})
+  await tap('.home .primary')
   assert.equal(await page.locator('.card.locked').count(),16)
   const cards = () => page.locator('.card:visible').evaluateAll(list=>list.map(b=>b.dataset.type))
   const first = ['archer','cannon','frost','storm']
@@ -153,7 +153,7 @@ try {
     const columns = await page.locator('.pause .button svg').evaluateAll(items=>new Set(items.map(e=>Math.round(e.getBoundingClientRect().left))).size)
     assert.equal(columns,height<=500 ? 2 : 1,'pause icons '+width)
     await cap('pause-'+width)
-    for (const [action,mode] of [[5,'atlas'],[6,'mixer'],[7,'help']]) {
+    for (const [action,mode] of [[6,'atlas'],[7,'mixer'],[8,'help']]) {
       await tap('.pause [data-action="'+action+'"]')
       await checkSheet()
       if (mode==='atlas') {

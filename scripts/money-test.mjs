@@ -87,9 +87,14 @@ async function launch(build, state, viewport = { width: 1280, height: 720 }) {
   await p.exposeFunction('server', (operation, value) => {
     if (operation === 'read') return structuredClone(state.cloud)
     if (operation === 'write') {
-      if (state.failDebit && value.data.guardiansWallet && value.data.guardiansProgress) throw Error('offline')
+      // Every autosave now carries the full document. Fail only the attempted debit.
+      if (state.failDebit && value.data.guardiansWallet?.gold < state.cloud.guardiansWallet?.gold) {
+        assert.equal(value.data.guardiansProgress.battle.reinforcements, 100)
+        state.debitAttempts = (state.debitAttempts ?? 0) + 1
+        throw Error('offline')
+      }
       if (!value.flush) errors.push('unconfirmed write')
-      Object.assign(state.cloud, structuredClone(value.data))
+      state.cloud = structuredClone(value.data)
       return
     }
     if (operation === 'purchases') return state.purchases
@@ -118,6 +123,7 @@ async function launch(build, state, viewport = { width: 1280, height: 720 }) {
   await p.goto('https://games.test/index.html')
   await p.waitForSelector('#boot', { state: 'detached' })
   assert.ok(await p.evaluate(() => window.calls.includes('ready')))
+  if (!state.cloud.guardiansProgress?.battle?.wave) await p.locator('.home .primary').click()
   return p
 }
 
@@ -125,7 +131,7 @@ const gold = (p) => p.textContent('#gold')
 const logs = (p) => p.evaluate(() => window.calls)
 const click = async (p, selector) => {
   await p.locator(selector).click()
-  await p.waitForFunction(() => !document.body.inert)
+  await p.waitForFunction(() => !document.querySelector('#gameControls').inert && !document.body.inert)
 }
 const open = (p) => click(p, '#marketBtn')
 const close = (p) => click(p, '.dialog .x')
@@ -155,11 +161,18 @@ try {
   await open(p)
   assert.equal(await p.locator('[data-buy]').count(), 6)
   assert.equal(await p.textContent('[data-buy=no_ads]'), '42 TST')
-  assert.ok(
-    await p.evaluate(() =>
-      Array.from(document.querySelectorAll('.product img')).every((i) => i.naturalWidth > 0),
-    ),
+  // The product and SDK currency icons load independently.
+  await p.waitForFunction(() => {
+    const loaded = (selector) => {
+      const icons = Array.from(document.querySelectorAll(selector))
+      return icons.length === 6 && icons.every((i) => i.complete && i.naturalWidth > 0)
+    }
+    return loaded('.product > img') && loaded('.product [data-buy] img')
+  }, undefined, { timeout: 10000 })
+  const terrainInPlace = () => p.evaluate(() =>
+    document.querySelector('#game').previousElementSibling?.matches('canvas#terrain') === true,
   )
+  assert.equal(await terrainInPlace(), true)
   await shot(p, 'store-desktop')
   await p.evaluate(() => (window.skip = true))
   await click(p, '#reward')
@@ -169,7 +182,18 @@ try {
     window.hold = true
   })
   await p.locator('#reward').click()
-  assert.equal(await p.evaluate(() => document.body.inert), true)
+  assert.equal(await p.evaluate(() => document.querySelector('#gameControls').inert), true)
+  assert.equal(await p.evaluate(() => document.body.inert), false)
+  assert.equal(await terrainInPlace(), true)
+  // Test a host-owned image target outside the locked game surface.
+  assert.equal(await p.evaluate(() => {
+    const host = document.createElement('img')
+    host.style.cssText = 'position:fixed;left:6px;top:6px;width:32px;height:32px;z-index:2147483647'
+    document.body.append(host)
+    const reachable = document.elementFromPoint(20, 20) === host
+    host.remove()
+    return reachable
+  }), true)
   await p.keyboard.press('Escape')
   await p.evaluate(() => {
     window.video.onRewarded()
@@ -215,7 +239,7 @@ try {
   assert.ok(await p.locator('[data-lvl="1"]').isDisabled())
   await close(p)
   await click(p, '#pause')
-  await click(p, '.pause [data-action="1"]')
+  await click(p, '.pause [data-action="2"]')
   await click(p, '.confirm .primary')
   assert.equal(await gold(p), '350')
   await open(p)
@@ -265,7 +289,7 @@ try {
   assert.ok(checkpoint)
   campaign.cloud.guardiansProgress = { time: 1, stars: Array(index).fill(3), battle: checkpoint }
   p = await launch(lite, campaign)
-  await click(p, '.pause .primary')
+  await click(p, '.home .primary')
   await p.waitForSelector('.dialog.won')
   for (let i = 0; i < 100 && !campaign.cloud.guardiansProgress.records?.[index]?.wins; i++)
     await p.waitForTimeout(50)
@@ -295,9 +319,12 @@ try {
   assert.ok(await p.locator('#resync').evaluate(el => el === document.activeElement))
   await p.keyboard.press('Escape')
   assert.ok(await p.isVisible('#resync'))
+  assert.equal(interrupted.debitAttempts, 1)
+  assert.equal(interrupted.cloud.guardiansWallet.gold, 100)
   interrupted.cloud.guardiansWallet.gold = 600
   interrupted.failDebit = false
   await p.locator('#resync').click()
+  await click(p, '.home .primary')
   await p.waitForSelector('#marketBtn', { state:'visible' })
   await open(p)
   assert.equal(await p.textContent('#reserve'), '600')
@@ -313,7 +340,7 @@ try {
   adsOnly.cloud.guardiansProgress = { time: 1, stars: [], battle: snapshot(battle) }
   p = await launch(lite, adsOnly)
   await p.evaluate(() => (window.step = 91000))
-  await click(p, '.pause .primary')
+  await click(p, '.home .primary')
   await p.waitForSelector('.dialog.lost')
   assert.ok(!(await logs(p)).includes('interstitial'))
   await click(p, '.lost [data-action="0"]')

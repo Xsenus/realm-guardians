@@ -1,3 +1,9 @@
+// The entry graph loaded. From here the SDK and game own all retry prompts.
+if (typeof document !== 'undefined') {
+  document.getElementById('assetRetry')?.remove()
+  document.getElementById('boot')?.removeAttribute('lang')
+}
+
 // Maps, towers and music are named while their modules load. Resolve the portal
 // language once, before any of those modules (or the HUD) can be evaluated.
 const mode = import.meta.env?.MODE
@@ -11,15 +17,21 @@ async function connect() {
     const loaded = window.YaGames ? Promise.resolve() : new Promise((resolve, reject) => {
       const script = document.getElementById('yandex-sdk')
       const options = { signal: events.signal }
+      const fail = () => reject(new Error('SDK load failed'))
       script.addEventListener('load', resolve, options)
-      script.addEventListener('error', () => reject(new Error('SDK load failed')), options)
+      script.addEventListener('error', fail, options)
+      // The static async script may have failed before this module ran.
+      if (document.readyState === 'complete') fail()
+      else window.addEventListener('load', fail, options)
     })
-    return await Promise.race([
+    const sdk = await Promise.race([
       loaded.then(() => YaGames.init()),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(new Error('SDK timeout')), 10000)
       }),
     ])
+    if (!sdk || typeof sdk !== 'object') throw new Error('SDK unavailable')
+    return sdk
   } catch {
     const ru = languageOf(null, navigator.language) === 'ru'
     const boot = document.getElementById('boot')

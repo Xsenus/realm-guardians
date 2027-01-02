@@ -90,6 +90,7 @@ export class View {
     this.mobs = new Map()
     this.icons = {}
     this.cache = document.createElement('canvas')
+    this.cache.id = 'terrain'
     this.cache.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:-1'
     canvas.before(this.cache)
     this.fx = new Effects(this)

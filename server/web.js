@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto'
 import { requireThat, Invalid } from './auth.js'
 import { webOrigin, webUser, logout } from './identity.js'
+import { commitProfile } from './store.js'
 import { mergeStars, mergeRecords } from '../src/progress.js'
 
 // A recovery key gives full access to its own web account, never to a
@@ -61,10 +62,7 @@ export async function web(db, req, path, data, res, identity, payments, publishe
   }
   if (path === '/api/web/save') {
     requireThat(Number.isSafeInteger(data.revision) && data.revision >= 0)
-    const { rows: [row] } = await db.query('UPDATE guardians.players SET profile=$2, revision=revision+1,' +
-      'updated_at=now() WHERE player=$1 AND revision=$3 RETURNING revision', [player, clean(data), data.revision])
-    requireThat(row, 409)
-    return row
+    return commitProfile(db, player, data, clean(data))
   }
   if (path === '/api/web/session' || path === '/api/web/rank') {
     const { rows: [row] } = await db.query('SELECT profile,revision FROM guardians.players WHERE player=$1', [player])

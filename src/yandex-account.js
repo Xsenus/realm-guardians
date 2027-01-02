@@ -1,4 +1,4 @@
-import { Account, bounded } from './account.js'
+import { Account, bounded, checkpoint, sdkCatalog } from './account.js'
 import { productIds, quantity } from './products.js'
 
 // Dedicated full-store build. The SDK supplies signed objects, the server owns
@@ -49,10 +49,11 @@ export class YandexAccount extends Account {
       this.revision = state.revision
       this.reserve = state.reserve
       this.remote = state.profile
+      if (this.remote) this.committed = checkpoint(this.remote)
       this.player = {setData: async ({guardiansProgress:profile}) => {
         if (this.conflict || this.retryDebit) throw Error('Reload required')
         const next = await this.post('save', {revision:this.revision,profile})
-        this.revision = next.revision
+        this.acknowledgeSave(next)
       }}
     } catch {
       this.syncError = true
@@ -60,10 +61,6 @@ export class YandexAccount extends Account {
     }
     await this.refresh()
     return this.remote
-  }
-
-  schedule(profile, urgent) {
-    if (!this.conflict) super.schedule(profile, urgent)
   }
 
   async fulfill(action, receipt, sku) {
@@ -96,8 +93,7 @@ export class YandexAccount extends Account {
       this.payments ??= await bounded(this.sdk.getPayments({signed:true}))
       await this.fulfill('restore', await bounded(this.payments.getPurchases()))
       const catalog = await bounded(this.payments.getCatalog())
-      this.catalog = catalog.filter(p => productIds.includes(p.id) && p.priceCurrencyCode &&
-        String(p.priceValue).match(/\d/) && typeof p.getPriceCurrencyImage === 'function')
+      this.catalog = sdkCatalog(catalog)
       this.available = true
     } catch {
       this.available = false
@@ -111,7 +107,7 @@ export class YandexAccount extends Account {
         this.conflict || this.owned.has(id) || this.pending) return 'unavailable'
     this.busy = true
     try {
-      const current = (await bounded(this.payments.getCatalog())).find(p => p.id === id)
+      const current = sdkCatalog(await bounded(this.payments.getCatalog())).find(p => p.id === id)
       if (!current || current.priceValue !== listed.priceValue || current.priceCurrencyCode !== listed.priceCurrencyCode) {
         this.available = false
         this.catalog = []
@@ -131,8 +127,11 @@ export class YandexAccount extends Account {
         this.pending = true
         return 'pending'
       }
-    } catch { return 'unavailable' }
-    finally { this.busy = false }
+    } catch {
+      this.available = false
+      this.catalog = []
+      return 'unavailable'
+    } finally { this.busy = false }
   }
 
   async withdraw(profile) {
@@ -146,6 +145,7 @@ export class YandexAccount extends Account {
         if (this.conflict) return false
         this.retryDebit = {reloadOnly:true}
         const result = await this.post('withdraw', {revision:this.revision,profile,requestId:crypto.randomUUID()})
+        this.committed = null
         this.revision = result.revision
         this.reserve = result.reserve
         this.retryDebit = null

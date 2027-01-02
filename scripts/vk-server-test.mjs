@@ -31,7 +31,9 @@ function launch(network = 'vk', user = uid, offset = 0, platform = 'mobile_andro
   const ok = network === 'ok'
   const params = new URLSearchParams({ vk_app_id: app, vk_client: network,
     ...(ok ? { vk_ok_app_id: okApp, vk_ok_user_id: '440000000001' } : {}),
-    vk_platform: ok ? 'mobile_android_ok' : platform,
+    // Both sandbox clients use the same Android WebView capability gate.
+    // vk_client identifies OK independently of the platform.
+    vk_platform: platform,
     vk_ts: String(ok ? Date.now() + offset * 1000 : Math.floor(Date.now()/1000) + offset), vk_user_id: user })
   params.set('sign', createHmac('sha256', secret).update(params.toString()).digest('base64url'))
   return params.toString()
@@ -531,6 +533,7 @@ async function browserTest(session) {
     await web.goto(origin)
     await ready(web)
     await web.screenshot({ path:'test-results/web-mobile.png' })
+    await click(web, '.home .primary')
     await click(web, '#playerBtn')
     assert.equal(await web.locator('.signins').count(),0)
     await web.fill('#nick', 'Искра 42')
@@ -550,6 +553,7 @@ async function browserTest(session) {
     })
     await web.reload()
     await ready(web)
+    await click(web, '.home .primary')
     await click(web, '#playerBtn')
     await click(web, 'summary')
     await web.fill('#loginCode','12345678')

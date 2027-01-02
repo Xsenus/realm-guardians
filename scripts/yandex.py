@@ -12,7 +12,7 @@ def package(ads_only, server=False):
     assert html.index('src="/sdk.js"') < html.index('type="module"')
     assert 'sdk.js' not in files
     assert sum(p.startswith('products/') for p in files) == (0 if ads_only else 6)
-    for asset in re.findall(r'(?:href|src)="([^"]+)"', html):
+    for asset in re.findall(r'(?:href|src|data-entry)="([^"]+)"', html):
         if not asset.startswith('data:') and asset != '/sdk.js':
             assert asset.startswith('./') and asset[2:] in files, asset
     # Keep the server candidate outside release until the platform contract is confirmed.

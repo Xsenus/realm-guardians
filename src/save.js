@@ -71,6 +71,42 @@ export function snapshot(game) {
 function check(ok) {
   if (!ok) throw new Error('Invalid game save')
 }
+
+export function archiveKeys(storage, slot) {
+  const keys = []
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i)
+    if (key?.startsWith(slot + ':locked:')) keys.push(key)
+  }
+  return keys
+}
+
+export function archiveBattle(storage, slot, expected, { stars, records, battle }) {
+  check(storage.getItem(slot) === expected && restore(battle))
+  const copy = JSON.stringify({ stars, records, battle })
+  // Repeated attempts after a failed swap must not fill the storage quota.
+  const existing = archiveKeys(storage, slot).find(key => storage.getItem(key) === copy)
+  const key = existing ?? slot + ':locked:' + crypto.randomUUID()
+  if (!existing) {
+    check(storage.getItem(key) === null)
+    storage.setItem(key, copy)
+  }
+  check(storage.getItem(key) === copy && storage.getItem(slot) === expected)
+}
+
+export function availableBattles(storage, slot, unlocked) {
+  const copies = []
+  for (const key of archiveKeys(storage, slot)) {
+    try {
+      const raw = storage.getItem(key)
+      const saved = restore(JSON.parse(raw)?.battle)
+      if (saved && unlocked(saved.level.index))
+        copies.push({ key, raw, index: saved.level.index, wave: saved.wave })
+    } catch { /* Ignore a damaged copy without hiding other battles. */ }
+  }
+  return copies
+}
+
 function number(value, min, max) {
   check(Number.isFinite(value) && value >= min && value <= max)
   return value

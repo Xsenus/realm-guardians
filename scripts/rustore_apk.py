@@ -62,6 +62,9 @@ def check_assets(apk, files):
         allowed = {'cordova.js', 'cordova_plugins.js'}
         extras = {name[len(prefix):] for name in names if name.startswith(prefix) and not name.endswith('/')}
         require(not extras.difference(files, allowed), 'В APK есть посторонние файлы веб-клиента')
+        # Capacitor creates two empty shims in this project without Cordova plugins.
+        require(all(archive.getinfo(prefix + name).file_size == 0 for name in extras & allowed),
+                'Изменились заглушки Cordova. Сверьте нативные плагины и клиент')
 
 
 def inspect(apk, last_code, expected):

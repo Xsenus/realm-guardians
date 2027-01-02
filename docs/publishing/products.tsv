@@ -1,0 +1,9 @@
+SKU	Содержание	Тип	Яндекс обычный CSV	Яндекс акционный CSV до 01.01.2027 00:00 МСК	VK голоса	ОК	Сайт ₽	Android ₽ ориентир	Источник
+campaign_pass	Все главы	постоянный	—	—	цена сервера	цена сервера	999	999	src/products.js, server/store.js, promo/products/
+tower_pass	Все башни и улучшения	постоянный	—	—	цена сервера	цена сервера	599	599	src/products.js, server/store.js, promo/products/
+no_ads	Без рекламы в игре	постоянный	150	120	цена сервера	цена сервера	—	105	src/products.js, server/store.js, promo/products/
+royal_treasury	Королевская казна	постоянный	100	80	цена сервера	цена сервера	—	70	src/products.js, server/store.js, promo/products/
+reserve_100	100 монет в резерв	повторяемый	10	8	цена сервера	цена сервера	—	7	src/products.js, server/store.js, promo/products/
+reserve_500	500 монет в резерв	повторяемый	40	32	цена сервера	цена сервера	—	28	src/products.js, server/store.js, promo/products/
+reserve_1500	1500 монет в резерв	повторяемый	95	76	цена сервера	цена сервера	—	63	src/products.js, server/store.js, promo/products/
+reserve_4000	4000 монет в резерв	повторяемый	230	184	цена сервера	цена сервера	—	140	src/products.js, server/store.js, promo/products/

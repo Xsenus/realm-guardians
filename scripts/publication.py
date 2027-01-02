@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import re
+import stat
 from fnmatch import fnmatchcase
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -67,7 +68,13 @@ def check_zip(path):
                 return "Нужен один непустой index.html в корне ZIP"
             if len(set(n.casefold() for n in names)) != len(names):
                 return "Дублируются пути в ZIP"
-            for name in names:
+            for entry in archive.infolist():
+                name = entry.filename
+                kind = stat.S_IFMT(entry.external_attr >> 16)
+                if kind not in (0, stat.S_IFREG, stat.S_IFDIR) or entry.flag_bits & 1:
+                    return "Нужны обычные незашифрованные файлы и каталоги"
+                if any(part in {'.git', 'node_modules', 'server', 'test-results'} for part in name.lower().split('/')) or name.lower().endswith(('.sql', '.dump', '.log', '.bak')):
+                    return "В игровом архиве есть служебные или серверные файлы"
                 if PRIVATE_FILE.search(name):
                     return "В ZIP есть файл ключа или настроек. Исключите его и пересоберите архив"
                 if (re.search(r"[\sа-яё\\:]", name, re.I) or name.startswith("/")

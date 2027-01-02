@@ -48,6 +48,9 @@ class ApkTests(unittest.TestCase):
                     bundle.writestr('assets/public/' + path, data)
             return stream
         check_assets(archive(files), files)
+        check_assets(archive({**files, 'cordova.js': b'', 'cordova_plugins.js': b''}), files)
+        with self.assertRaises(ValueError):
+            check_assets(archive({**files, 'cordova_plugins.js': b'unexpected'}), files)
         with self.assertRaises(ValueError):
             check_assets(archive(dict(files, extra=b'unknown')), files)
         with self.assertRaises(ValueError):
